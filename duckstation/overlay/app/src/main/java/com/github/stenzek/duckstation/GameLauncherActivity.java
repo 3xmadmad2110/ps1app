@@ -58,6 +58,18 @@ public class GameLauncherActivity extends AppCompatActivity {
     private static final String BIOS_URL =
             "https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip";
     private static final String BAZAAR_URL = "https://cafebazaar.ir/";
+    private static final int[] GFX_RESOLUTION_SCALE = {1, 2, 3, 5};
+    private static final String[] GFX_MSAA = {"1", "2", "4", "8"};
+    private static final String[] GFX_TEXTURE_FILTER =
+            {"Nearest", "Bilinear", "JINC2", "xBR"};
+    private static final String[] GFX_DOWNSAMPLE_MODE =
+            {"Disabled", "Disabled", "Disabled", "Adaptive"};
+    private static final boolean[] GFX_TRUE_COLOR = {false, false, true, true};
+    private static final boolean[] GFX_SCALED_DITHERING = {false, true, true, true};
+    private static final boolean[] GFX_WIDESCREEN_HACK = {false, false, true, true};
+    private static final boolean[] GFX_CHROMA_SMOOTHING = {false, false, true, true};
+    private static final boolean[] GFX_LINEAR_FILTERING = {false, true, true, true};
+    private static final boolean[] GFX_PGXP = {false, false, false, true};
     private static final float PANEL_UP_DP = -125f;
 
     // نمای اصلی
@@ -191,7 +203,9 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupAmbientAnimations();
         startWordAnimations(footerWords);
         startWordAnimations(sheetWords);
-        applyGraphicsSelection(loadGraphicsSelection());
+        int graphicsMode = loadGraphicsSelection();
+        applyGraphicsPreset(graphicsMode);
+        applyGraphicsSelection(graphicsMode);
 
         if (hasStoragePermissions()) {
             prepare();
@@ -561,7 +575,8 @@ public class GameLauncherActivity extends AppCompatActivity {
                 @Override
                 public void onClick(View v) {
                     PreferenceManager.getDefaultSharedPreferences(GameLauncherActivity.this)
-                            .edit().putInt("ps1_graphics", index).apply();
+                            .edit().putInt("ps1_graphics", index).commit();
+                    applyGraphicsPreset(index);
                     applyGraphicsSelection(index);
                 }
             });
@@ -801,6 +816,40 @@ public class GameLauncherActivity extends AppCompatActivity {
     private int loadGraphicsSelection() {
         return PreferenceManager.getDefaultSharedPreferences(this)
                 .getInt("ps1_graphics", 0);
+    }
+
+    private void applyGraphicsPreset(int index) {
+        if (index < 0 || index >= GFX_RESOLUTION_SCALE.length)
+            index = 0;
+
+        SharedPreferences.Editor editor =
+                PreferenceManager.getDefaultSharedPreferences(this).edit();
+        editor.putString("GPU/Renderer", "OpenGL");
+        editor.putString("GPU/ResolutionScale", String.valueOf(GFX_RESOLUTION_SCALE[index]));
+        // Androidhost overrides Multisamples from the MSAA key while loading settings.
+        editor.putString("GPU/Multisamples", GFX_MSAA[index]);
+        editor.putString("GPU/MSAA", GFX_MSAA[index]);
+        editor.putString("GPU/TextureFilter", GFX_TEXTURE_FILTER[index]);
+        editor.putString("GPU/DownsampleMode", GFX_DOWNSAMPLE_MODE[index]);
+        editor.putBoolean("GPU/TrueColor", GFX_TRUE_COLOR[index]);
+        editor.putBoolean("GPU/ScaledDithering", GFX_SCALED_DITHERING[index]);
+        editor.putBoolean("GPU/DisableInterlacing", true);
+        editor.putBoolean("GPU/ForceNTSCTimings", false);
+        editor.putBoolean("GPU/WidescreenHack", GFX_WIDESCREEN_HACK[index]);
+        editor.putBoolean("GPU/ChromaSmoothing24Bit", GFX_CHROMA_SMOOTHING[index]);
+        editor.putBoolean("GPU/PGXPEnable", GFX_PGXP[index]);
+        editor.putBoolean("GPU/PGXPCulling", true);
+        editor.putBoolean("GPU/PGXPTextureCorrection", true);
+        editor.putBoolean("GPU/PGXPPreserveProjFP", false);
+        editor.putBoolean("GPU/PGXPDepthBuffer", false);
+        editor.putBoolean("GPU/PGXPVertexCache", false);
+        editor.putBoolean("GPU/PGXPCPU", false);
+        editor.putBoolean("Main/DisableAllEnhancements", false);
+        editor.putBoolean("Display/LinearFiltering", GFX_LINEAR_FILTERING[index]);
+        editor.commit();
+
+        if (AndroidHostInterface.hasInstance())
+            AndroidHostInterface.getInstance().applySettings();
     }
 
     private void applyGraphicsSelection(int index) {
