@@ -983,7 +983,9 @@ public class GameLauncherActivity extends AppCompatActivity {
         if (!currentIndeterminate)
             dlgProgress.setProgress(currentPercent);
 
-        downloadButton.setVisibility(downloadEnabled ? View.VISIBLE : View.GONE);
+        // Keep the button available while a download is active: closing the bottom
+        // sheet must not hide the only way back to its progress.
+        downloadButton.setVisibility((downloadEnabled || busy) ? View.VISIBLE : View.GONE);
         playButton.setEnabled(playEnabled);
         dlgPause.setEnabled(pauseEnabled);
         dlgCancel.setEnabled(cancelEnabled);
@@ -1083,6 +1085,20 @@ public class GameLauncherActivity extends AppCompatActivity {
         if (biosUrl == null || biosUrl.trim().isEmpty())
             biosUrl = BIOS_URL;
         final String finalBiosUrl = biosUrl;
+
+        // A complete OBB must never be fetched again just because the BIOS or
+        // extraction step failed on a previous launch.
+        boolean obbReady = false;
+        try {
+            ObbData.readMeta(obb);
+            obbReady = true;
+        } catch (Exception ignored) {
+            // Corrupt or unfinished file: the downloader will restart it.
+        }
+        if (obbReady) {
+            startBiosDownload(finalBiosUrl);
+            return;
+        }
 
         setPhase(R.string.ps1_dlg_phase_obb, obb.getName());
         setStatus(getString(R.string.ps1_status_downloading_obb));
@@ -1215,10 +1231,17 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void cancelDownloads() {
-        if (obbDownloader != null)
-            obbDownloader.cancel();
-        if (biosDownloader != null)
-            biosDownloader.cancel();
+        // Only the active phase owns an unfinished file. Cancelling during the
+        // BIOS step must not delete the already-completed 700 MB OBB.
+        DataDownloader current = activeDownloader;
+        if (current != null) {
+            current.cancel();
+        } else {
+            if (obbDownloader != null)
+                obbDownloader.stop();
+            if (biosDownloader != null)
+                biosDownloader.stop();
+        }
         busy = false;
         activeDownloader = null;
         setStatus(getString(R.string.ps1_download_cancelled));
@@ -1526,10 +1549,12 @@ public class GameLauncherActivity extends AppCompatActivity {
             if (spark.animator != null)
                 spark.animator.cancel();
         }
+        // Leaving the app is a pause, not a cancel: keep the partial file so the
+        // next launch resumes instead of starting from zero again.
         if (obbDownloader != null)
-            obbDownloader.cancel();
+            obbDownloader.stop();
         if (biosDownloader != null)
-            biosDownloader.cancel();
+            biosDownloader.stop();
         super.onDestroy();
     }
 }
