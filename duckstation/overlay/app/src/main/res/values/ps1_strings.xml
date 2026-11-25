@@ -116,6 +116,5 @@
     <string name="ps1_rate_go">ثبت امتیاز در کافه بازار</string>
     <string name="ps1_rate_later">بعداً، ممنون</string>
     <string name="ps1_exit_title">از وقتی که گذاشتید ممنونیم</string>
-    <string name="ps1_exit_text">تا دیداری دیگر... اگر نظرتان عوض شد، دوباره از منو اقدام کنید.</string>
-    <string name="ps1_exit_back">بازگشت به لانچر</string>
+    <string name="ps1_exit_text">تا دیداری دیگر... چند لحظهٔ دیگر برنامه بسته میشود.</string>
 </resources>

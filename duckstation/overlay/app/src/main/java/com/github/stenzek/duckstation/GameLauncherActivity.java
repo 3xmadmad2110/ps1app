@@ -152,6 +152,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private final List<Animator> ambientAnimators = new ArrayList<>();
     private final List<Animator> wordAnimators = new ArrayList<>();
     private Runnable toastRunnable;
+    private Runnable exitCloseRunnable;
     private Uri pickedFile;
 
     private static final class Spark {
@@ -599,16 +600,29 @@ public class GameLauncherActivity extends AppCompatActivity {
         findViewById(R.id.ps1_rate_later).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                hideRating();
-                showOverlay(exitView);
+                showExit();
             }
         });
-        findViewById(R.id.ps1_exit_back).setOnClickListener(new View.OnClickListener() {
+    }
+
+    private void showExit() {
+        hideRating();
+        showOverlay(exitView);
+        cancelExitClose();
+        exitCloseRunnable = new Runnable() {
             @Override
-            public void onClick(View v) {
-                hideOverlay(exitView);
+            public void run() {
+                finish();
             }
-        });
+        };
+        handler.postDelayed(exitCloseRunnable, 3000L);
+    }
+
+    private void cancelExitClose() {
+        if (exitCloseRunnable == null)
+            return;
+        handler.removeCallbacks(exitCloseRunnable);
+        exitCloseRunnable = null;
     }
 
     private void buildSuggestions() {
@@ -724,6 +738,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void hideOverlay(View view) {
+        if (view == exitView)
+            cancelExitClose();
         if (view.getVisibility() != View.VISIBLE)
             return;
         view.animate().alpha(0f).translationY(dp(24)).setDuration(240)
@@ -825,7 +841,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         if (exitView.getVisibility() == View.VISIBLE) {
-            hideOverlay(exitView);
+            cancelExitClose();
+            finish();
         } else if (rateBox.getVisibility() == View.VISIBLE) {
             hideRating();
         } else if (settingsView.getVisibility() == View.VISIBLE) {
@@ -1637,6 +1654,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        exitCloseRunnable = null;
         for (Animator animator : ambientAnimators)
             animator.cancel();
         for (Animator animator : wordAnimators)
