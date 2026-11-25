@@ -95,6 +95,16 @@ public class DataDownloader {
         return paused;
     }
 
+    /** Identifies which asset this downloader owns, e.g. ps1_obb or ps1_bios. */
+    public String key() {
+        return prefKey;
+    }
+
+    /** Rebinds a surviving download to a newly created launcher screen. */
+    public void setCallback(Callback callback) {
+        this.callback = callback;
+    }
+
     public void start() {
         if (running)
             return;

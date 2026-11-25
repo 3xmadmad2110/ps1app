@@ -16,6 +16,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.OpenableColumns;
@@ -52,6 +53,8 @@ import java.util.List;
 public class GameLauncherActivity extends AppCompatActivity {
     private static final int REQUEST_STORAGE = 1;
     private static final int REQUEST_FILE = 3;
+    private static final int REQUEST_NOTIFICATIONS = 4;
+    private static final String POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
     private static final String BIOS_URL =
             "https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip";
     private static final String BAZAAR_URL = "https://cafebazaar.ir/";
@@ -141,6 +144,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     private boolean busy;
     private boolean launching;
     private boolean menuOpen;
+    private boolean notificationPermissionRequested;
+    private boolean pendingDownloadStart;
 
     private final Handler handler = new Handler();
     private final List<Spark> sparks = new ArrayList<>();
@@ -504,6 +509,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                 if (current == null || !current.isRunning())
                     return;
                 current.togglePause();
+                DownloadNotificationService.paused(getApplicationContext(), current.isPaused());
                 updatePauseLabel();
             }
         });
@@ -844,6 +850,11 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            pendingDownloadStart = false;
+            startDownloads();
+            return;
+        }
         if (requestCode != REQUEST_STORAGE)
             return;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
@@ -886,6 +897,12 @@ public class GameLauncherActivity extends AppCompatActivity {
         return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasNotificationPermission() {
+        return Build.VERSION.SDK_INT < 33
+                || ContextCompat.checkSelfPermission(this, POST_NOTIFICATIONS)
                 == PackageManager.PERMISSION_GRANTED;
     }
 
@@ -945,6 +962,11 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void refreshState() {
         if (busy || launching)
             return;
+        DataDownloader running = DownloadNotificationService.activeDownloader;
+        if (running != null && running.isRunning()) {
+            restoreActiveDownload(running);
+            return;
+        }
         File obb = obbFile();
         boolean obbReady = false;
         if (obb != null && obb.isFile() && obb.length() > 0L) {
@@ -976,6 +998,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void syncDownloadState() {
+        if (!uiAlive())
+            return;
         dlgStatus.setText(currentStatus);
         dlgDetail.setText(currentDetail);
         dlgPercent.setText(toFa(String.valueOf(Math.max(0, currentPercent))) + "٪");
@@ -1013,8 +1037,9 @@ public class GameLauncherActivity extends AppCompatActivity {
 
     private void setStatus(String message) {
         currentStatus = message;
-        if (dlgStatus != null)
-            dlgStatus.setText(message);
+        if (!uiAlive() || dlgStatus == null)
+            return;
+        dlgStatus.setText(message);
     }
 
     private void setProgress(int percent, long downloaded, long total) {
@@ -1025,6 +1050,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         currentIndeterminate = percent < 0;
         if (!currentIndeterminate)
             currentPercent = Math.max(0, Math.min(100, percent));
+        if (!uiAlive())
+            return;
 
         dlgProgress.setIndeterminate(currentIndeterminate);
         if (!currentIndeterminate)
@@ -1046,6 +1073,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void setPhase(int labelRes, String file) {
         currentPhase = getString(labelRes);
         currentFile = file;
+        if (!uiAlive())
+            return;
         if (currentPhase.equals(getString(R.string.ps1_dlg_phase_bios))) {
             dlgFile.setText(getString(R.string.ps1_status_downloading_bios));
         } else if (currentPhase.equals(getString(R.string.ps1_dlg_phase_import))) {
@@ -1058,53 +1087,50 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void updatePauseLabel() {
+        if (!uiAlive() || dlgPause == null)
+            return;
         int label = activeDownloader != null && activeDownloader.isPaused()
                 ? R.string.ps1_resume : R.string.ps1_pause;
         dlgPause.setText(label);
     }
 
-    private void startDownloads() {
-        if (busy || !hasStoragePermissions())
-            return;
-        prepare();
+    private String biosUrl() {
+        String url = getString(R.string.ps1_bios_url);
+        return url == null || url.trim().isEmpty() ? BIOS_URL : url;
+    }
+
+    /** Reattaches a download that kept running while the launcher was closed. */
+    private void restoreActiveDownload(DataDownloader downloader) {
         busy = true;
         downloadEnabled = false;
         playEnabled = false;
         pauseEnabled = true;
         cancelEnabled = true;
-        updatePauseLabel();
+        activeDownloader = downloader;
 
-        final File obb = obbFile();
-        if (obb == null) {
-            onFailure("پوشهٔ دیتا در دسترس نیست");
-            return;
+        if ("ps1_obb".equals(downloader.key())) {
+            obbDownloader = downloader;
+            downloader.setCallback(obbCallback(biosUrl()));
+            File obb = obbFile();
+            setPhase(R.string.ps1_dlg_phase_obb, obb == null ? "" : obb.getName());
+            setStatus(getString(R.string.ps1_status_downloading_obb));
+        } else {
+            biosDownloader = downloader;
+            downloader.setCallback(biosCallback());
+            setPhase(R.string.ps1_dlg_phase_bios, biosZipFile().getName());
+            setStatus(getString(R.string.ps1_status_downloading_bios));
         }
+        setProgress(DownloadNotificationService.lastPercent,
+                DownloadNotificationService.lastDownloaded,
+                DownloadNotificationService.lastTotal);
+        syncDownloadState();
+    }
 
-        String dataUrl = getString(R.string.ps1_data_url);
-        String biosUrl = getString(R.string.ps1_bios_url);
-        if (biosUrl == null || biosUrl.trim().isEmpty())
-            biosUrl = BIOS_URL;
-        final String finalBiosUrl = biosUrl;
-
-        // A complete OBB must never be fetched again just because the BIOS or
-        // extraction step failed on a previous launch.
-        boolean obbReady = false;
-        try {
-            ObbData.readMeta(obb);
-            obbReady = true;
-        } catch (Exception ignored) {
-            // Corrupt or unfinished file: the downloader will restart it.
-        }
-        if (obbReady) {
-            startBiosDownload(finalBiosUrl);
-            return;
-        }
-
-        setPhase(R.string.ps1_dlg_phase_obb, obb.getName());
-        setStatus(getString(R.string.ps1_status_downloading_obb));
-        obbDownloader = new DataDownloader(this, dataUrl, obb, "ps1_obb", new DataDownloader.Callback() {
+    private DataDownloader.Callback obbCallback(final String finalBiosUrl) {
+        return new DataDownloader.Callback() {
             @Override
             public void onProgress(int percent, long downloaded, long total, double speed) {
+                DownloadNotificationService.update(getApplicationContext(), percent, downloaded, total);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -1143,21 +1169,14 @@ public class GameLauncherActivity extends AppCompatActivity {
                     }
                 });
             }
-        });
-        activeDownloader = obbDownloader;
-        obbDownloader.start();
-        syncDownloadState();
+        };
     }
 
-    private void startBiosDownload(String url) {
-        if (!busy)
-            return;
-        final File zip = biosZipFile();
-        setPhase(R.string.ps1_dlg_phase_bios, zip.getName());
-        setStatus(getString(R.string.ps1_status_downloading_bios));
-        biosDownloader = new DataDownloader(this, url, zip, "ps1_bios", new DataDownloader.Callback() {
+    private DataDownloader.Callback biosCallback() {
+        return new DataDownloader.Callback() {
             @Override
             public void onProgress(int percent, long downloaded, long total, double speed) {
+                DownloadNotificationService.update(getApplicationContext(), percent, downloaded, total);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -1182,7 +1201,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        finishSetup(zip);
+                        finishSetup(biosZipFile());
                     }
                 });
             }
@@ -1196,8 +1215,77 @@ public class GameLauncherActivity extends AppCompatActivity {
                     }
                 });
             }
-        });
+        };
+    }
+
+    private void startDownloads() {
+        DataDownloader running = DownloadNotificationService.activeDownloader;
+        if (running != null && running.isRunning()) {
+            restoreActiveDownload(running);
+            return;
+        }
+        if (busy || !hasStoragePermissions())
+            return;
+        if (!hasNotificationPermission() && !notificationPermissionRequested) {
+            // The progress bar lives in the notification shade; ask once when
+            // the user actually starts a download.
+            notificationPermissionRequested = true;
+            pendingDownloadStart = true;
+            ActivityCompat.requestPermissions(this,
+                    new String[]{POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+            return;
+        }
+        prepare();
+        busy = true;
+        downloadEnabled = false;
+        playEnabled = false;
+        pauseEnabled = true;
+        cancelEnabled = true;
+        updatePauseLabel();
+
+        final File obb = obbFile();
+        if (obb == null) {
+            onFailure("پوشهٔ دیتا در دسترس نیست");
+            return;
+        }
+
+        String dataUrl = getString(R.string.ps1_data_url);
+        final String finalBiosUrl = biosUrl();
+
+        // A complete OBB must never be fetched again just because the BIOS or
+        // extraction step failed on a previous launch.
+        boolean obbReady = false;
+        try {
+            ObbData.readMeta(obb);
+            obbReady = true;
+        } catch (Exception ignored) {
+            // Corrupt or unfinished file: the downloader will restart it.
+        }
+        if (obbReady) {
+            startBiosDownload(finalBiosUrl);
+            return;
+        }
+
+        setPhase(R.string.ps1_dlg_phase_obb, obb.getName());
+        setStatus(getString(R.string.ps1_status_downloading_obb));
+        obbDownloader = new DataDownloader(getApplicationContext(), dataUrl, obb,
+                "ps1_obb", obbCallback(finalBiosUrl));
+        activeDownloader = obbDownloader;
+        DownloadNotificationService.started(getApplicationContext(), obbDownloader);
+        obbDownloader.start();
+        syncDownloadState();
+    }
+
+    private void startBiosDownload(String url) {
+        if (!busy)
+            return;
+        final File zip = biosZipFile();
+        setPhase(R.string.ps1_dlg_phase_bios, zip.getName());
+        setStatus(getString(R.string.ps1_status_downloading_bios));
+        biosDownloader = new DataDownloader(getApplicationContext(), url, zip,
+                "ps1_bios", biosCallback());
         activeDownloader = biosDownloader;
+        DownloadNotificationService.started(getApplicationContext(), biosDownloader);
         biosDownloader.start();
         syncDownloadState();
     }
@@ -1221,6 +1309,7 @@ public class GameLauncherActivity extends AppCompatActivity {
             return;
         }
 
+        DownloadNotificationService.finished(getApplicationContext());
         busy = false;
         activeDownloader = null;
         setPhase(R.string.ps1_dlg_phase_done, "");
@@ -1242,6 +1331,7 @@ public class GameLauncherActivity extends AppCompatActivity {
             if (biosDownloader != null)
                 biosDownloader.stop();
         }
+        DownloadNotificationService.finished(getApplicationContext());
         busy = false;
         activeDownloader = null;
         setStatus(getString(R.string.ps1_download_cancelled));
@@ -1250,6 +1340,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void onFailure(String message) {
+        DownloadNotificationService.finished(getApplicationContext());
         busy = false;
         activeDownloader = null;
         downloadEnabled = true;
@@ -1538,6 +1629,11 @@ public class GameLauncherActivity extends AppCompatActivity {
                 value, getResources().getDisplayMetrics());
     }
 
+    /** Background downloads keep running, but must never touch destroyed views. */
+    private boolean uiAlive() {
+        return !isFinishing() && !isDestroyed();
+    }
+
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
@@ -1549,12 +1645,9 @@ public class GameLauncherActivity extends AppCompatActivity {
             if (spark.animator != null)
                 spark.animator.cancel();
         }
-        // Leaving the app is a pause, not a cancel: keep the partial file so the
-        // next launch resumes instead of starting from zero again.
-        if (obbDownloader != null)
-            obbDownloader.stop();
-        if (biosDownloader != null)
-            biosDownloader.stop();
+        // The foreground service keeps the download (and its notification) alive
+        // after leaving the launcher. If the process is killed, the partial file
+        // is resumed on the next launch instead of starting from zero again.
         super.onDestroy();
     }
 }
