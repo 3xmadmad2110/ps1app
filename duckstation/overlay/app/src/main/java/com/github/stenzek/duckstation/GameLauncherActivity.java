@@ -3,6 +3,7 @@ package com.github.stenzek.duckstation;
 import android.Manifest;
 import android.animation.Animator;
 import android.animation.AnimatorSet;
+import android.animation.ArgbEvaluator;
 import android.animation.Keyframe;
 import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
@@ -10,8 +11,10 @@ import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -1396,13 +1399,39 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void setupAmbientAnimations() {
         addAmbient(ObjectAnimator.ofFloat(blob1, "translationX", 0f, dp(45)), 10000, true);
         addAmbient(ObjectAnimator.ofFloat(blob1, "translationY", 0f, dp(75)), 10000, true);
+        addAmbient(ObjectAnimator.ofFloat(blob1, "scaleX", 1f, 1.18f), 10000, true);
+        addAmbient(ObjectAnimator.ofFloat(blob1, "scaleY", 1f, 1.18f), 10000, true);
         addAmbient(ObjectAnimator.ofFloat(blob2, "translationX", 0f, -dp(35)), 12000, true);
         addAmbient(ObjectAnimator.ofFloat(blob2, "translationY", 0f, -dp(85)), 12000, true);
+        addAmbient(ObjectAnimator.ofFloat(blob2, "scaleX", 1f, 1.12f), 12000, true);
+        addAmbient(ObjectAnimator.ofFloat(blob2, "scaleY", 1f, 1.12f), 12000, true);
         addAmbient(ObjectAnimator.ofFloat(blob3, "translationX", 0f, dp(35)), 8500, true);
         addAmbient(ObjectAnimator.ofFloat(blob3, "translationY", 0f, -dp(60)), 8500, true);
+        addAmbient(ObjectAnimator.ofFloat(blob3, "scaleX", 1f, 1.22f), 8500, true);
+        addAmbient(ObjectAnimator.ofFloat(blob3, "scaleY", 1f, 1.22f), 8500, true);
+        addBlobColor(blob1, 9000, "#fb923c", "#6d5efc");
+        addBlobColor(blob2, 11000, "#fb7185", "#22d3ee");
+        addBlobColor(blob3, 7000, "#fbbf24", "#a78bfa");
     }
 
-    private void addAmbient(ObjectAnimator animator, long duration, boolean reverse) {
+    private void addBlobColor(final View view, long duration, String... colors) {
+        final GradientDrawable drawable = (GradientDrawable) view.getBackground().mutate();
+        Integer[] values = new Integer[colors.length];
+        for (int i = 0; i < colors.length; i++)
+            values[i] = Color.parseColor(colors[i]);
+        ValueAnimator animator = ValueAnimator.ofObject(new ArgbEvaluator(), (Object[]) values);
+        animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                int color = (Integer) animation.getAnimatedValue() & 0x00ffffff;
+                drawable.setColors(new int[]{
+                        color | 0xb6000000, color | 0x66000000, color});
+            }
+        });
+        addAmbient(animator, duration, true);
+    }
+
+    private void addAmbient(ValueAnimator animator, long duration, boolean reverse) {
         animator.setDuration(duration);
         animator.setRepeatCount(ValueAnimator.INFINITE);
         if (reverse)
