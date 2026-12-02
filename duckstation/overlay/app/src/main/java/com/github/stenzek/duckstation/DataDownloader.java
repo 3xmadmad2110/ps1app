@@ -4,10 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.RandomAccessFile;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
@@ -32,8 +31,8 @@ public class DataDownloader {
     private final String url;
     private final File destination;
     private final String prefKey;
-    private final Callback callback;
 
+    private Callback callback;
     private volatile Thread thread;
     private volatile boolean running;
     private volatile boolean paused;
@@ -59,8 +58,17 @@ public class DataDownloader {
         return prefs().getLong("bytes_" + prefKey, 0L);
     }
 
+    /**
+     * A file is resumable when we know its expected size from a previous session
+     * and it is still incomplete. The real file length is trusted because a few
+     * kilobytes may have been written after the last preference flush.
+     */
     public boolean hasPartial() {
-        return savedBytes() > 0L && destination.isFile() && destination.length() == savedBytes();
+        if (!destination.isFile())
+            return false;
+        long length = destination.length();
+        long knownTotal = prefs().getLong("total_" + prefKey, -1L);
+        return length > 0L && knownTotal > 0L && length < knownTotal;
     }
 
     private void persist() {
@@ -87,13 +95,23 @@ public class DataDownloader {
         return paused;
     }
 
+    /** Identifies which asset this downloader owns, e.g. ps1_obb or ps1_bios. */
+    public String key() {
+        return prefKey;
+    }
+
+    /** Rebinds a surviving download to a newly created launcher screen. */
+    public void setCallback(Callback callback) {
+        this.callback = callback;
+    }
+
     public void start() {
         if (running)
             return;
         cancelled = false;
         paused = false;
         running = true;
-        downloadedBytes = hasPartial() ? savedBytes() : 0L;
+        downloadedBytes = hasPartial() ? destination.length() : 0L;
         totalBytes = prefs().getLong("total_" + prefKey, -1L);
         thread = new Thread(new Runnable() {
             @Override
@@ -116,20 +134,28 @@ public class DataDownloader {
             if (conn != null)
                 conn.disconnect();
             persist();
-            callback.onStatus(context.getString(R.string.ps1_download_paused));
+            if (callback != null)
+                callback.onStatus(context.getString(R.string.ps1_download_paused));
         }
     }
 
-    public void cancel() {
+    /** Stops the thread but keeps the partial file and its progress for the next launch. */
+    public void stop() {
         cancelled = true;
         paused = false;
         HttpURLConnection conn = connection;
         if (conn != null)
             conn.disconnect();
+        persist();
+        callback = null;
+    }
+
+    /** User-initiated cancel: stop first, then remove the unfinished file and saved progress. */
+    public void cancel() {
+        stop();
         clear();
         if (destination.exists())
             destination.delete();
-        running = false;
     }
 
     private void loop() {
@@ -141,14 +167,10 @@ public class DataDownloader {
                 if (cancelled)
                     return;
 
+                long before = downloadedBytes;
+                boolean finished = false;
                 try {
-                    if (downloadChunk()) {
-                        clear();
-                        callback.onSuccess();
-                        return;
-                    }
-                    if (paused || cancelled)
-                        continue;
+                    finished = downloadChunk();
                 } catch (Exception e) {
                     if (cancelled)
                         return;
@@ -156,17 +178,36 @@ public class DataDownloader {
                         continue;
                     persist();
                 }
+                if (cancelled)
+                    return;
+                if (finished) {
+                    clear();
+                    if (callback != null)
+                        callback.onSuccess();
+                    return;
+                }
+                if (paused)
+                    continue;
+
+                // Every successful range request counts as progress, no matter how small.
+                if (downloadedBytes > before) {
+                    retries = 0;
+                    continue;
+                }
 
                 retries++;
                 if (retries > 10) {
-                    callback.onError("too many retries");
+                    if (callback != null)
+                        callback.onError("too many retries");
                     return;
                 }
-                callback.onStatus(String.format(Locale.US, context.getString(R.string.ps1_download_retry), retries));
+                if (callback != null)
+                    callback.onStatus(String.format(Locale.US,
+                            context.getString(R.string.ps1_download_retry), retries));
                 Thread.sleep(1000L);
             }
         } catch (Exception e) {
-            if (!cancelled)
+            if (!cancelled && callback != null)
                 callback.onError(String.valueOf(e.getMessage()));
         } finally {
             running = false;
@@ -181,6 +222,15 @@ public class DataDownloader {
         InputStream input = null;
         try {
             int code = conn.getResponseCode();
+
+            // The saved offset is past the end (file already complete or stale):
+            // throw the file away and start this asset from zero.
+            if (code == 416 && downloadedBytes > 0L) {
+                downloadedBytes = 0L;
+                persist();
+                return false;
+            }
+
             if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL)
                 throw new IOException("HTTP " + code);
 
@@ -196,7 +246,6 @@ public class DataDownloader {
             boolean append = code == HttpURLConnection.HTTP_PARTIAL && downloadedBytes > 0L;
             if (!append) {
                 downloadedBytes = 0L;
-                persist();
             }
 
             if (append) {
@@ -204,6 +253,8 @@ public class DataDownloader {
             } else {
                 totalBytes = contentLength;
             }
+            // Save the expected size immediately so a killed process can still resume.
+            persist();
 
             File parent = destination.getParentFile();
             if (parent != null)
@@ -241,7 +292,8 @@ public class DataDownloader {
                     int percent = totalBytes > 0L
                             ? (int) Math.min(100L, downloadedBytes * 100L / totalBytes)
                             : -1;
-                    callback.onProgress(percent, downloadedBytes, totalBytes, speed);
+                    if (callback != null)
+                        callback.onProgress(percent, downloadedBytes, totalBytes, speed);
                     lastReportBytes = downloadedBytes;
                     lastReportTime = now;
                 }
