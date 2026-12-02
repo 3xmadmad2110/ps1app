@@ -5,7 +5,7 @@
         android:type="radial"
         android:centerX="0.5"
         android:centerY="0.5"
-        android:gradientRadius="0.5"
+        android:gradientRadius="130dp"
         android:startColor="#B6fb923c"
         android:centerColor="#66fb923c"
         android:endColor="#00fb923c" />
