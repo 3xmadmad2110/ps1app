@@ -216,6 +216,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
+            android:layoutDirection="rtl"
             android:orientation="horizontal">
 
             <TextView
@@ -1356,6 +1357,7 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layoutDirection="rtl"
                 android:orientation="horizontal">
 
                 <TextView
@@ -1763,19 +1765,6 @@
                 android:text="@string/ps1_exit_text"
                 android:textColor="#d8c4cf"
                 android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/ps1_exit_back"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:background="@drawable/ps1_btn_purple_cyan"
-                android:minHeight="40dp"
-                android:text="@string/ps1_exit_back"
-                android:textAllCaps="false"
-                android:textColor="#ffffff"
-                android:textSize="12sp"
-                android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
 
