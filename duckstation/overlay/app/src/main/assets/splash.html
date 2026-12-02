@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پیش‌نمایش اسپلش farsipsx — اکشن فیگور سه‌بعدی</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --purple: #7c5cff;
+    --cyan: #22d3ee;
+    --pink: #ff5ea8;
+    --gold: #f5c76a;
+    --ink: #e9edf7;
+    --muted: #9aa6c4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 34px 22px 60px;
+    background:
+      radial-gradient(900px 500px at 15% -10%, #1a1535 0%, transparent 60%),
+      radial-gradient(900px 600px at 90% 0%, #102338 0%, transparent 55%),
+      #06070d;
+    color: var(--ink);
+    font-family: "Vazirmatn", Tahoma, "Segoe UI", sans-serif;
+    min-height: 100vh;
+  }
+  header { text-align: center; margin-bottom: 34px; }
+  header h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -.3px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.9; }
+  header .hint { display: inline-block; margin-top: 12px; padding: 7px 16px; border-radius: 999px; border: 1px solid #2a3350; background: #0e1322; color: #c7d3ef; font-size: 12px; }
+
+  .gallery {
+    display: grid;
+    grid-template-columns: minmax(330px, 360px);
+    justify-content: center;
+    gap: 30px;
+    margin: 0 auto;
+    align-items: start;
+  }
+  .item { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .name { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+  .badge {
+    width: 26px; height: 26px; display: grid; place-items: center;
+    border-radius: 9px; font-size: 13px; font-weight: 900; color: #0a0d16;
+    background: linear-gradient(135deg, var(--purple), var(--cyan));
+  }
+  .desc { font-size: 12px; color: var(--muted); text-align: center; max-width: 320px; line-height: 1.8; }
+
+  .phone {
+    width: 320px; height: 640px; padding: 9px;
+    border-radius: 46px;
+    background: linear-gradient(160deg, #333a54 0%, #141827 45%, #060810 100%);
+    box-shadow:
+      0 34px 70px rgba(0,0,0,.6),
+      0 0 0 1px rgba(255,255,255,.05),
+      inset 0 0 0 1px rgba(255,255,255,.06);
+    position: relative;
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%;
+    border-radius: 37px; overflow: hidden;
+    background: #05060d;
+    isolation: isolate;
+  }
+  .notch {
+    position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+    width: 86px; height: 20px; border-radius: 0 0 14px 14px;
+    background: #04050a; z-index: 30;
+  }
+  .screen::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 25;
+    background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 18%, transparent 82%, rgba(0,0,0,.35));
+  }
+
+  .eyebrow { display: block; font-size: 11px; letter-spacing: 3px; color: #aab6d8; margin-bottom: 7px; }
+  .ded strong { display: block; font-size: 21px; font-weight: 900; line-height: 1.7; }
+
+  /* ---------- D: Stardust ---------- */
+  .d { background: radial-gradient(130% 100% at 50% 0%, #120b2e 0%, #080a18 48%, #03040a 100%); }
+  .d-stars {
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(1.3px 1.3px at 12% 22%, #fff, transparent),
+      radial-gradient(1px 1px at 28% 64%, #cfe0ff, transparent),
+      radial-gradient(1.6px 1.6px at 44% 14%, #fff, transparent),
+      radial-gradient(1.1px 1.1px at 72% 34%, #ffd9ef, transparent),
+      radial-gradient(1.4px 1.4px at 88% 58%, #fff, transparent),
+      radial-gradient(1px 1px at 60% 78%, #b9c6ff, transparent),
+      radial-gradient(1.2px 1.2px at 18% 86%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 80% 88%, #9fe9ff, transparent);
+    animation: dTwinkle 5s ease-in-out infinite;
+    opacity: .85;
+  }
+  @keyframes dTwinkle { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+
+  .d-shoot {
+    position: absolute; top: 22%; left: -30%; width: 120px; height: 1.4px;
+    background: linear-gradient(90deg, transparent, #fff 60%, transparent);
+    filter: drop-shadow(0 0 6px #9fe9ff);
+    transform: rotate(-18deg);
+    animation: dShoot 6.5s ease-in infinite;
+    opacity: 0;
+  }
+  @keyframes dShoot {
+    0%, 62% { transform: translate(0, 0) rotate(-18deg); opacity: 0; }
+    66% { opacity: 1; }
+    80% { transform: translate(420px, 140px) rotate(-18deg); opacity: 0; }
+    100% { opacity: 0; }
+  }
+
+  .d-orbit { position: absolute; width: 250px; height: 250px; left: 50%; top: 37%; transform: translate(-50%, -50%); opacity: .5; }
+  .d-orbit circle { fill: none; stroke: rgba(159,233,255,.55); stroke-width: .8; stroke-dasharray: 4 7; animation: dDash 22s linear infinite; transform-origin: center; }
+  .d-orbit circle:nth-child(2) { stroke: rgba(255,94,168,.32); stroke-dasharray: 2 11; animation-duration: 16s; animation-direction: reverse; r: 88; }
+  @keyframes dDash { to { transform: rotate(360deg); } }
+
+  .d-center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 0 16px; text-align: center; z-index: 5;
+    margin-top: -98px;
+  }
+  .d-logo {
+    width: 234px; height: 74px; border-radius: 999px; overflow: hidden;
+    display: grid; place-items: center; position: relative;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.28), rgba(124,92,255,.16) 45%, rgba(5,6,13,.2) 72%);
+    border: 1px solid rgba(159,233,255,.35);
+    box-shadow: 0 0 55px rgba(34,211,238,.35), inset 0 0 30px rgba(124,92,255,.3);
+    animation: dPulse 4.5s ease-in-out infinite;
+  }
+  .d-logo > span {
+    position: relative; z-index: 3;
+    font-size: 27px; font-weight: 900; letter-spacing: 1.5px;
+    background: linear-gradient(180deg, #fff, #bfe9ff 55%, #7c5cff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .d-logo::before, .d-logo::after {
+    content: ""; position: absolute; width: 5px; height: 5px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 10px 2px #9fe9ff;
+    animation: dSpark 3.2s ease-in-out infinite;
+  }
+  .d-logo::before { top: 8px; right: 18px; }
+  .d-logo::after { bottom: 12px; left: 14px; animation-delay: 1.4s; }
+  @keyframes dSpark { 0%, 100% { opacity: 0; transform: scale(.4); } 50% { opacity: 1; transform: scale(1); } }
+  @keyframes dPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+
+  /* --- official-render action-figure showcase --- */
+  .showcase {
+    width: 270px; height: 150px; border-radius: 22px; overflow: hidden;
+    position: relative; z-index: 6;
+    background: #07050d;
+    border: 1px solid rgba(255,150,80,.32);
+    box-shadow: inset 0 0 32px rgba(255,120,40,.14), 0 16px 30px rgba(0,0,0,.55);
+    --accent: #ff8a1f; --accent2: #ffd166;
+  }
+  .showcase::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 9;
+    background: linear-gradient(180deg, rgba(255,255,255,.06), transparent 18%, transparent 74%, rgba(0,0,0,.5));
+  }
+  .stage-bg, .stage-grid, .stage-spot, .speedlines, .dust, .platform, .prop, .figure, .stage-tag {
+    position: absolute;
+  }
+  .stage-bg {
+    inset: 0;
+    background:
+      radial-gradient(75% 60% at 50% 0%, rgba(255,170,90,.30), transparent 66%),
+      radial-gradient(60% 50% at 10% 100%, rgba(64,180,110,.16), transparent 70%),
+      linear-gradient(180deg, #1a1226 0%, #0c0813 55%, #05040a 100%);
+  }
+  .stage-grid {
+    left: -20%; right: -20%; bottom: -16%; height: 58%;
+    background-image:
+      linear-gradient(rgba(255,190,120,.16) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,190,120,.16) 1px, transparent 1px);
+    background-size: 22px 22px;
+    transform: perspective(160px) rotateX(62deg); transform-origin: bottom center;
+    opacity: .5;
+    -webkit-mask-image: linear-gradient(to top, #000, transparent 90%);
+    mask-image: linear-gradient(to top, #000, transparent 90%);
+  }
+  .stage-spot {
+    left: 50%; top: -8%; width: 210px; height: 160px; transform: translateX(-50%);
+    background: radial-gradient(50% 55% at 50% 30%, rgba(255,225,170,.32), transparent 70%);
+    filter: blur(2px);
+  }
+  .platform {
+    left: 50%; bottom: 8px; width: 170px; height: 22px; transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 35%, #5a371c 0%, #2a170c 55%, #120a06 100%);
+    box-shadow: 0 0 26px rgba(255,138,31,.35), inset 0 2px 0 rgba(255,200,120,.26);
+  }
+  .platform::after {
+    content: ""; position: absolute; left: 8%; right: 8%; top: 16%; height: 26%;
+    border-radius: 50%; border: 1px solid rgba(255,200,120,.28);
+  }
+  .figure {
+    left: 50%; bottom: 24px; height: 124px; transform: translateX(-50%); z-index: 4;
+  }
+  .figure-anim { height: 100%; display: inline-block; animation: figIn 1s cubic-bezier(.18,.9,.3,1.05) both; }
+  .figure-inner {
+    position: relative; height: 100%; display: inline-block;
+    transform-origin: 50% 96%; animation: figIdle 3.4s ease-in-out infinite;
+  }
+  .figure-img {
+    height: 100%; width: auto; display: block;
+    filter: drop-shadow(0 7px 8px rgba(0,0,0,.55)) drop-shadow(0 0 11px rgba(255,138,31,.28));
+  }
+  .figure-mirror {
+    position: absolute; left: 0; top: 100%; width: 100%; opacity: .2;
+    filter: blur(1.3px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.85), transparent 62%);
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,.85), transparent 62%);
+  }
+  .figure-mirror img { width: 100%; display: block; transform: scaleY(-1); }
+  @keyframes figIn {
+    0%   { opacity: 0; transform: translate(-96px,10px) scale(.7) rotate(-10deg); }
+    55%  { opacity: 1; transform: translate(5px,0) scale(1.04) rotate(3deg); }
+    100% { opacity: 1; transform: translate(0,0) scale(1) rotate(0deg); }
+  }
+  @keyframes figIdle {
+    0%, 100% { transform: translateY(0) rotate(-.7deg); }
+    50%      { transform: translateY(-1px) rotate(.7deg); }
+  }
+  .showcase.is-spinning .figure-inner { animation: crashSpin 1.15s cubic-bezier(.34,.08,.24,1); }
+  @keyframes crashSpin {
+    0%   { transform: rotate(0deg) scale(1); }
+    12%  { transform: rotate(-14deg) scale(1.06); }
+    50%  { transform: rotate(360deg) scale(1.08); }
+    82%  { transform: rotate(700deg) scale(1.03); }
+    100% { transform: rotate(720deg) scale(1); }
+  }
+  .speedlines {
+    left: 50%; bottom: 26px; width: 180px; height: 120px; transform: translateX(-50%);
+    border-radius: 50%; pointer-events: none; opacity: 0; z-index: 3;
+    background: repeating-conic-gradient(from 0deg, rgba(255,220,150,.65) 0deg 2.4deg, transparent 2.4deg 24deg);
+    -webkit-mask-image: radial-gradient(closest-side, transparent 38%, #000 62%, transparent 88%);
+    mask-image: radial-gradient(closest-side, transparent 38%, #000 62%, transparent 88%);
+  }
+  .showcase.is-spinning .speedlines { animation: linesSpin 1.15s ease-out; }
+  @keyframes linesSpin {
+    0%   { opacity: 0; transform: translateX(-50%) scale(.45) rotate(0deg); }
+    22%  { opacity: .85; }
+    100% { opacity: 0; transform: translateX(-50%) scale(1.25) rotate(150deg); }
+  }
+  .dust {
+    left: 50%; bottom: 12px; width: 90px; height: 16px; transform: translateX(-50%);
+    border-radius: 50%; pointer-events: none; opacity: 0; z-index: 2;
+    background: radial-gradient(ellipse at center, rgba(255,215,150,.55), transparent 70%);
+  }
+  .showcase.is-spinning .dust { animation: dustOut 1.15s ease-out; }
+  @keyframes dustOut {
+    0%   { opacity: 0; transform: translateX(-50%) scale(.4); }
+    30%  { opacity: .65; }
+    100% { opacity: 0; transform: translateX(-50%) scale(1.9); }
+  }
+  .prop { z-index: 3; pointer-events: none; }
+  .prop.crate { left: 10px; bottom: 27px; width: 38px; height: 36px; filter: drop-shadow(0 6px 8px rgba(0,0,0,.5)); }
+  .prop.crate img { width: 100%; height: 100%; display: block; }
+  .showcase.is-spinning .prop.crate { animation: crateShake .55s ease-in-out; }
+  @keyframes crateShake {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    30%      { transform: translateX(-1.6px) rotate(-1.6deg); }
+    60%      { transform: translateX(1.6px) rotate(1.6deg); }
+  }
+  .prop.wumpa {
+    right: 14px; bottom: 26px; width: 16px; height: 16px;
+    filter: drop-shadow(0 3px 4px rgba(0,0,0,.45)) drop-shadow(0 0 7px rgba(255,176,32,.35));
+    animation: wumpaBob 2.6s ease-in-out infinite;
+  }
+  .prop.wumpa.w2 { right: 31px; bottom: 20px; width: 12px; height: 12px; animation-delay: .45s; }
+  .prop.wumpa.w3 { right: 23px; bottom: 41px; width: 11px; height: 11px; animation-delay: .9s; }
+  .prop.wumpa img { width: 100%; height: 100%; display: block; }
+  @keyframes wumpaBob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-3px); }
+  }
+  .prop.aku { right: 8px; top: 14px; height: 48px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); animation: akuFloat 3.6s ease-in-out infinite; }
+  .prop.aku img { height: 100%; width: auto; display: block; }
+  @keyframes akuFloat {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-3.4px); }
+  }
+  .stage-tag {
+    left: 10px; top: 8px; z-index: 5; display: flex; flex-direction: column;
+    gap: 1px; line-height: 1.1; text-align: left;
+  }
+  .stage-tag b { color: #ffe6c4; font-size: 9px; font-weight: 800; letter-spacing: .7px; }
+  .stage-tag small { color: rgba(255,230,196,.58); font-size: 7.5px; letter-spacing: .5px; }
+
+  /* --- Paul Phoenix (Tekken 3) theme --- */
+  .showcase[data-theme="paul"] {
+    border-color: rgba(255,90,46,.34);
+    box-shadow: inset 0 0 32px rgba(255,90,46,.14), 0 16px 30px rgba(0,0,0,.55);
+  }
+  .showcase[data-theme="paul"] .stage-bg {
+    background:
+      radial-gradient(70% 55% at 50% 8%, rgba(255,120,70,.26), transparent 66%),
+      radial-gradient(55% 50% at 88% 100%, rgba(40,120,120,.14), transparent 72%),
+      linear-gradient(180deg, #1c1410 0%, #110b08 55%, #080504 100%);
+  }
+  .showcase[data-theme="paul"] .stage-grid {
+    background-image:
+      linear-gradient(rgba(255,140,90,.13) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,140,90,.13) 1px, transparent 1px);
+  }
+  .showcase[data-theme="paul"] .stage-spot {
+    background: radial-gradient(50% 55% at 50% 30%, rgba(255,200,150,.28), transparent 70%);
+  }
+  .showcase[data-theme="paul"] .platform {
+    background: radial-gradient(ellipse at 50% 35%, #4a3420 0%, #24160c 55%, #100a06 100%);
+    box-shadow: 0 0 26px rgba(255,90,46,.32), inset 0 2px 0 rgba(255,210,140,.24);
+  }
+  .showcase[data-theme="paul"] .platform::after { border-color: rgba(255,200,120,.26); }
+  .showcase[data-theme="paul"] .figure-img {
+    filter: drop-shadow(0 7px 8px rgba(0,0,0,.55)) drop-shadow(0 0 11px rgba(255,90,46,.30));
+  }
+  .showcase[data-theme="paul"] .figure-mirror { opacity: .18; }
+  /* makiwara punching post */
+  .prop.makiwara { left: 12px; bottom: 24px; width: 22px; height: 78px; z-index: 3; }
+  .prop.makiwara::before {
+    content: ""; position: absolute; left: 4px; bottom: 0; width: 14px; height: 100%;
+    background: linear-gradient(180deg, #7a4a24, #5a341a 60%, #3a2010); border-radius: 3px;
+    box-shadow: 0 4px 6px rgba(0,0,0,.4);
+  }
+  .prop.makiwara::after {
+    content: ""; position: absolute; left: 0; top: 6px; width: 22px; height: 26px; border-radius: 5px;
+    background: linear-gradient(180deg, #8a5a2a, #5a3618); border: 1px solid rgba(255,200,120,.2);
+  }
+  .prop.makiwara span {
+    position: absolute; left: 1px; top: 12px; width: 20px; height: 4px; border-radius: 2px;
+    background: rgba(255,225,190,.55);
+  }
+  .showcase[data-theme="paul"].is-spinning .prop.makiwara { animation: postShake .45s ease-in-out; }
+  @keyframes postShake {
+    0%, 100% { transform: translateX(0); }
+    25%      { transform: translateX(-1.5px); }
+    75%      { transform: translateX(1.5px); }
+  }
+  /* Phoenix Smasher impact ring */
+  .prop.impact {
+    left: 50%; top: 52%; width: 20px; height: 20px; transform: translate(-50%,-50%) scale(.3);
+    border: 2px solid rgba(255,190,110,.9); border-radius: 50%; opacity: 0; z-index: 4; pointer-events: none;
+    box-shadow: 0 0 14px rgba(255,120,50,.7);
+  }
+  .showcase[data-theme="paul"].is-spinning .prop.impact { animation: impactRing .55s ease-out .14s; }
+  @keyframes impactRing {
+    0%   { opacity: 0; transform: translate(-50%,-50%) scale(.3); }
+    30%  { opacity: .95; }
+    100% { opacity: 0; transform: translate(-50%,-50%) scale(4.4); }
+  }
+  /* Paul's move: Phoenix Smasher punch */
+  .showcase[data-theme="paul"].is-spinning .figure-inner { animation: paulPunch 1.15s cubic-bezier(.4,.06,.25,1); }
+  @keyframes paulPunch {
+    0%   { transform: translateX(0) translateY(0) scale(1); }
+    12%  { transform: translateX(-10px) translateY(0) scale(.98); }
+    42%  { transform: translateX(14px) translateY(-3px) scale(1.09); }
+    60%  { transform: translateX(14px) translateY(-3px) scale(1.09); }
+    100% { transform: translateX(0) translateY(0) scale(1); }
+  }
+  .showcase[data-theme="paul"].is-spinning .speedlines {
+    background: repeating-conic-gradient(from 0deg, rgba(255,180,110,.65) 0deg 2.4deg, transparent 2.4deg 24deg);
+  }
+  .showcase[data-theme="paul"].is-spinning .dust {
+    background: radial-gradient(ellipse at center, rgba(255,170,110,.5), transparent 70%);
+  }
+
+  /* Jin + King share the Tekken 3 dojo stage */
+  .showcase[data-theme="jin"],
+  .showcase[data-theme="king"] {
+    border-color: rgba(120,170,255,.30);
+    box-shadow: inset 0 0 32px rgba(120,150,255,.12), 0 16px 30px rgba(0,0,0,.55);
+  }
+  .showcase[data-theme="jin"] .stage-bg,
+  .showcase[data-theme="king"] .stage-bg {
+    background:
+      radial-gradient(70% 55% at 50% 8%, rgba(120,150,255,.22), transparent 66%),
+      radial-gradient(55% 50% at 88% 100%, rgba(60,60,90,.16), transparent 72%),
+      linear-gradient(180deg, #141424 0%, #0b0b16 55%, #05050a 100%);
+  }
+  .showcase[data-theme="jin"] .stage-grid,
+  .showcase[data-theme="king"] .stage-grid {
+    background-image:
+      linear-gradient(rgba(150,180,255,.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(150,180,255,.12) 1px, transparent 1px);
+  }
+  .showcase[data-theme="jin"] .prop.makiwara::before { background: linear-gradient(180deg, #5a6a8a, #3a4458 60%, #232a3a); }
+  .showcase[data-theme="king"] .prop.makiwara::before { background: linear-gradient(180deg, #6a5a2a, #4a3a18 60%, #2a220e); }
+  /* Jin: Electric Wind God Fist */
+  .showcase[data-theme="jin"].is-spinning .figure-inner { animation: jinSpark 1.15s cubic-bezier(.4,.06,.25,1); }
+  @keyframes jinSpark {
+    0%   { transform: translateX(0) translateY(0) scale(1); }
+    10%  { transform: translateX(-8px) scale(.98); }
+    38%  { transform: translateX(12px) translateY(-2px) scale(1.07) rotate(6deg); }
+    55%  { transform: translateX(12px) translateY(-2px) scale(1.07) rotate(6deg); }
+    100% { transform: translateX(0) translateY(0) scale(1) rotate(0); }
+  }
+  .showcase[data-theme="jin"].is-spinning .prop.impact { animation: impactRing .55s ease-out .14s; }
+  .showcase[data-theme="jin"].is-spinning .speedlines { background: repeating-conic-gradient(from 0deg, rgba(180,210,255,.7) 0deg 2.4deg, transparent 2.4deg 24deg); }
+  /* King: tornado kick */
+  .showcase[data-theme="king"].is-spinning .figure-inner { animation: kingKick 1.15s cubic-bezier(.4,.06,.25,1); }
+  @keyframes kingKick {
+    0%   { transform: translateX(0) translateY(0) scale(1); }
+    14%  { transform: translateY(-6px) scale(1.02); }
+    45%  { transform: translateX(6px) translateY(-8px) scale(1.06) rotate(180deg); }
+    70%  { transform: translateX(6px) translateY(-8px) scale(1.06) rotate(300deg); }
+    100% { transform: translateX(0) translateY(0) scale(1) rotate(360deg); }
+  }
+  .showcase[data-theme="king"].is-spinning .prop.impact { animation: impactRing .55s ease-out .14s; }
+
+  /* Coco Bandicoot: turbo spin */
+  .showcase[data-theme="coco"].is-spinning .figure-inner { animation: cocoSpin 1.0s cubic-bezier(.34,.08,.24,1); }
+  @keyframes cocoSpin {
+    0%   { transform: rotate(0deg) scale(1); }
+    12%  { transform: rotate(-10deg) scale(1.05); }
+    50%  { transform: rotate(360deg) scale(1.07); }
+    82%  { transform: rotate(690deg) scale(1.02); }
+    100% { transform: rotate(720deg) scale(1); }
+  }
+  .showcase[data-theme="coco"].is-spinning .speedlines { background: repeating-conic-gradient(from 0deg, rgba(150,200,255,.6) 0deg 2.4deg, transparent 2.4deg 24deg); }
+
+  /* Dragon Ball: Kamehameha */
+  .showcase[data-theme="goku"] {
+    border-color: rgba(255,122,31,.34);
+    box-shadow: inset 0 0 32px rgba(255,122,31,.14), 0 16px 30px rgba(0,0,0,.55);
+  }
+  .showcase[data-theme="goku"] .stage-bg {
+    background:
+      radial-gradient(70% 55% at 50% 10%, rgba(255,170,80,.26), transparent 66%),
+      radial-gradient(55% 50% at 50% 100%, rgba(60,130,255,.18), transparent 72%),
+      linear-gradient(180deg, #20140a 0%, #0e0a06 55%, #060404 100%);
+  }
+  .showcase[data-theme="goku"] .stage-grid {
+    background-image:
+      linear-gradient(rgba(255,170,90,.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,170,90,.12) 1px, transparent 1px);
+  }
+  .showcase[data-theme="goku"] .platform { background: radial-gradient(ellipse at 50% 35%, #4a3420 0%, #24160c 55%, #100a06 100%); box-shadow: 0 0 26px rgba(255,122,31,.32), inset 0 2px 0 rgba(255,210,140,.24); }
+  .showcase[data-theme="goku"] .figure-img { filter: drop-shadow(0 7px 8px rgba(0,0,0,.55)) drop-shadow(0 0 11px rgba(255,122,31,.32)); }
+  .showcase[data-theme="goku"].is-spinning .figure-inner { animation: gokuBeam 1.15s cubic-bezier(.4,.06,.25,1); }
+  @keyframes gokuBeam {
+    0%   { transform: translateX(0) translateY(0) scale(1); }
+    14%  { transform: translateX(-9px) scale(.98); }
+    40%  { transform: translateX(8px) scale(1.05); }
+    100% { transform: translateX(0) translateY(0) scale(1); }
+  }
+  .showcase[data-theme="goku"].is-spinning .prop.impact { animation: kamehameha .7s ease-out; }
+  @keyframes kamehameha {
+    0%   { opacity: 0; transform: translate(-50%,-50%) scale(.3); }
+    25%  { opacity: .95; }
+    100% { opacity: 0; transform: translate(-50%,-50%) scale(5.4); }
+  }
+  .showcase[data-theme="goku"].is-spinning .speedlines { background: repeating-conic-gradient(from 0deg, rgba(255,210,140,.7) 0deg 2.4deg, transparent 2.4deg 24deg); }
+
+  /* Pepsiman */
+  .showcase[data-theme="pepsiman"] {
+    border-color: rgba(46,123,255,.34);
+    box-shadow: inset 0 0 32px rgba(46,123,255,.14), 0 16px 30px rgba(0,0,0,.55);
+  }
+  .showcase[data-theme="pepsiman"] .stage-bg {
+    background:
+      radial-gradient(70% 55% at 50% 8%, rgba(46,123,255,.24), transparent 66%),
+      radial-gradient(55% 50% at 88% 100%, rgba(255,46,58,.14), transparent 72%),
+      linear-gradient(180deg, #0c1424 0%, #080c16 55%, #05060a 100%);
+  }
+  .showcase[data-theme="pepsiman"] .stage-grid {
+    background-image:
+      linear-gradient(rgba(90,150,255,.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(90,150,255,.12) 1px, transparent 1px);
+  }
+  .showcase[data-theme="pepsiman"] .platform { background: radial-gradient(ellipse at 50% 35%, #1c3a6a 0%, #10203c 55%, #08101f 100%); box-shadow: 0 0 26px rgba(46,123,255,.32), inset 0 2px 0 rgba(150,190,255,.24); }
+  .prop.pepsi { width: 13px; height: 30px; border-radius: 3px; background: linear-gradient(180deg, #2e7bff 0 55%, #fff 55% 62%, #ff2e3a 62% 100%); box-shadow: 0 3px 5px rgba(0,0,0,.4); bottom: 24px; z-index: 3; }
+  .prop.pepsi.p1 { left: 13px; }
+  .prop.pepsi.p2 { right: 13px; transform: rotate(8deg); }
+  .showcase[data-theme="pepsiman"].is-spinning .figure-inner { animation: pepsiDash 1.0s cubic-bezier(.5,.05,.2,1); }
+  @keyframes pepsiDash {
+    0%   { transform: translateX(-90px) translateY(0) scale(.95); opacity: 0; }
+    35%  { opacity: 1; }
+    55%  { transform: translateX(10px) translateY(-2px) scale(1.05); }
+    100% { transform: translateX(0) translateY(0) scale(1); }
+  }
+  .showcase[data-theme="pepsiman"].is-spinning .prop.impact { animation: impactRing .55s ease-out .12s; }
+  .showcase[data-theme="pepsiman"].is-spinning .speedlines { background: repeating-conic-gradient(from 0deg, rgba(150,190,255,.65) 0deg 2.4deg, transparent 2.4deg 24deg); }
+
+  /* Marshall Law */
+  .showcase[data-theme="law"].is-spinning .figure-inner { animation: lawKick 1.15s cubic-bezier(.4,.06,.25,1); }
+  @keyframes lawKick { 0%{transform:translateX(0) scale(1)} 12%{transform:translateX(-9px) scale(.98)} 40%{transform:translateX(12px) translateY(-2px) scale(1.08)} 58%{transform:translateX(12px) scale(1.08)} 100%{transform:translateX(0) scale(1)} }
+  .showcase[data-theme="law"].is-spinning .prop.impact { animation: impactRing .55s ease-out .14s; }
+  /* Ling Xiaoyu */
+  .showcase[data-theme="xiaoyu"].is-spinning .figure-inner { animation: xiaoyuSpin 1.1s cubic-bezier(.34,.08,.24,1); }
+  @keyframes xiaoyuSpin { 0%{transform:translateY(0) rotate(0) scale(1)} 20%{transform:translateY(-4px) rotate(-8deg) scale(1.05)} 50%{transform:translateY(-6px) rotate(360deg) scale(1.06)} 100%{transform:translateY(0) rotate(720deg) scale(1)} }
+  /* Aku Aku */
+  .showcase[data-theme="akuaku"].is-spinning .figure-inner { animation: akuGlow 1.15s ease-in-out; }
+  @keyframes akuGlow { 0%,100%{transform:translateY(0) scale(1);filter:brightness(1)} 50%{transform:translateY(-5px) scale(1.06);filter:brightness(1.35) drop-shadow(0 0 10px rgba(255,200,80,.6))} }
+  .d-slogan { font-size: 12.5px; letter-spacing: 1px; color: #bfe9ff; animation: dSlogan 5.5s ease-in-out infinite; }
+  @keyframes dSlogan {
+    0%, 8% { opacity: 0; transform: translateY(6px); }
+    20%, 80% { opacity: 1; transform: translateY(0); }
+    95%, 100% { opacity: 0; transform: translateY(-3px); }
+  }
+
+  .d-ded {
+    position: absolute; left: 26px; right: 26px; bottom: 82px;
+    text-align: center; z-index: 6;
+  }
+  .d-ded .eyebrow { animation: dEyebrow 5.5s ease-in-out infinite; }
+  @keyframes dEyebrow {
+    0%, 8% { opacity: 0; }
+    20%, 82% { opacity: 1; }
+    95%, 100% { opacity: 0; }
+  }
+  .d-ded strong { color: #eef4ff; }
+  .d-ded strong span {
+    display: inline-block; opacity: 0;
+    animation: dWord 5.5s ease-in-out infinite;
+    animation-delay: calc(1s + var(--i) * .45s);
+  }
+  @keyframes dWord {
+    0%, 12% { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+    22%, 78% { opacity: 1; transform: translateY(0); filter: blur(0); }
+    92%, 100% { opacity: 0; transform: translateY(-4px); filter: blur(3px); }
+  }
+
+  .cast-box {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: 9px; padding: 7px 14px; border-radius: 999px;
+    background: #0e1322; border: 1px solid #253052;
+    color: #c7d3ef; font-size: 12.5px;
+  }
+  .cast-box b { color: #ffd98a; font-weight: 800; }
+  .cast-box small { color: #7c88a6; font-size: 11px; }
+  .cast-box button {
+    font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    color: #0a0d16; background: linear-gradient(135deg, #9fe9ff, #7c5cff);
+    border: 0; border-radius: 999px; padding: 6px 12px;
+  }
+  .cast-box button:hover { filter: brightness(1.08); }
+
+  footer { text-align: center; color: #6f7b99; font-size: 12px; margin-top: 46px; line-height: 2; }
+</style>
+</head>
+<body>
+<header>
+  <h1>پیش‌نمایش اسپلش farsipsx — اکشن فیگور سه‌بعدی</h1>
+  <p>طرح «ستاره‌باران» با صحنهٔ نمایش سه‌بعدی مخصوص هر بازی. نمونهٔ فعلی: کراش بندیکوت.</p>
+  <span class="hint">نمونهٔ کراش · سه‌بعدی</span>
+</header>
+
+<main class="gallery">
+  <div class="item">
+    <div class="name"><span class="badge">D</span> ستاره‌باران</div>
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="screen d">
+        <div class="d-stars"></div>
+        <div class="d-shoot"></div>
+        <svg class="d-orbit" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="96"></circle>
+          <circle cx="100" cy="100" r="88"></circle>
+        </svg>
+        <div class="d-center">
+          <div class="d-logo">
+            <span>farsipsx</span>
+          </div>
+          <div class="d-slogan">لذت بازی با زبان فارسی</div>
+          <div class="showcase" data-cast-stage aria-label="نمایش اکشن فیگور شخصیت‌های بازی"></div>
+        </div>
+        <div class="d-ded ded">
+          <span class="eyebrow">تقدیم به</span>
+          <strong><span style="--i:0">گیمرهای</span> <span style="--i:1">فارسی‌زبان</span> <span style="--i:2">دنیا</span></strong>
+        </div>
+      </div>
+    </div>
+    <div class="desc">اکشن‌فیگور با رندر رسمی هر شخصیت روی سکوی نمایش مخصوص خود بازی‌اش، هر کدام با حرکت ویژهٔ خودش: کراش بندیکوت (چرخش)، کوکو بندیکوت (چرخش توربو)، پاول فینیکس (مشت ققنوس)، جین کازاما (مشت باد خدای برقی)، کینگ (چرخش پا) از تکن ۳، و سان گوکو (کامهامها) از دراگون‌بال، و پپسی‌من (دشت پرسرعت).</div>
+  </div>
+</main>
+
+<footer>
+  پیش‌نمایش در مرورگر · همهٔ انیمیشن‌ها با CSS اجرا می‌شوند.
+</footer>
+<script>window.PS1_CAST_ROOT="cast/";</script><script src="splash-3d.js" defer></script>
+</body>
+</html>
