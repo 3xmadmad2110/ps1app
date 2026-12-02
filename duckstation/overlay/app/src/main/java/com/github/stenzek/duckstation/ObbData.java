@@ -7,8 +7,15 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+
+import javax.crypto.Cipher;
+import javax.crypto.CipherInputStream;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 /** Locates the game OBB, reads its metadata and extracts disc files. */
 public class ObbData {
@@ -16,11 +23,13 @@ public class ObbData {
         public final String gameName;
         public final String bin;
         public final String cue;
+        public final boolean encrypted;
 
-        Meta(String gameName, String bin, String cue) {
+        Meta(String gameName, String bin, String cue, boolean encrypted) {
             this.gameName = gameName;
             this.bin = bin;
             this.cue = cue;
+            this.encrypted = encrypted;
         }
     }
 
@@ -89,7 +98,8 @@ public class ObbData {
             return new Meta(
                     json.optString("gameName", "PS1 Game"),
                     json.getString("bin"),
-                    json.getString("cue"));
+                    json.getString("cue"),
+                    json.optBoolean("encrypted", false));
         } finally {
             zip.close();
         }
@@ -102,8 +112,8 @@ public class ObbData {
 
         ZipFile zip = new ZipFile(obb);
         try {
-            File bin = copyEntry(zip, meta.bin, target);
-            File cue = copyEntry(zip, meta.cue, target);
+            File bin = copyEntry(zip, meta.bin, target, meta.encrypted);
+            File cue = copyEntry(zip, meta.cue, target, meta.encrypted);
             if (bin == null)
                 throw new Exception("BIN file not found in OBB: " + meta.bin);
             if (cue == null)
@@ -114,22 +124,48 @@ public class ObbData {
         }
     }
 
-    private static File copyEntry(ZipFile zip, String name, File target) throws Exception {
+    private static final String OBB_SECRET = "PS1-APP-OBB-KEY-2026-SECURE";
+
+    private static byte[] deriveObbKey() throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        return md.digest(OBB_SECRET.getBytes("UTF-8"));
+    }
+
+    private static File copyEntry(ZipFile zip, String name, File target, boolean encrypted) throws Exception {
         if (name == null || name.trim().isEmpty())
             return null;
         ZipEntry entry = zip.getEntry(name);
         if (entry == null)
             return null;
         File out = new File(target, new File(name).getName());
-        if (out.exists() && out.length() == entry.getSize())
+        if (!encrypted && out.exists() && out.length() == entry.getSize())
             return out;
+
         InputStream input = zip.getInputStream(entry);
         FileOutputStream output = new FileOutputStream(out);
         try {
-            byte[] buffer = new byte[128 * 1024];
-            int read;
-            while ((read = input.read(buffer)) > 0)
-                output.write(buffer, 0, read);
+            if (encrypted) {
+                byte[] iv = new byte[16];
+                int ivRead = 0;
+                while (ivRead < iv.length) {
+                    int r = input.read(iv, ivRead, iv.length - ivRead);
+                    if (r < 0) throw new Exception("IV ناقص در فایل رمزگذاری شده");
+                    ivRead += r;
+                }
+                Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+                cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(deriveObbKey(), "AES"), new IvParameterSpec(iv));
+                CipherInputStream cis = new CipherInputStream(input, cipher);
+                byte[] buffer = new byte[128 * 1024];
+                int read;
+                while ((read = cis.read(buffer)) > 0)
+                    output.write(buffer, 0, read);
+                cis.close();
+            } else {
+                byte[] buffer = new byte[128 * 1024];
+                int read;
+                while ((read = input.read(buffer)) > 0)
+                    output.write(buffer, 0, read);
+            }
         } finally {
             output.close();
             input.close();
