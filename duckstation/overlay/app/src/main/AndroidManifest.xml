@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
@@ -70,15 +72,25 @@
             android:label="@string/app_name"
             android:theme="@style/AppTheme.NoActionBar" />
         <activity
-            android:name=".GameLauncherActivity"
-            android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
-            android:label="${appName}"
+            android:name=".SplashActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
             android:theme="@style/AppTheme.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".GameLauncherActivity"
+            android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
+            android:label="${appName}"
+            android:theme="@style/AppTheme.NoActionBar" />
+
+        <service
+            android:name=".DownloadNotificationService"
+            android:exported="false" />
     </application>
 
 </manifest>
