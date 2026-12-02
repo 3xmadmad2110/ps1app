@@ -147,9 +147,15 @@ public final class SiteConfig {
     }
 
     public static String dataUrl(Context context, String fallback) {
+        String fb = fallback == null ? "" : fallback.trim();
+        if (fb.endsWith(".manifest.json")) return fb;
         String saved = prefs(context).getString(KEY_DATA_URL, "");
-        if (saved != null && !saved.trim().isEmpty()) return saved.trim();
-        return fallback == null ? "" : fallback.trim();
+        if (saved != null && !saved.trim().isEmpty()) {
+            String s = saved.trim();
+            if (s.endsWith(".obb") && fb.endsWith(".manifest.json")) return fb;
+            return s;
+        }
+        return fb;
     }
 
     public static String coverUrl(Context context, String fallback) {
