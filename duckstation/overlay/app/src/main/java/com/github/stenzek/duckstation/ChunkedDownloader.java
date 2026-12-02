@@ -1,6 +1,7 @@
 package com.github.stenzek.duckstation;
 
 import android.content.Context;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -82,7 +83,8 @@ public class ChunkedDownloader {
                     JSONObject c = chunks.getJSONObject(i - 1);
                     String name = c.getString("name");
                     String chunkUrl = baseUrl + "/" + name;
-                    if (callback != null) callback.onFile(i, totalChunks, name); // فایل i از X
+                    Log.i("PS1Chunked", "file " + i + " of " + totalChunks + " " + name);
+            if (callback != null) callback.onFile(i, totalChunks, name); // فایل i از X
                     byte[] data = httpGetBytes(chunkUrl);
                     int csize = c.optInt("size", data.length);
                     if (data.length != csize) throw new Exception("اندازهٔ chunk غلط: " + name);
@@ -112,9 +114,11 @@ public class ChunkedDownloader {
             // 5) verify it's a readable OBB (meta.json)
             ObbData.readMeta(destination);
 
+            Log.i("PS1Chunked", "OBB ready " + destination + " sha=" + finalSha);
             if (callback != null) callback.onSuccess(destination);
         } catch (Exception e) {
             try { if (tmp.exists()) tmp.delete(); } catch (Exception ignored) {}
+            Log.e("PS1Chunked", "error " + e);
             if (callback != null) callback.onError(String.valueOf(e.getMessage()));
         }
     }
