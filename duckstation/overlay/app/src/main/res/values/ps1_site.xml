@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ps1_bootstrap_url">https://ps1app-site.networkplus.workers.dev/api/bootstrap</string>
+    <string name="ps1_site_url">https://farsipsx.newmshop.ir</string>
+    <string name="ps1_bazaar_url">https://cafebazaar.ir/</string>
+    <string name="ps1_bazaar_url_fallback">https://cafebazaar.ir/</string>
+    <string name="ps1_data_url"></string>
+    <string name="ps1_default_bazaar_url">https://cafebazaar.ir/</string>
+</resources>
