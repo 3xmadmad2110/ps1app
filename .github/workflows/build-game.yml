@@ -27,6 +27,26 @@ on:
         description: 'Draft release tag created by the panel'
         required: true
         type: string
+      bootstrap_url:
+        description: 'Stable Cloudflare Worker bootstrap URL read by the app'
+        required: false
+        type: string
+      site_url:
+        description: 'Fallback site URL for the app'
+        required: false
+        type: string
+      default_bazaar_url:
+        description: 'Default Café Bazaar URL for the app'
+        required: false
+        type: string
+      data_download_url:
+        description: 'Chunked OBB manifest URL (obb.manifest.json)'
+        required: false
+        type: string
+      app_lock:
+        description: 'Lock app to Cafe Bazaar installs only'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -37,6 +57,10 @@ env:
   PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
   VERSION_CODE: ${{ inputs.version_code }}
   RELEASE_TAG: ${{ inputs.release_tag }}
+  BOOTSTRAP_URL: ${{ inputs.bootstrap_url }}
+  SITE_URL: ${{ inputs.site_url }}
+  DEFAULT_BAZAAR_URL: ${{ inputs.default_bazaar_url }}
+  APP_LOCK: ${{ inputs.app_lock }}
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   DUCKSTATION_SHA: dcc1e5d61355bca12574469aeb5624f093d2c1e0
 
@@ -149,7 +173,8 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/main.$VERSION_CODE.com.farsipsx.ps1app.$PACKAGE_SUFFIX.obb"
+          DATA_URL="${{ inputs.data_download_url }}"
+          if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi
           BIOS_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/share-bios/bios-pack.zip"
           ./gradlew :app:assembleRelease \
             -PgameSlug="$GAME_SLUG" \
@@ -158,6 +183,10 @@ jobs:
             -PversionCode="$VERSION_CODE" \
             -PdataDownloadUrl="$DATA_URL" \
             -PbiosDownloadUrl="$BIOS_URL" \
+            -PbootstrapUrl="$BOOTSTRAP_URL" \
+            -PsiteUrl="$SITE_URL" \
+            -PdefaultBazaarUrl="$DEFAULT_BAZAAR_URL" \
+            -PappLock="$APP_LOCK" \
             --no-daemon --stacktrace
 
       - name: Publish APK to the release
