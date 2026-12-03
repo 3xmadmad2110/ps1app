@@ -313,7 +313,8 @@ async function handleUpload(req, res) {
     year: fields.year || '',
     platform: fields.platform || 'پلیاستیشن ۱',
     appLock: fields.lock === 'on' || fields.lock === 'true' || fields.appLock === 'on' || fields.appLock === 'true',
-    encrypt: fields.encrypt === 'on' || fields.encrypt === 'true',
+    // OBB lock is mandatory; the checkbox is informational only.
+    encrypt: true,
     trailerUrl: fields.trailer || fields.trailerUrl || '',
     bazaarUrl: fields.bazaar || fields.bazaarUrl || '',
     dataUrl: fields.dataUrl || fields.data || '',
@@ -396,7 +397,8 @@ async function handleEdit(req, res, slug) {
     patch.appLock = fields.lock === 'on' || fields.lock === 'true' || fields.appLock === 'on' || fields.appLock === 'true';
   }
   if (fields.encrypt !== undefined) {
-    patch.encrypt = fields.encrypt === 'on' || fields.encrypt === 'true';
+    // The OBB lock is always enforced, regardless of what the form sends.
+    patch.encrypt = true;
   }
   patch.files = stored;
 

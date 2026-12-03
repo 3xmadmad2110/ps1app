@@ -26,12 +26,27 @@ function persist() {
 
 export function allJobs() {
   ensure();
+  cache.forEach(repairJobPaths);
   return cache.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export function getJob(slug) {
   ensure();
-  return cache.find((j) => j.slug === slug) || null;
+  const job = cache.find((j) => j.slug === slug) || null;
+  if (job) repairJobPaths(job);
+  return job;
+}
+
+function repairJobPaths(job) {
+  if (!job?.files) return;
+  for (const key of Object.keys(job.files)) {
+    const file = job.files[key];
+    if (!file?.name || !file?.path) continue;
+    if (fs.existsSync(file.path)) continue;
+    const candidate = path.join(jobDir(job.slug), file.name);
+    if (fs.existsSync(candidate)) file.path = candidate;
+  }
+  persist();
 }
 
 export function jobDir(slug) {
@@ -46,6 +61,17 @@ export function createJob(data) {
     name: data.name,
     packageName: data.packageName,
     versionCode: data.versionCode,
+    description: data.description || '',
+    genre: data.genre || '',
+    year: data.year || '',
+    platform: data.platform || 'پلیاستیشن ۱',
+    appLock: Boolean(data.appLock),
+    // OBB lock is mandatory for every job and can never be turned off.
+    encrypt: true,
+    trailerUrl: data.trailerUrl || '',
+    bazaarUrl: data.bazaarUrl || '',
+    dataUrl: data.dataUrl || '',
+    coverUrl: data.coverUrl || '',
     status: 'uploaded',
     step: 'فایلها دریافت شد',
     error: null,
@@ -60,7 +86,7 @@ export function createJob(data) {
     updatedAt: now,
     log: [{ ts: now, level: 'info', message: 'آپلود کامل شد' }],
   };
-  const i = cache.findIndex((j) => j.slug === slug);
+  const i = cache.findIndex((j) => j.slug === data.slug);
   if (i >= 0) cache[i] = job;
   else cache.push(job);
   persist();
@@ -72,6 +98,8 @@ export function updateJob(slug, patch, logLine) {
   const job = getJob(slug);
   if (!job) return null;
   Object.assign(job, patch, { updatedAt: new Date().toISOString() });
+  // The OBB lock is a hard invariant for every job.
+  job.encrypt = true;
   if (logLine) addLog(slug, logLine.level || 'info', logLine.message);
   persist();
   return job;
@@ -84,4 +112,14 @@ export function addLog(slug, level, message) {
   job.log.push({ ts: new Date().toISOString(), level, message });
   if (job.log.length > 300) job.log = job.log.slice(-300);
   persist();
+}
+
+export function removeJob(slug) {
+  ensure();
+  const index = cache.findIndex((j) => j.slug === slug);
+  if (index < 0) return false;
+  cache.splice(index, 1);
+  persist();
+  fs.rmSync(jobDir(slug), { recursive: true, force: true });
+  return true;
 }

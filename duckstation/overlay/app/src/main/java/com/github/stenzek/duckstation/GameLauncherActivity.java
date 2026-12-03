@@ -19,8 +19,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.AccelerateInterpolator;
 import android.widget.Button;
@@ -55,6 +57,11 @@ public class GameLauncherActivity extends AppCompatActivity {
     private static final String POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
     private static final String BIOS_URL =
             "https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip";
+    // قفل برنامه فقط با نگه‌داشتن طولانی دکمهٔ کافه بازار و رمز صحیح، آن هم
+    // به‌صورت محلی روی همین نصب باز می‌شود؛ فایل APK همچنان قفل‌شده می‌ماند.
+    private static final String KEY_APP_LOCK_DEVICE_BYPASS = "ps1_app_lock_device_bypass";
+    private static final String APP_LOCK_DEVICE_PASSWORD = "2110";
+    private static final long APP_LOCK_UNLOCK_HOLD_MS = 10000L;
     private static final int[] GFX_RESOLUTION_SCALE = {1, 2, 3};
     private static final String[] GFX_MSAA = {"1", "2", "4"};
     private static final String[] GFX_TEXTURE_FILTER =
@@ -185,10 +192,15 @@ public class GameLauncherActivity extends AppCompatActivity {
                 .edit().putString("Main/Language", "fa-IR").apply();
         SiteConfig.refresh(this);
         SiteConfig.refreshGameConfig(this, getString(R.string.ps1_game_slug));
-        if (isAppLockedToBazaar() && !isInstalledFromBazaar()) {
+        if (isAppLockedToBazaar() && !isInstalledFromBazaar() && !isDeviceUnlocked()) {
             showBazaarLockDialog();
             return;
         }
+        launchMain();
+    }
+
+    /** Interface setup is separate so a device-local unlock can enter without recreating the activity. */
+    private void launchMain() {
         setContentView(R.layout.activity_game_launcher);
 
         bindViews();
@@ -235,22 +247,22 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
     }
 
+    private boolean isDeviceUnlocked() {
+        return PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean(KEY_APP_LOCK_DEVICE_BYPASS, false);
+    }
+
     private void showBazaarLockDialog() {
         String site = SiteConfig.siteUrl(this);
         if (site == null || site.trim().isEmpty()) site = "https://farsipsx.ir";
         final String siteUrl = site.trim();
         final String bazaarUrl = "https://cafebazaar.ir/app/" + getPackageName();
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        final boolean[] unlockTriggered = {false};
+        final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("قفل برنامه")
                 .setMessage("لطفاً برای حمایت از ما، این بازی را از کافه بازار دانلود کنید.")
                 .setCancelable(false)
-                .setPositiveButton("دانلود از کافه بازار", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int which) {
-                        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(bazaarUrl))); } catch (Exception ignored) {}
-                        finish();
-                    }
-                })
+                .setPositiveButton("دانلود از کافه بازار", null)
                 .setNegativeButton("بازدید از سایت", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
@@ -259,11 +271,89 @@ public class GameLauncherActivity extends AppCompatActivity {
                     }
                 })
                 .create();
-        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override
-            public void onDismiss(DialogInterface d) { finish(); }
-        });
         dialog.show();
+
+        final Button bazaarButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (bazaarButton == null) return;
+
+        final Runnable unlockRunnable = new Runnable() {
+            @Override
+            public void run() {
+                unlockTriggered[0] = true;
+                if (dialog.isShowing()) showDeviceUnlockDialog(dialog);
+            }
+        };
+
+        // A normal tap still opens Café Bazaar. Only a full 10-second hold reveals
+        // the hidden, device-local unlock prompt.
+        bazaarButton.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    unlockTriggered[0] = false;
+                    handler.postDelayed(unlockRunnable, APP_LOCK_UNLOCK_HOLD_MS);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    handler.removeCallbacks(unlockRunnable);
+                }
+                return false;
+            }
+        });
+        bazaarButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (unlockTriggered[0]) {
+                    unlockTriggered[0] = false;
+                    return;
+                }
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(bazaarUrl))); } catch (Exception ignored) {}
+                dialog.dismiss();
+                finish();
+            }
+        });
+    }
+
+    private void showDeviceUnlockDialog(final AlertDialog lockDialog) {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint("رمز");
+        input.setSingleLine(true);
+        int pad = (int) dp(20);
+        FrameLayout wrapper = new FrameLayout(this);
+        wrapper.setPadding(pad, 0, pad, 0);
+        wrapper.addView(input, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+
+        final AlertDialog unlockDialog = new AlertDialog.Builder(this)
+                .setTitle("باز کردن قفل روی این دستگاه")
+                .setMessage("قفل فقط روی همین دستگاه غیرفعال می‌شود و فایل نصب‌شده همچنان قفل دارد.")
+                .setView(wrapper)
+                .setCancelable(true)
+                .setPositiveButton("تأیید", null)
+                .setNegativeButton("انصراف", null)
+                .create();
+        unlockDialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface d) {
+                unlockDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (!APP_LOCK_DEVICE_PASSWORD.equals(input.getText().toString().trim())) {
+                            input.setError("رمز اشتباه است");
+                            input.setText("");
+                            return;
+                        }
+                        PreferenceManager.getDefaultSharedPreferences(GameLauncherActivity.this)
+                                .edit().putBoolean(KEY_APP_LOCK_DEVICE_BYPASS, true).apply();
+                        unlockDialog.dismiss();
+                        if (lockDialog.isShowing()) lockDialog.dismiss();
+                        launchMain();
+                    }
+                });
+                input.requestFocus();
+            }
+        });
+        unlockDialog.show();
     }
 
     private void bindViews() {

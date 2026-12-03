@@ -188,14 +188,15 @@ export async function prepareJob(slug) {
       description: job.description || '',
       platform: job.platform || 'پلیاستیشن ۱',
       appLock: Boolean(job.appLock),
-      encrypted: Boolean(job.encrypt),
+      // قفل OBB همیشه فعال است، حتی اگر گزینه‌ای در پنل خاموش شود.
+      encrypted: true,
     };
     const metaPath = path.join(dir, 'meta.json');
     fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8');
 
     const entries = [
-      { path: job.files.bin.path, name: job.files.bin.name, encrypt: Boolean(job.encrypt) },
-      { path: job.files.cue.path, name: job.files.cue.name, encrypt: Boolean(job.encrypt) },
+      { path: job.files.bin.path, name: job.files.bin.name, encrypt: true },
+      { path: job.files.cue.path, name: job.files.cue.name, encrypt: true },
       { path: metaPath, name: 'meta.json' },
     ];
     if (job.files.cover) entries.push({ path: job.files.cover.path, name: job.files.cover.name });

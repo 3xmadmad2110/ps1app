@@ -102,7 +102,7 @@ export function renderIndex(jobs, config) {
             <input type="checkbox" name="lock" id="game-lock">
             🔒 قفل برنامه (فقط نصب از کافه بازار)
           </label>
-          <label class="checkbox-field"><input type="checkbox" name="encrypt" id="game-encrypt" checked> قفل فایل OBB (رمزگذاری OBB)</label>
+          <label class="checkbox-field"><input type="checkbox" name="encrypt" id="game-encrypt" checked disabled> قفل فایل OBB (همیشه فعال)</label>
         </div>
         <div class="upload-panel">
           <div id="file-summary" class="file-summary"></div>
@@ -340,7 +340,7 @@ export function renderJob(job, config) {
           <label>لینک دانلود دیتا <input name="dataUrl" dir="ltr" value="${esc(job.dataUrl || '')}"></label>
           <label>لینک کاور <input name="coverUrl" dir="ltr" value="${esc(job.coverUrl || '')}"></label>
           <label class="checkbox-field"><input type="checkbox" name="lock" ${job.appLock ? 'checked' : ''}> 🔒 قفل برنامه</label>
-          <label class="checkbox-field"><input type="checkbox" name="encrypt" ${job.encrypt ? 'checked' : ''}> 🔒 رمزگذاری OBB (ضد استخراج)</label>
+          <label class="checkbox-field"><input type="checkbox" name="encrypt" checked disabled> 🔒 رمزگذاری OBB (همیشه فعال)</label>
           <label class="file-field">کاور جدید (اختیاری) <input type="file" name="cover" accept="image/*"></label>
           <label class="file-field">فایل BIN جدید (اختیاری) <input type="file" name="bin" accept=".bin,.img"></label>
           <label class="file-field">فایل CUE جدید (اختیاری) <input type="file" name="cue" accept=".cue"></label>
