@@ -415,6 +415,8 @@ async function handleEdit(req, res, slug) {
       addLog(slug, 'error', `آپلود کاور روی ریلیز انجام نشد: ${error.message}`);
     }
   }
+  // تغییر نام/توضیح باید بدون نیاز به بیلد هم روی سایت دیده شود.
+  void pushGame(getJob(slug) || updated);
   return sendJson(res, 200, getJob(slug) || updated);
 }
 
