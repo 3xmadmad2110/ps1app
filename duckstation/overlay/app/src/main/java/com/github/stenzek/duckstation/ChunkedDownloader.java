@@ -407,7 +407,7 @@ public class ChunkedDownloader implements DownloadTask {
         FileOutputStream output = null;
         try {
             int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE) {
+            if (code == 416) {
                 if (offset >= size) {
                     return;
                 }
