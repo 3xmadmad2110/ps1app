@@ -1,0 +1,121 @@
+import { getSiteSettings } from './site-settings.js';
+import { addLog } from './jobs.js';
+
+function endpoint(base, route) {
+  const text = String(base || '').trim();
+  if (!text) return '';
+  try {
+    return new URL(text).origin + route;
+  } catch {
+    return text.replace(/\/$/, '') + route;
+  }
+}
+
+function headers(settings) {
+  return {
+    'Content-Type': 'application/json; charset=utf-8',
+    Authorization: `Bearer ${settings.token}`,
+    'User-Agent': 'ps1app-panel',
+  };
+}
+
+function siteFields(settings) {
+  return {
+    siteUrl: settings.siteUrl || '',
+    bootstrapUrl: settings.bootstrapUrl || '',
+    defaultBazaarUrl: settings.defaultBazaarUrl || '',
+    siteTitle: settings.siteTitle || '',
+    telegramId: settings.telegramId || '',
+    baleId: settings.baleId || '',
+  };
+}
+
+export function gamePayload(job) {
+  const asset = (name) => (job.assets || []).find((item) => item.name === name)?.url || null;
+  return {
+    slug: job.slug,
+    name: job.name,
+    description: job.description || '',
+    genre: job.genre || '',
+    year: job.year || '',
+    platform: job.platform || 'پلیاستیشن ۱',
+    encrypted: Boolean(job.encrypt),
+    appLock: Boolean(job.appLock),
+    coverUrl: job.coverUrl || asset('cover.jpg'),
+    trailerUrl: job.trailerUrl || '',
+    bazaarUrl: job.bazaarUrl || '',
+    apkUrl: job.apkUrl || '',
+    obbUrl: job.dataUrl || job.obbUrl || '',
+    releaseUrl: job.releaseUrl || '',
+    packageName: job.packageName,
+    versionCode: job.versionCode,
+    status: job.status,
+    published: job.status === 'released',
+  };
+}
+
+export async function pushGame(job) {
+  const settings = getSiteSettings();
+  if (!settings.syncUrl || !settings.token) {
+    return { ok: false, skipped: true, reason: 'SITE_SYNC_URL یا SITE_SYNC_TOKEN تنظیم نشده است' };
+  }
+  try {
+    const response = await fetch(endpoint(settings.syncUrl, '/api/ingest'), {
+      method: 'POST',
+      headers: headers(settings),
+      body: JSON.stringify({ ...gamePayload(job), ...siteFields(settings) }),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+    addLog(job.slug, 'info', 'متادیتای بازی به سایت ارسال شد');
+    return { ok: true };
+  } catch (error) {
+    const message = String(error && error.message ? error.message : error);
+    addLog(job.slug, 'warn', `همگامسازی با سایت ناموفق بود: ${message}`);
+    return { ok: false, error: message };
+  }
+}
+
+export async function deleteGameFromSite(slug) {
+  const settings = getSiteSettings();
+  if (!settings.syncUrl || !settings.token) {
+    return { ok: false, skipped: true, reason: 'تنظیمات سایت کامل نیست' };
+  }
+  try {
+    const response = await fetch(endpoint(settings.syncUrl, '/api/ingest/delete'), {
+      method: 'POST',
+      headers: headers(settings),
+      body: JSON.stringify({ slug }),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: String(error && error.message ? error.message : error) };
+  }
+}
+
+export async function pushSettings() {  const settings = getSiteSettings();
+  if (!settings.syncUrl || !settings.token) {
+    return { ok: false, skipped: true, reason: 'SITE_SYNC_URL یا SITE_SYNC_TOKEN تنظیم نشده است' };
+  }
+  try {
+    const response = await fetch(endpoint(settings.syncUrl, '/api/settings'), {
+      method: 'POST',
+      headers: headers(settings),
+      body: JSON.stringify(siteFields(settings)),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: String(error && error.message ? error.message : error) };
+  }
+}
+
+export async function syncAll(jobs) {
+  const results = [];
+  for (const job of jobs) results.push({ slug: job.slug, ...await pushGame(job) });
+  results.push({ slug: '__settings__', ...await pushSettings() });
+  return results;
+}
