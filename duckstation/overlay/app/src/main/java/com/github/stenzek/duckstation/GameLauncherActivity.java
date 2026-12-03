@@ -100,8 +100,11 @@ public class GameLauncherActivity extends AppCompatActivity {
     private TextView[] detailMetas;
     private TextView detailDesc;
     private Button detailBazaar;
+    private String detailBazaarUrl;
     private FrameLayout storeView;
     private GridLayout storeGrid;
+    private TextView storeEmpty;
+    private Button storeRetry;
     private FrameLayout requestView;
     private FrameLayout contactView;
     private LinearLayout ticketForm;
@@ -134,10 +137,10 @@ public class GameLauncherActivity extends AppCompatActivity {
     private Button[] graphicsButtons;
 
     // دادههای بازیها
-    private String[] gameNames;
-    private String[] gameMetas;
-    private String[] gameDescs;
-    private int[] gameHues;
+    // فهرست واقعی بازی‌های منتشرشده از سایت/پنل
+    private final List<StoreGame> storeGames = new ArrayList<>();
+    private boolean storeLoading;
+    private boolean storeLoadFailed;
 
     // وضعیت دانلود
     private String currentStatus = "";
@@ -196,7 +199,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         setContentView(R.layout.activity_game_launcher);
 
         bindViews();
-        loadGameData();
         gameNameView.setText(R.string.ps1_game_name_fa);
         setStatus(getString(R.string.ps1_status_need_data));
 
@@ -204,8 +206,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupMenu();
         setupOverlays();
         setupRating();
-        buildSuggestions();
-        buildStore();
+        loadStoreGames();
         setupSparks();
         setupAmbientAnimations();
         startWordAnimations(footerWords);
@@ -305,6 +306,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         detailBazaar = findViewById(R.id.ps1_detail_bazaar);
         storeView = findViewById(R.id.ps1_store);
         storeGrid = findViewById(R.id.ps1_store_grid);
+        storeEmpty = findViewById(R.id.ps1_store_empty);
+        storeRetry = findViewById(R.id.ps1_store_retry);
         requestView = findViewById(R.id.ps1_request);
         contactView = findViewById(R.id.ps1_contact);
         ticketForm = findViewById(R.id.ps1_ticket_form);
@@ -342,18 +345,11 @@ public class GameLauncherActivity extends AppCompatActivity {
                 findViewById(R.id.ps1_gfx3), findViewById(R.id.ps1_gfx4)};
     }
 
-    private void loadGameData() {
-        gameNames = getResources().getStringArray(R.array.ps1_game_names);
-        gameMetas = getResources().getStringArray(R.array.ps1_game_metas);
-        gameDescs = getResources().getStringArray(R.array.ps1_game_descs);
-        gameHues = getResources().getIntArray(R.array.ps1_game_hues);
-    }
-
     private void setupLauncherButtons() {
         findViewById(R.id.ps1_cover_click).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openDetail(0, false);
+                openMainDetail();
             }
         });
         playButton.setOnClickListener(new View.OnClickListener() {
@@ -402,6 +398,9 @@ public class GameLauncherActivity extends AppCompatActivity {
             public void onClick(View v) {
                 closeMenu();
                 showOverlay(storeView);
+                // با هر بار باز کردن فروشگاه، فهرست تازه از سایت گرفته می‌شود
+                // تا بازی‌های تازه‌منتشرشده بدون به‌روزرسانی اپ ظاهر شوند.
+                loadStoreGames();
             }
         });
         findViewById(R.id.ps1_menu_request).setOnClickListener(new View.OnClickListener() {
@@ -472,7 +471,16 @@ public class GameLauncherActivity extends AppCompatActivity {
         detailBazaar.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openUrl(SiteConfig.bazaarUrl(GameLauncherActivity.this));
+                String url = detailBazaarUrl;
+                if (url == null || url.trim().isEmpty())
+                    url = SiteConfig.bazaarUrl(GameLauncherActivity.this);
+                openUrl(url);
+            }
+        });
+        storeRetry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                loadStoreGames();
             }
         });
         findViewById(R.id.ps1_store_close).setOnClickListener(new View.OnClickListener() {
@@ -700,36 +708,100 @@ public class GameLauncherActivity extends AppCompatActivity {
         exitCloseRunnable = null;
     }
 
-    private void buildSuggestions() {
-        List<Integer> indices = new ArrayList<>();
-        for (int i = 1; i < gameNames.length; i++)
-            indices.add(i);
-        Collections.shuffle(indices);
-        for (int i = 0; i < 3 && i < indices.size(); i++) {
-            final int index = indices.get(i);
-            View card = makeGameCard(index, (int) dp(76));
+    private void loadStoreGames() {
+        if (storeLoading || !uiAlive())
+            return;
+        storeLoading = true;
+        if (storeGames.isEmpty()) {
+            suggestView.setVisibility(View.GONE);
+            storeGrid.removeAllViews();
+        }
+        updateStoreState();
+
+        GamesCatalog.load(this, new GamesCatalog.Callback() {
+            @Override
+            public void onLoaded(List<StoreGame> games) {
+                if (!uiAlive())
+                    return;
+                storeLoading = false;
+                storeLoadFailed = false;
+                storeGames.clear();
+                if (games != null)
+                    storeGames.addAll(games);
+                renderSuggestions();
+                renderStore();
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!uiAlive())
+                    return;
+                storeLoading = false;
+                storeLoadFailed = true;
+                renderSuggestions();
+                renderStore();
+            }
+        });
+    }
+
+    private void renderSuggestions() {
+        suggestRow.removeAllViews();
+        String currentSlug = getString(R.string.ps1_game_slug);
+        List<StoreGame> candidates = new ArrayList<>();
+        for (StoreGame game : storeGames) {
+            if (!currentSlug.equals(game.slug))
+                candidates.add(game);
+        }
+        Collections.shuffle(candidates);
+        int count = Math.min(3, candidates.size());
+        if (count == 0) {
+            suggestView.setVisibility(View.GONE);
+            return;
+        }
+        suggestView.setVisibility(View.VISIBLE);
+        for (int i = 0; i < count; i++) {
+            View card = makeGameCard(candidates.get(i), (int) dp(76));
             LinearLayout.LayoutParams cardLp = (LinearLayout.LayoutParams) card.getLayoutParams();
             cardLp.rightMargin = (int) dp(4);
             suggestRow.addView(card, cardLp);
         }
     }
 
-    private void buildStore() {
-        for (int i = 1; i < gameNames.length; i++) {
-            final int index = i;
-            View card = makeGameCard(index, (int) dp(158));
+    private void renderStore() {
+        storeGrid.removeAllViews();
+        for (int i = 0; i < storeGames.size(); i++) {
+            View card = makeGameCard(storeGames.get(i), (int) dp(158));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
-                    GridLayout.spec((i - 1) / 2),
-                    GridLayout.spec((i - 1) % 2, 1f));
+                    GridLayout.spec(i / 2),
+                    GridLayout.spec(i % 2, 1f));
             lp.width = 0;
             lp.height = GridLayout.LayoutParams.WRAP_CONTENT;
             lp.setMargins(0, 0, (int) dp(11), (int) dp(11));
             card.setLayoutParams(lp);
             storeGrid.addView(card);
         }
+        updateStoreState();
     }
 
-    private View makeGameCard(final int index, int width) {
+    private void updateStoreState() {
+        if (storeEmpty == null || storeRetry == null)
+            return;
+        if (storeLoading && storeGames.isEmpty()) {
+            storeEmpty.setText(R.string.ps1_store_loading);
+            storeEmpty.setVisibility(View.VISIBLE);
+            storeRetry.setVisibility(View.GONE);
+        } else if (storeGames.isEmpty()) {
+            storeEmpty.setText(storeLoadFailed
+                    ? R.string.ps1_store_error : R.string.ps1_store_empty);
+            storeEmpty.setVisibility(View.VISIBLE);
+            storeRetry.setVisibility(storeLoadFailed ? View.VISIBLE : View.GONE);
+        } else {
+            storeEmpty.setVisibility(View.GONE);
+            storeRetry.setVisibility(View.GONE);
+        }
+    }
+
+    private View makeGameCard(final StoreGame game, int width) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundResource(R.drawable.ps1_row_card);
@@ -740,7 +812,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openDetail(index, true);
+                openStoreDetail(game);
             }
         });
 
@@ -748,13 +820,14 @@ public class GameLauncherActivity extends AppCompatActivity {
         image.setAdjustViewBounds(true);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setImageResource(R.drawable.ps1_cover);
-        image.setColorFilter(hueFilter(gameHues[index]));
+        image.setColorFilter(hueFilter(game.fallbackHue()));
+        CoverLoader.load(image, game.coverUrl);
         LinearLayout.LayoutParams imageLp = new LinearLayout.LayoutParams(
                 width, LinearLayout.LayoutParams.WRAP_CONTENT);
         image.setLayoutParams(imageLp);
 
         TextView label = new TextView(this);
-        label.setText(gameNames[index]);
+        label.setText(game.name);
         label.setGravity(Gravity.CENTER);
         label.setTextColor(0xFFe8edf7);
         label.setTextSize(11);
@@ -777,29 +850,52 @@ public class GameLauncherActivity extends AppCompatActivity {
         return new ColorMatrixColorFilter(matrix);
     }
 
-    private void openDetail(int index, boolean fromStore) {
-        detailTitle.setText(gameNames[index]);
-        detailMetas[0].setText(gameMetas[index]);
-        detailMetas[1].setText(R.string.ps1_detail_translated);
-        detailMetas[1].setTextColor(0xFF22d3ee);
+    private void openMainDetail() {
+        detailBazaarUrl = null;
+        detailTitle.setText(R.string.ps1_game_name_fa);
+        detailMetas[0].setText(R.string.ps1_detail_platform);
+        detailMetas[1].setText(R.string.ps1_detail_disc);
+        detailMetas[1].setTextColor(0xFFe8edf7);
+        detailMetas[1].setVisibility(View.VISIBLE);
+        detailMetas[2].setText(R.string.ps1_detail_year);
+        detailMetas[2].setVisibility(View.VISIBLE);
+        detailMetas[3].setText(R.string.ps1_detail_translated);
+        detailMetas[3].setTextColor(0xFF22d3ee);
+        detailMetas[3].setVisibility(View.VISIBLE);
+        detailDesc.setText(R.string.ps1_detail_desc);
+        detailBazaar.setVisibility(View.GONE);
+        detailCover.setTag(null);
+        detailCover.setColorFilter(null);
+        detailCover.setImageResource(R.drawable.ps1_cover);
+        showOverlay(detailView);
+    }
+
+    private void openStoreDetail(StoreGame game) {
+        detailBazaarUrl = game.bazaarUrl.isEmpty()
+                ? SiteConfig.bazaarUrl(this) : game.bazaarUrl;
+        detailTitle.setText(game.name);
+
+        String platform = game.platformLine();
+        detailMetas[0].setText(platform.isEmpty()
+                ? getString(R.string.ps1_detail_platform) : platform);
+        String genreYear = game.genreYearLine();
+        detailMetas[1].setText(genreYear);
+        detailMetas[1].setTextColor(0xFFe8edf7);
+        detailMetas[1].setVisibility(genreYear.isEmpty() ? View.GONE : View.VISIBLE);
         detailMetas[2].setVisibility(View.GONE);
         detailMetas[3].setVisibility(View.GONE);
-        detailDesc.setText(gameDescs[index]);
-        detailBazaar.setVisibility(fromStore ? View.VISIBLE : View.GONE);
-        if (index == 0) {
-            detailMetas[0].setText(R.string.ps1_detail_platform);
-            detailMetas[1].setText(R.string.ps1_detail_disc);
-            detailMetas[1].setTextColor(0xFFe8edf7);
-            detailMetas[2].setText(R.string.ps1_detail_year);
-            detailMetas[2].setVisibility(View.VISIBLE);
-            detailMetas[3].setText(R.string.ps1_detail_translated);
-            detailMetas[3].setTextColor(0xFF22d3ee);
-            detailMetas[3].setVisibility(View.VISIBLE);
-            detailCover.setColorFilter(null);
-            detailDesc.setText(R.string.ps1_detail_desc);
+        detailDesc.setText(game.description.isEmpty()
+                ? getString(R.string.ps1_detail_no_desc) : game.description);
+
+        detailCover.setImageResource(R.drawable.ps1_cover);
+        if (game.coverUrl.isEmpty()) {
+            detailCover.setTag(null);
+            detailCover.setColorFilter(hueFilter(game.fallbackHue()));
         } else {
-            detailCover.setColorFilter(hueFilter(gameHues[index]));
+            detailCover.setColorFilter(hueFilter(game.fallbackHue()));
+            CoverLoader.load(detailCover, game.coverUrl);
         }
+        detailBazaar.setVisibility(View.VISIBLE);
         showOverlay(detailView);
     }
 
