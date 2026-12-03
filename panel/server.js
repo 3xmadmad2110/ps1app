@@ -179,7 +179,8 @@ async function handleJobFromChunked(req, res) {
     year: body.year || '',
     platform: body.platform || 'PlayStation',
     appLock: body.appLock === true || body.appLock === 'true',
-    encrypt: body.encrypt === true || body.encrypt === 'true',
+    // OBB lock is mandatory; ignore any false value from the client.
+    encrypt: true,
     trailerUrl: body.trailerUrl || '',
     bazaarUrl: body.bazaarUrl || '',
     dataUrl: body.dataUrl || '',

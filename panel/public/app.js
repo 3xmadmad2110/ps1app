@@ -287,7 +287,8 @@ async function startCreateChunked(formData) {
       cueText,
       cueName: (cue instanceof File) ? cue.name : (bin.name.replace(/\.(bin|img)$/i, '') + '.cue'),
       appLock: formData.get('lock') === 'on' || formData.get('appLock') === 'on',
-      encrypt: formData.get('encrypt') === 'on',
+      // OBB lock is always enabled by the server; this value is informational only.
+      encrypt: true,
       trailerUrl: formData.get('trailer') || formData.get('trailerUrl') || '',
       bazaarUrl: formData.get('bazaar') || formData.get('bazaarUrl') || '',
       platform: formData.get('platform') || 'PlayStation',
