@@ -198,6 +198,7 @@ public class DataDownloader {
                 retries++;
                 if (retries > 10) {
                     if (callback != null)
+                        try { android.util.Log.e("PS1Data", "too many retries key=" + prefKey + " url=" + url + " downloaded=" + downloadedBytes + " total=" + totalBytes + " dest=" + (destination != null ? destination.getAbsolutePath() : "")); } catch (Throwable t) {}
                         callback.onError("too many retries");
                     return;
                 }
