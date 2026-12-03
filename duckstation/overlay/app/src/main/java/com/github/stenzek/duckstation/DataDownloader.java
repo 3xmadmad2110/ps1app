@@ -16,7 +16,7 @@ import java.util.Locale;
  * Small resumable HTTP downloader with pause/resume and progress reporting.
  * Used by GameLauncherActivity to fetch the OBB (and the shared BIOS).
  */
-public class DataDownloader {
+public class DataDownloader implements DownloadTask {
     public interface Callback {
         void onProgress(int percent, long downloaded, long total, double speedBytesPerSecond);
 
@@ -41,6 +41,7 @@ public class DataDownloader {
 
     private volatile long downloadedBytes;
     private volatile long totalBytes = -1L;
+    private volatile double lastSpeed;
 
     public DataDownloader(Context context, String url, File destination, String prefKey, Callback callback) {
         this.context = context;
@@ -67,8 +68,13 @@ public class DataDownloader {
         if (!destination.isFile())
             return false;
         long length = destination.length();
+        if (length <= 0L)
+            return false;
         long knownTotal = prefs().getLong("total_" + prefKey, -1L);
-        return length > 0L && knownTotal > 0L && length < knownTotal;
+        // If the preferences were lost (app data cleared, crash before the first
+        // flush) the file itself is still a valid resume point: the next range
+        // request tells us the real total, and a 416/200 response resets safely.
+        return knownTotal <= 0L || length < knownTotal;
     }
 
     private void persist() {
@@ -100,6 +106,29 @@ public class DataDownloader {
         return prefKey;
     }
 
+    @Override
+    public int percent() {
+        long total = totalBytes;
+        if (total <= 0L)
+            return -1;
+        return (int) Math.min(100L, downloadedBytes * 100L / total);
+    }
+
+    @Override
+    public long downloaded() {
+        return downloadedBytes;
+    }
+
+    @Override
+    public long total() {
+        return totalBytes;
+    }
+
+    @Override
+    public double speed() {
+        return paused ? 0.0 : lastSpeed;
+    }
+
     /** Rebinds a surviving download to a newly created launcher screen. */
     public void setCallback(Callback callback) {
         this.callback = callback;
@@ -110,6 +139,7 @@ public class DataDownloader {
             return;
         cancelled = false;
         paused = false;
+        lastSpeed = 0.0;
         running = true;
         downloadedBytes = hasPartial() ? destination.length() : 0L;
         totalBytes = prefs().getLong("total_" + prefKey, -1L);
@@ -130,6 +160,7 @@ public class DataDownloader {
             paused = false;
         } else {
             paused = true;
+            lastSpeed = 0.0;
             HttpURLConnection conn = connection;
             if (conn != null)
                 conn.disconnect();
@@ -227,6 +258,10 @@ public class DataDownloader {
             // The saved offset is past the end (file already complete or stale):
             // throw the file away and start this asset from zero.
             if (code == 416 && downloadedBytes > 0L) {
+                if (totalBytes > 0L && downloadedBytes == totalBytes) {
+                    persist();
+                    return true;
+                }
                 downloadedBytes = 0L;
                 persist();
                 return false;
@@ -256,6 +291,12 @@ public class DataDownloader {
             }
             // Save the expected size immediately so a killed process can still resume.
             persist();
+            if (callback != null) {
+                int initialPercent = totalBytes > 0L
+                        ? (int) Math.min(100L, downloadedBytes * 100L / totalBytes)
+                        : -1;
+                callback.onProgress(initialPercent, downloadedBytes, totalBytes, 0.0);
+            }
 
             File parent = destination.getParentFile();
             if (parent != null)
@@ -286,15 +327,20 @@ public class DataDownloader {
                 downloadedBytes += read;
 
                 long now = System.currentTimeMillis();
-                if (lastReportTime == 0L || now - lastReportTime >= 400L) {
-                    double speed = lastReportTime > 0L
+                if (lastReportTime == 0L || now - lastReportTime >= 250L) {
+                    double instant = lastReportTime > 0L
                             ? (downloadedBytes - lastReportBytes) * 1000.0 / (now - lastReportTime)
+                            : 0.0;
+                    if (instant < 0.0)
+                        instant = 0.0;
+                    lastSpeed = lastReportTime > 0L
+                            ? (lastSpeed <= 0.0 ? instant : lastSpeed * 0.65 + instant * 0.35)
                             : 0.0;
                     int percent = totalBytes > 0L
                             ? (int) Math.min(100L, downloadedBytes * 100L / totalBytes)
                             : -1;
                     if (callback != null)
-                        callback.onProgress(percent, downloadedBytes, totalBytes, speed);
+                        callback.onProgress(percent, downloadedBytes, totalBytes, lastSpeed);
                     lastReportBytes = downloadedBytes;
                     lastReportTime = now;
                 }
@@ -333,8 +379,10 @@ public class DataDownloader {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
+            conn.setUseCaches(false);
             conn.setRequestProperty("Range", "bytes=" + rangeStart + "-");
             conn.setRequestProperty("User-Agent", "PS1App");
+            conn.setRequestProperty("Accept-Encoding", "identity");
 
             int code = conn.getResponseCode();
             if (code >= 300 && code < 400 && code != HttpURLConnection.HTTP_NOT_MODIFIED) {

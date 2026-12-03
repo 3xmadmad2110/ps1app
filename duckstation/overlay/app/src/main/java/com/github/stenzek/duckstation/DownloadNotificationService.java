@@ -26,31 +26,39 @@ public class DownloadNotificationService extends Service {
     private static final String EXTRA_DOWNLOADED = "downloaded";
     private static final String EXTRA_TOTAL = "total";
     private static final String EXTRA_PAUSED = "paused";
+    private static final String EXTRA_SPEED = "speed";
 
     static volatile boolean active;
     static volatile boolean paused;
     static volatile int lastPercent;
     static volatile long lastDownloaded;
     static volatile long lastTotal = -1L;
-    static volatile DataDownloader activeDownloader;
+    static volatile double lastSpeed;
+    static volatile DownloadTask activeDownloader;
 
     /** Starts (or re-arms) the foreground notification for a new download phase. */
-    public static void started(Context context, DataDownloader downloader) {
+    public static void started(Context context, DownloadTask downloader) {
         active = true;
         paused = false;
         lastPercent = 0;
         lastDownloaded = 0L;
         lastTotal = -1L;
+        lastSpeed = 0.0;
         activeDownloader = downloader;
         dispatch(context, ACTION_START);
     }
 
     public static void update(Context context, int percent, long downloaded, long total) {
+        update(context, percent, downloaded, total, 0.0);
+    }
+
+    public static void update(Context context, int percent, long downloaded, long total, double speed) {
         if (!active)
             return;
         lastPercent = percent;
         lastDownloaded = downloaded;
         lastTotal = total;
+        lastSpeed = speed;
         dispatch(context, ACTION_UPDATE);
     }
 
@@ -58,6 +66,8 @@ public class DownloadNotificationService extends Service {
         if (!active)
             return;
         paused = value;
+        if (value)
+            lastSpeed = 0.0;
         dispatch(context, ACTION_UPDATE);
     }
 
@@ -81,6 +91,7 @@ public class DownloadNotificationService extends Service {
             intent.putExtra(EXTRA_DOWNLOADED, lastDownloaded);
             intent.putExtra(EXTRA_TOTAL, lastTotal);
             intent.putExtra(EXTRA_PAUSED, paused);
+            intent.putExtra(EXTRA_SPEED, lastSpeed);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             app.startForegroundService(intent);
@@ -110,11 +121,13 @@ public class DownloadNotificationService extends Service {
                 lastPercent = 0;
                 lastDownloaded = 0L;
                 lastTotal = -1L;
+                lastSpeed = 0.0;
             } else if (intent != null) {
                 lastPercent = intent.getIntExtra(EXTRA_PERCENT, lastPercent);
                 lastDownloaded = intent.getLongExtra(EXTRA_DOWNLOADED, lastDownloaded);
                 lastTotal = intent.getLongExtra(EXTRA_TOTAL, lastTotal);
                 paused = intent.getBooleanExtra(EXTRA_PAUSED, paused);
+                lastSpeed = intent.getDoubleExtra(EXTRA_SPEED, lastSpeed);
             }
         } else if (!active) {
             // Restarted by the system after a kill, with no download to report.
@@ -133,7 +146,7 @@ public class DownloadNotificationService extends Service {
     @Override
     public void onDestroy() {
         // If the service is killed while a download is live, persist the offset.
-        DataDownloader downloader = activeDownloader;
+        DownloadTask downloader = activeDownloader;
         if (downloader != null && downloader.isRunning())
             downloader.stop();
         super.onDestroy();
@@ -160,6 +173,9 @@ public class DownloadNotificationService extends Service {
         int percent = Math.max(0, Math.min(100, lastPercent));
         String label = getString(paused ? R.string.ps1_download_paused : R.string.ps1_download);
         String text = label + " " + toFa(percent) + "٪";
+        String speed = (!paused && lastTotal > 0L) ? formatSpeed(lastSpeed) : "";
+        if (!speed.isEmpty())
+            text = text + "  •  " + speed;
 
         Intent open = new Intent(this, GameLauncherActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -184,6 +200,15 @@ public class DownloadNotificationService extends Service {
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setProgress(100, percent, lastTotal <= 0L)
                 .build();
+    }
+
+    private static String formatSpeed(double bytesPerSecond) {
+        long bps = Math.round(bytesPerSecond);
+        if (bps < 1024L)
+            return "";
+        if (bps >= 1024L * 1024L)
+            return toFa((int) Math.round(bps / (1024.0 * 1024.0))) + " مگابایت بر ثانیه";
+        return toFa((int) Math.round(bps / 1024.0)) + " کیلوبایت بر ثانیه";
     }
 
     private static String toFa(int value) {

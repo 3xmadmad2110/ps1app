@@ -151,9 +151,9 @@ public class GameLauncherActivity extends AppCompatActivity {
     private String currentPhase;
     private String currentFile;
 
-    private DataDownloader obbDownloader;
-    private DataDownloader biosDownloader;
-    private DataDownloader activeDownloader;
+    private DownloadTask obbDownloader;
+    private DownloadTask biosDownloader;
+    private DownloadTask activeDownloader;
     private boolean busy;
     private boolean launching;
     private boolean menuOpen;
@@ -580,7 +580,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         dlgPause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                DataDownloader current = activeDownloader;
+                DownloadTask current = activeDownloader;
                 if (current == null || !current.isRunning())
                     return;
                 current.togglePause();
@@ -1088,7 +1088,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void refreshState() {
         if (busy || launching)
             return;
-        DataDownloader running = DownloadNotificationService.activeDownloader;
+        DownloadTask running = DownloadNotificationService.activeDownloader;
         if (running != null && running.isRunning()) {
             restoreActiveDownload(running);
             return;
@@ -1226,7 +1226,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     /** Reattaches a download that kept running while the launcher was closed. */
-    private void restoreActiveDownload(DataDownloader downloader) {
+    private void restoreActiveDownload(DownloadTask downloader) {
         busy = true;
         downloadEnabled = false;
         playEnabled = false;
@@ -1236,19 +1236,25 @@ public class GameLauncherActivity extends AppCompatActivity {
 
         if ("ps1_obb".equals(downloader.key())) {
             obbDownloader = downloader;
-            downloader.setCallback(obbCallback(biosUrl()));
             File obb = obbFile();
+            if (downloader instanceof ChunkedDownloader) {
+                ((ChunkedDownloader) downloader).setCallback(chunkedCallback(biosUrl()));
+            } else if (downloader instanceof DataDownloader) {
+                ((DataDownloader) downloader).setCallback(obbCallback(biosUrl()));
+            }
             setPhase(R.string.ps1_dlg_phase_obb, obb == null ? "" : obb.getName());
             setStatus(getString(R.string.ps1_status_downloading_obb));
         } else {
             biosDownloader = downloader;
-            downloader.setCallback(biosCallback());
+            if (downloader instanceof DataDownloader)
+                ((DataDownloader) downloader).setCallback(biosCallback());
             setPhase(R.string.ps1_dlg_phase_bios, biosZipFile().getName());
             setStatus(getString(R.string.ps1_status_downloading_bios));
         }
         setProgress(DownloadNotificationService.lastPercent,
                 DownloadNotificationService.lastDownloaded,
-                DownloadNotificationService.lastTotal);
+                DownloadNotificationService.lastTotal,
+                DownloadNotificationService.lastSpeed);
         syncDownloadState();
     }
 
@@ -1256,7 +1262,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         return new DataDownloader.Callback() {
             @Override
             public void onProgress(int percent, long downloaded, long total, double speed) {
-                DownloadNotificationService.update(getApplicationContext(), percent, downloaded, total);
+                DownloadNotificationService.update(getApplicationContext(), percent, downloaded, total, speed);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -1302,7 +1308,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         return new DataDownloader.Callback() {
             @Override
             public void onProgress(int percent, long downloaded, long total, double speed) {
-                DownloadNotificationService.update(getApplicationContext(), percent, downloaded, total);
+                DownloadNotificationService.update(getApplicationContext(), percent, downloaded, total, speed);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -1344,8 +1350,67 @@ public class GameLauncherActivity extends AppCompatActivity {
         };
     }
 
+    private ChunkedDownloader.Callback chunkedCallback(final String finalBiosUrl) {
+        return new ChunkedDownloader.Callback() {
+            @Override
+            public void onFile(int index, int total, String name) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (busy)
+                            setStatus("دریافت فایل " + toFa(String.valueOf(index))
+                                    + " از " + toFa(String.valueOf(total)) + "…");
+                    }
+                });
+            }
+
+            @Override
+            public void onProgress(int percent, long downloaded, long total, double speed) {
+                DownloadNotificationService.update(getApplicationContext(),
+                        percent, downloaded, total, speed);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (busy)
+                            setProgress(percent, downloaded, total, speed);
+                    }
+                });
+            }
+
+            @Override
+            public void onStatus(String message) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        setStatus(message);
+                    }
+                });
+            }
+
+            @Override
+            public void onSuccess(File obbFile) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        startBiosDownload(finalBiosUrl);
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        onFailure(message);
+                    }
+                });
+            }
+        };
+    }
+
     private void startDownloads() {
-        DataDownloader running = DownloadNotificationService.activeDownloader;
+        DownloadTask running = DownloadNotificationService.activeDownloader;
         if (running != null && running.isRunning()) {
             restoreActiveDownload(running);
             return;
@@ -1397,33 +1462,20 @@ public class GameLauncherActivity extends AppCompatActivity {
         if (dataUrl != null && dataUrl.endsWith(".manifest.json")) {
             setPhase(R.string.ps1_dlg_phase_obb, obb.getName());
             setStatus(getString(R.string.ps1_status_downloading_obb));
-            new ChunkedDownloader(getApplicationContext(), dataUrl, obb, new ChunkedDownloader.Callback() {
-                @Override public void onFile(int index, int total, String name) {
-                    runOnUiThread(new Runnable() { @Override public void run() {
-                        if (busy) setStatus("دریافت فایل " + index + " از " + total + "...");
-                    }});
-                }
-                @Override public void onProgress(int percent, long downloaded, long total) {
-                    runOnUiThread(new Runnable() { @Override public void run() {
-                        if (busy) setProgress(percent, downloaded, total, 0.0);
-                    }});
-                }
-                @Override public void onStatus(String message) {
-                    runOnUiThread(new Runnable() { @Override public void run() { setStatus(message); }});
-                }
-                @Override public void onSuccess(File obbFile) {
-                    runOnUiThread(new Runnable() { @Override public void run() { startBiosDownload(finalBiosUrl); }});
-                }
-                @Override public void onError(String message) {
-                    runOnUiThread(new Runnable() { @Override public void run() { onFailure(message); }});
-                }
-            }).start();
+            setProgress(-1, -1, -1);
+            ChunkedDownloader downloader = new ChunkedDownloader(getApplicationContext(),
+                    dataUrl, obb, chunkedCallback(finalBiosUrl));
+            obbDownloader = downloader;
+            activeDownloader = downloader;
+            DownloadNotificationService.started(getApplicationContext(), downloader);
+            downloader.start();
             syncDownloadState();
             return;
         }
 
         setPhase(R.string.ps1_dlg_phase_obb, obb.getName());
         setStatus(getString(R.string.ps1_status_downloading_obb));
+        setProgress(-1, -1, -1);
         obbDownloader = new DataDownloader(getApplicationContext(), dataUrl, obb,
                 "ps1_obb", obbCallback(finalBiosUrl));
         activeDownloader = obbDownloader;
@@ -1438,6 +1490,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         final File zip = biosZipFile();
         setPhase(R.string.ps1_dlg_phase_bios, zip.getName());
         setStatus(getString(R.string.ps1_status_downloading_bios));
+        setProgress(-1, -1, -1);
         biosDownloader = new DataDownloader(getApplicationContext(), url, zip,
                 "ps1_bios", biosCallback());
         activeDownloader = biosDownloader;
@@ -1478,7 +1531,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void cancelDownloads() {
         // Only the active phase owns an unfinished file. Cancelling during the
         // BIOS step must not delete the already-completed 700 MB OBB.
-        DataDownloader current = activeDownloader;
+        DownloadTask current = activeDownloader;
         if (current != null) {
             current.cancel();
         } else {
