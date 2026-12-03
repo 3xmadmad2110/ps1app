@@ -89,8 +89,9 @@ export function renderIndex(jobs, config) {
             <input name="slug" id="game-slug" placeholder="god_of_war">
             <small>پکیج نهایی: <span id="package-preview">${esc(config.basePackage)}.</span></small>
           </label>
-          <label class="file-field">کاور بازی (اختیاری)
+          <label class="file-field">کاور بازی (برای ساخت APK الزامی)
             <input type="file" name="cover" id="cover-file" accept="image/*">
+            <small>کاور انتخابی خودکار روی ریلیز GitHub هم آپلود می‌شود.</small>
           </label>
           <label class="file-field">فایل BIN (اختیاری)
             <input type="file" name="bin" id="bin-file" accept=".bin,.img">
@@ -316,7 +317,7 @@ export function renderJob(job, config) {
         <div><label>تگ ریلیز</label><strong dir="ltr">${esc(job.releaseTag)}</strong></div>
         <div><label>فایل دیسک</label><strong dir="ltr">${esc(job.files?.bin?.name)}</strong></div>
         <div><label>فایل CUE</label><strong dir="ltr">${esc(job.files?.cue?.name)}</strong></div>
-        <div><label>کاور</label><strong dir="ltr">${esc(job.files?.cover?.name || '—')}</strong></div>
+        <div><label>کاور</label><strong dir="ltr">${esc(job.files?.cover?.name || (job.coverUrl ? 'لینک کاور' : 'تنظیم نشده'))}</strong></div>
         <div><label>OBB</label><strong dir="ltr">${esc(job.obbName || '')}</strong></div>
         <div><label>ویدیوی آپارات</label><strong dir="ltr">${esc(job.trailerUrl || '—')}</strong></div>
         <div><label>کافه بازار</label><strong dir="ltr">${esc(job.bazaarUrl || 'پیشفرض سایت')}</strong></div>
@@ -337,7 +338,7 @@ export function renderJob(job, config) {
           <label>لینک کاور <input name="coverUrl" dir="ltr" value="${esc(job.coverUrl || '')}"></label>
           <label class="checkbox-field"><input type="checkbox" name="lock" checked disabled> 🔒 قفل برنامه (همیشه فعال)</label>
           <label class="checkbox-field"><input type="checkbox" name="encrypt" checked disabled> 🔒 رمزگذاری OBB (همیشه فعال)</label>
-          <label class="file-field">کاور جدید (اختیاری) <input type="file" name="cover" accept="image/*"></label>
+          <label class="file-field">کاور جدید (اختیاری — جایگزین کاور قبلی می‌شود) <input type="file" name="cover" accept="image/*"></label>
           <label class="file-field">فایل BIN جدید (اختیاری) <input type="file" name="bin" accept=".bin,.img"></label>
           <label class="file-field">فایل CUE جدید (اختیاری) <input type="file" name="cue" accept=".cue"></label>
         </div>

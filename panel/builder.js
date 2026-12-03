@@ -51,6 +51,75 @@ async function ensureRelease(job) {
   return release;
 }
 
+const COVER_ASSET_RE = /^cover\.(jpe?g|png|webp|gif|bmp)$/i;
+
+async function resolveCoverSource(job, preferUrl) {
+  const local = job.files && job.files.cover && job.files.cover.path;
+  const localExists = Boolean(local && fs.existsSync(local));
+  const url = String(job.coverUrl || '').trim();
+
+  if (!(preferUrl && url) && localExists) {
+    return {
+      path: local,
+      contentType: (job.files.cover && job.files.cover.contentType) || 'image/jpeg',
+      temporary: false,
+    };
+  }
+  if (!url) return null;
+
+  const response = await fetch(url, { redirect: 'follow' });
+  if (!response.ok) throw new Error(`دانلود کاور از لینک ناموفق بود (HTTP ${response.status})`);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (!buffer.length) throw new Error('فایل کاور دریافتی خالی است');
+
+  const tmpDir = path.join(config.dataDir, 'tmp');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const file = path.join(tmpDir, `cover-${Date.now()}-${Math.random().toString(16).slice(2)}.img`);
+  fs.writeFileSync(file, buffer);
+  const type = String(response.headers.get('content-type') || '').split(';')[0].trim();
+  return {
+    path: file,
+    contentType: /^image\//i.test(type) ? type : 'image/jpeg',
+    temporary: true,
+  };
+}
+
+/**
+ * Guarantees the GitHub release holds exactly one cover asset matching the
+ * panel's cover (uploaded file or coverUrl). The build workflow always reads
+ * cover.* from the release, so this must run before every APK build.
+ */
+export async function syncCoverToRelease(slug, options = {}) {
+  const job = getJob(slug);
+  if (!job) throw new Error('چنین بازی‌ای وجود ندارد');
+  if (!githubReady()) throw new Error('GitHub تنظیم نشده است');
+
+  const source = await resolveCoverSource(job, Boolean(options.preferUrl));
+  let release = options.release || await gh.getRelease(job.releaseTag);
+
+  if (!source) {
+    const existing = (release && release.assets ? release.assets : []).find((asset) => COVER_ASSET_RE.test(asset.name));
+    if (existing) return existing;
+    throw new Error('کاور بازی تنظیم نشده است؛ یک تصویر کاور آپلود کنید یا «لینک کاور» را پر کنید.');
+  }
+
+  try {
+    if (!release) release = await ensureRelease(job);
+    const previous = (release.assets || []).filter((asset) => COVER_ASSET_RE.test(asset.name));
+    for (const asset of previous) await gh.deleteAsset(asset.id);
+
+    const uploaded = await gh.uploadAsset(release, source.path, 'cover.jpg', source.contentType || 'image/jpeg');
+    addLog(slug, 'info', previous.length
+      ? 'کاور بازی روی ریلیز به‌روزرسانی شد'
+      : 'کاور بازی روی ریلیز آپلود شد');
+    return uploaded;
+  } finally {
+    if (source.temporary) {
+      try { fs.rmSync(source.path, { force: true }); } catch {}
+    }
+  }
+}
+
 async function uploadAssets(job, release, obbPath) {
   const dir = jobDir(job.slug);
   // --- OBB chunked release: ۱۰۰ مگی + obb.manifest.json، نه یک OBB کامل ---
@@ -75,7 +144,7 @@ async function uploadAssets(job, release, obbPath) {
   ];
   // همهٔ chunks مرتب ۱۰۰ مگی آپلود شوند (نه یک OBB کامل)
   for (const c of sortedChunks) uploads.push({ file: path.join(chunkDir, c.name), name: c.name, type: 'application/octet-stream' });
-  if (job.files.cover) uploads.push({ file: job.files.cover.path, name: 'cover.jpg', type: job.files.cover.contentType });
+  // کاور جداگانه و همیشه از طریق syncCoverToRelease آپلود/جایگزین می‌شود.
 
   // resume: پارت‌های قبلاً روی release موجود را دوباره آپلود نکن
   const existing = release.assets || [];
@@ -233,7 +302,14 @@ export async function prepareJob(slug) {
     }
 
     const release = await ensureRelease(job);
-    const assets = await uploadAssets(job, release, obbPath);
+    // کاور باید قبل از ارسال به Actions روی ریلیز باشد؛ وگرنه بیلد با
+    // «No cover asset found» شکست می‌خورد.
+    const coverAsset = await syncCoverToRelease(slug, { release });
+    const uploadedAssets = await uploadAssets(job, release, obbPath);
+    const assets = uploadedAssets.filter((asset) => asset.name !== 'cover.jpg');
+    if (coverAsset) {
+      assets.push({ name: coverAsset.name || 'cover.jpg', url: coverAsset.browser_download_url || coverAsset.url || '' });
+    }
 
     if (config.buildMode === 'local') {
       const built = await localBuild(job, release, dir);
@@ -279,6 +355,8 @@ export async function rebuildJob(slug) {
 
   try {
     const release = await ensureRelease(job);
+    // هر کاوری که در پنل تنظیم شده، قبل از بیلد روی ریلیز می‌نشیند.
+    await syncCoverToRelease(slug, { release });
     updateJob(slug, {
       status: 'building',
       step: 'در انتظار ساخت APK توسط GitHub Actions',
@@ -330,7 +408,12 @@ export async function publishExisting(slug) {
     });
     addLog(slug, 'info', 'آپلود مجدد OBB موجود به ریلیز (بدون ساخت مجدد)');
     const release = await ensureRelease(job);
-    const assets = await uploadAssets(job, release, obbPath);
+    const coverAsset = await syncCoverToRelease(slug, { release });
+    const uploadedAssets = await uploadAssets(job, release, obbPath);
+    const assets = uploadedAssets.filter((asset) => asset.name !== 'cover.jpg');
+    if (coverAsset) {
+      assets.push({ name: coverAsset.name || 'cover.jpg', url: coverAsset.browser_download_url || coverAsset.url || '' });
+    }
     await dispatch(job);
     updateJob(slug, {
       status: 'building',

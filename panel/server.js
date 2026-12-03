@@ -5,8 +5,8 @@ import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { config, publicConfig, githubReady } from './config.js';
 import { MultipartParser } from './multipart.js';
-import { allJobs, getJob, createJob, updateJob, jobDir, removeJob } from './jobs.js';
-import { prepareJob, publishExisting, rebuildJob, refreshJob, obbFileName } from './builder.js';
+import { allJobs, getJob, createJob, updateJob, jobDir, removeJob, addLog } from './jobs.js';
+import { prepareJob, publishExisting, rebuildJob, refreshJob, obbFileName, syncCoverToRelease } from './builder.js';
 import { renderIndex, renderJob } from './views.js';
 import { getSiteSettings, updateSiteSettings } from './site-settings.js';
 import { pushGame, pushSettings, syncAll, deleteGameFromSite } from './site-sync.js';
@@ -405,7 +405,17 @@ async function handleEdit(req, res, slug) {
   patch.files = stored;
 
   const updated = updateJob(slug, patch, { level: 'info', message: 'اطلاعات بازی ویرایش شد' });
-  return sendJson(res, 200, updated);
+  const coverUrl = String(fields.coverUrl || fields.cover || '').trim();
+  const coverChanged = Boolean(files.cover) || Boolean(coverUrl);
+  if (coverChanged && githubReady()) {
+    try {
+      // هر کاوری که در پنل ثبت شود، بلافاصله روی ریلیز GitHub هم می‌نشیند.
+      await syncCoverToRelease(slug, { preferUrl: !files.cover && Boolean(coverUrl) });
+    } catch (error) {
+      addLog(slug, 'error', `آپلود کاور روی ریلیز انجام نشد: ${error.message}`);
+    }
+  }
+  return sendJson(res, 200, getJob(slug) || updated);
 }
 
 function releaseTagFromUrl(url) {
