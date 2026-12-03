@@ -14,8 +14,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -820,7 +818,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         image.setAdjustViewBounds(true);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setImageResource(R.drawable.ps1_cover);
-        image.setColorFilter(hueFilter(game.fallbackHue()));
         CoverLoader.load(image, game.coverUrl);
         LinearLayout.LayoutParams imageLp = new LinearLayout.LayoutParams(
                 width, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -841,13 +838,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         card.addView(image);
         card.addView(label);
         return card;
-    }
-
-    private ColorMatrixColorFilter hueFilter(float degrees) {
-        ColorMatrix matrix = new ColorMatrix();
-        matrix.setRotate(0, degrees);
-        matrix.setRotate(1, degrees * 0.6f);
-        return new ColorMatrixColorFilter(matrix);
     }
 
     private void openMainDetail() {
@@ -888,11 +878,10 @@ public class GameLauncherActivity extends AppCompatActivity {
                 ? getString(R.string.ps1_detail_no_desc) : game.description);
 
         detailCover.setImageResource(R.drawable.ps1_cover);
+        detailCover.setColorFilter(null);
         if (game.coverUrl.isEmpty()) {
             detailCover.setTag(null);
-            detailCover.setColorFilter(hueFilter(game.fallbackHue()));
         } else {
-            detailCover.setColorFilter(hueFilter(game.fallbackHue()));
             CoverLoader.load(detailCover, game.coverUrl);
         }
         detailBazaar.setVisibility(View.VISIBLE);
