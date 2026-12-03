@@ -20,7 +20,7 @@ import android.webkit.WebViewClient;
  */
 public class SplashActivity extends Activity {
     private static final String TAG = "PS1Splash";
-    private static final long SPLASH_MS = 8000L;
+    private static final long SPLASH_MS = 10000L;
     private static final long FALLBACK_MS = 12000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -127,6 +127,9 @@ public class SplashActivity extends Activity {
         handler.removeCallbacks(launchRunnable);
         if (webView != null) {
             webView.stopLoading();
+            if (webView.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) webView.getParent()).removeView(webView);
+            }
             webView.destroy();
             webView = null;
         }
