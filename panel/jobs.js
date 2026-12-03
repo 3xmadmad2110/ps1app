@@ -14,6 +14,13 @@ function ensure() {
     } catch {
       cache = [];
     }
+    // App lock and OBB lock are mandatory and cannot be disabled for any game.
+    let changed = false;
+    for (const job of cache) {
+      if (job.appLock !== true) { job.appLock = true; changed = true; }
+      if (job.encrypt !== true) { job.encrypt = true; changed = true; }
+    }
+    if (changed) persist();
   }
 }
 
@@ -65,7 +72,7 @@ export function createJob(data) {
     genre: data.genre || '',
     year: data.year || '',
     platform: data.platform || 'پلیاستیشن ۱',
-    appLock: Boolean(data.appLock),
+    appLock: true,
     // OBB lock is mandatory for every job and can never be turned off.
     encrypt: true,
     trailerUrl: data.trailerUrl || '',
@@ -98,7 +105,8 @@ export function updateJob(slug, patch, logLine) {
   const job = getJob(slug);
   if (!job) return null;
   Object.assign(job, patch, { updatedAt: new Date().toISOString() });
-  // The OBB lock is a hard invariant for every job.
+  // Both locks are hard invariants for every job.
+  job.appLock = true;
   job.encrypt = true;
   if (logLine) addLog(slug, logLine.level || 'info', logLine.message);
   persist();

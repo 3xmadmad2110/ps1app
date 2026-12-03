@@ -178,7 +178,7 @@ async function handleJobFromChunked(req, res) {
     genre: body.genre || '',
     year: body.year || '',
     platform: body.platform || 'PlayStation',
-    appLock: body.appLock === true || body.appLock === 'true',
+    appLock: true,
     // OBB lock is mandatory; ignore any false value from the client.
     encrypt: true,
     trailerUrl: body.trailerUrl || '',
@@ -313,7 +313,7 @@ async function handleUpload(req, res) {
     genre: fields.genre || '',
     year: fields.year || '',
     platform: fields.platform || 'پلیاستیشن ۱',
-    appLock: fields.lock === 'on' || fields.lock === 'true' || fields.appLock === 'on' || fields.appLock === 'true',
+    appLock: true,
     // OBB lock is mandatory; the checkbox is informational only.
     encrypt: true,
     trailerUrl: fields.trailer || fields.trailerUrl || '',
@@ -395,7 +395,8 @@ async function handleEdit(req, res, slug) {
   if (fields.dataUrl !== undefined || fields.data !== undefined) patch.dataUrl = fields.dataUrl || fields.data || '';
   if (fields.coverUrl !== undefined || fields.cover !== undefined) patch.coverUrl = fields.coverUrl || fields.cover || '';
   if (fields.lock !== undefined || fields.appLock !== undefined) {
-    patch.appLock = fields.lock === 'on' || fields.lock === 'true' || fields.appLock === 'on' || fields.appLock === 'true';
+    // App lock is always enforced, regardless of what the form sends.
+    patch.appLock = true;
   }
   if (fields.encrypt !== undefined) {
     // The OBB lock is always enforced, regardless of what the form sends.
@@ -574,7 +575,7 @@ const server = http.createServer(async (req, res) => {
       for (const slug of slugs) {
         if (!getJob(slug)) continue;
         if (action === 'lock') updateJob(slug, { appLock: true }, { level: 'info', message: 'قفل بازار به صورت گروهی فعال شد' });
-        else if (action === 'unlock') updateJob(slug, { appLock: false }, { level: 'info', message: 'قفل بازار به صورت گروهی غیرفعال شد' });
+        else if (action === 'unlock') updateJob(slug, { appLock: true }, { level: 'info', message: 'قفل بازار همیشه فعال است' });
         else if (action === 'platform' && body.value) updateJob(slug, { platform: body.value }, { level: 'info', message: `پلتفرم گروهی به ${body.value} تغییر یافت` });
         else if (action === 'rebuild') void rebuildJob(slug);
       }

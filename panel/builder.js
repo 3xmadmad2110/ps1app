@@ -107,7 +107,7 @@ async function dispatch(job) {
     bootstrap_url: site.bootstrapUrl || '',
     site_url: site.siteUrl || '',
     default_bazaar_url: site.defaultBazaarUrl || '',
-    app_lock: job.appLock ? 'true' : 'false',
+    app_lock: 'true',
     data_download_url: 'https://github.com/' + config.github.owner + '/' + config.github.repo + '/releases/download/' + job.releaseTag + '/obb.manifest.json',
   });
   addLog(job.slug, 'info', 'GitHub Actions برای ساخت APK ارسال شد');
@@ -187,7 +187,7 @@ export async function prepareJob(slug) {
       bazaarUrl: job.bazaarUrl || '',
       description: job.description || '',
       platform: job.platform || 'پلیاستیشن ۱',
-      appLock: Boolean(job.appLock),
+      appLock: true,
       // قفل OBB همیشه فعال است، حتی اگر گزینه‌ای در پنل خاموش شود.
       encrypted: true,
     };

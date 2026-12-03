@@ -44,7 +44,7 @@ on:
         required: false
         type: string
       app_lock:
-        description: 'Lock app to Cafe Bazaar installs only'
+        description: 'Deprecated: app lock is always enabled'
         required: false
         type: string
 
@@ -60,7 +60,9 @@ env:
   BOOTSTRAP_URL: ${{ inputs.bootstrap_url }}
   SITE_URL: ${{ inputs.site_url }}
   DEFAULT_BAZAAR_URL: ${{ inputs.default_bazaar_url }}
-  APP_LOCK: ${{ inputs.app_lock }}
+  # App lock is a permanent policy: every game build is locked to Café Bazaar,
+  # regardless of any workflow input or panel state.
+  APP_LOCK: 'true'
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   DUCKSTATION_SHA: dcc1e5d61355bca12574469aeb5624f093d2c1e0
 

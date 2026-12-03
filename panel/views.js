@@ -99,8 +99,8 @@ export function renderIndex(jobs, config) {
             <input type="file" name="cue" id="cue-file" accept=".cue">
           </label>
           <label class="checkbox-field">
-            <input type="checkbox" name="lock" id="game-lock">
-            🔒 قفل برنامه (فقط نصب از کافه بازار)
+            <input type="checkbox" name="lock" id="game-lock" checked disabled>
+            🔒 قفل برنامه (همیشه فعال)
           </label>
           <label class="checkbox-field"><input type="checkbox" name="encrypt" id="game-encrypt" checked disabled> قفل فایل OBB (همیشه فعال)</label>
         </div>
@@ -148,8 +148,6 @@ export function renderIndex(jobs, config) {
             </label>`).join('')}
         </div>
         <div class="actions">
-          <button type="button" class="ghost" id="bulk-lock">فعال کردن قفل بازار</button>
-          <button type="button" class="ghost" id="bulk-unlock">غیرفعال کردن قفل بازار</button>
           <input id="bulk-platform" placeholder="پلتفرم جدید" style="max-width:200px">
           <button type="button" class="ghost" id="bulk-platform-btn">تغییر پلتفرم گروهی</button>
           <button type="button" class="btn" id="bulk-rebuild">بروزرسانی APK گروهی (بدون آپلود دیتا)</button>
@@ -163,8 +161,6 @@ export function renderIndex(jobs, config) {
               await fetch('/api/jobs/bulk', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action, slugs, value }) });
               location.reload();
             }
-            document.getElementById('bulk-lock')?.addEventListener('click', ()=>send('lock'));
-            document.getElementById('bulk-unlock')?.addEventListener('click', ()=>send('unlock'));
             document.getElementById('bulk-platform-btn')?.addEventListener('click', ()=>send('platform', document.getElementById('bulk-platform').value.trim()));
             document.getElementById('bulk-rebuild')?.addEventListener('click', ()=>send('rebuild'));
           })();
@@ -339,7 +335,7 @@ export function renderJob(job, config) {
           <label>کافه بازار <input name="bazaar" dir="ltr" value="${esc(job.bazaarUrl || '')}"></label>
           <label>لینک دانلود دیتا <input name="dataUrl" dir="ltr" value="${esc(job.dataUrl || '')}"></label>
           <label>لینک کاور <input name="coverUrl" dir="ltr" value="${esc(job.coverUrl || '')}"></label>
-          <label class="checkbox-field"><input type="checkbox" name="lock" ${job.appLock ? 'checked' : ''}> 🔒 قفل برنامه</label>
+          <label class="checkbox-field"><input type="checkbox" name="lock" checked disabled> 🔒 قفل برنامه (همیشه فعال)</label>
           <label class="checkbox-field"><input type="checkbox" name="encrypt" checked disabled> 🔒 رمزگذاری OBB (همیشه فعال)</label>
           <label class="file-field">کاور جدید (اختیاری) <input type="file" name="cover" accept="image/*"></label>
           <label class="file-field">فایل BIN جدید (اختیاری) <input type="file" name="bin" accept=".bin,.img"></label>

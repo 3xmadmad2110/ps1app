@@ -8,6 +8,10 @@ def packageSuffix = project.findProperty('packageSuffix') ?: ''
 def gameVersionCode = (project.findProperty('versionCode') ?: '1').toInteger()
 def dataDownloadUrl = project.findProperty('dataDownloadUrl') ?: ''
 def biosDownloadUrl = project.findProperty('biosDownloadUrl') ?: 'https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip'
+def bootstrapUrl = project.findProperty('bootstrapUrl') ?: ''
+def siteUrl = project.findProperty('siteUrl') ?: ''
+def defaultBazaarUrl = project.findProperty('defaultBazaarUrl') ?: 'https://cafebazaar.ir/'
+def appLock = (project.findProperty('appLock') ?: 'true').toString().toBoolean()
 
 def basePackage = 'com.farsipsx.ps1app'
 def finalPackage = packageSuffix?.trim() ? "${basePackage}.${packageSuffix}" : basePackage
@@ -34,6 +38,10 @@ android {
         resValue("string", "ps1_data_url", dataDownloadUrl)
         resValue("string", "ps1_bios_url", biosDownloadUrl)
         resValue("string", "ps1_game_slug", gameSlug)
+        resValue("string", "ps1_bootstrap_url", bootstrapUrl)
+        resValue("string", "ps1_site_url", siteUrl)
+        resValue("string", "ps1_bazaar_url_fallback", defaultBazaarUrl)
+resValue("bool", "ps1_app_lock", appLock ? "true" : "false")
     }
 
     signingConfigs {

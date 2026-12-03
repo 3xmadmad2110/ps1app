@@ -46,7 +46,7 @@ export function gamePayload(job) {
     year: job.year || '',
     platform: job.platform || 'پلیاستیشن ۱',
     encrypted: Boolean(job.encrypt),
-    appLock: Boolean(job.appLock),
+    appLock: true,
     coverUrl: job.coverUrl || asset('cover.jpg'),
     trailerUrl: job.trailerUrl || '',
     bazaarUrl: job.bazaarUrl || '',
