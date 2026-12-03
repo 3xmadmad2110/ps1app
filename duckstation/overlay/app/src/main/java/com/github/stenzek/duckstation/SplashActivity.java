@@ -8,10 +8,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
-/**
- * farsipsx splash — same web splash-3d.js + cast/ system, 10 real characters.
- */
+/** Initial splash: only the .showcase box; hide panel header/footer/preview text. */
 public class SplashActivity extends Activity {
     private WebView web;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -21,6 +20,17 @@ public class SplashActivity extends Activity {
             finish();
         }
     };
+
+    private static final String ONLY_SHOWCASE_JS =
+        "(function(){try{" +
+        "var sc=document.querySelector('.showcase');" +
+        "if(!sc)return;" +
+        "document.body.innerHTML='';" +
+        "document.body.appendChild(sc);" +
+        "document.documentElement.style.cssText='margin:0;background:#05060d;width:100%;height:100%';" +
+        "document.body.style.cssText='margin:0;padding:0;background:#05060d;min-height:100vh;min-height:100dvh;display:grid;place-items:center;overflow:hidden';" +
+        "sc.style.margin='0';sc.style.flex='none';" +
+        "}catch(e){}})();";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -39,6 +49,13 @@ public class SplashActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript(ONLY_SHOWCASE_JS, null); // only splash box
+            }
+        });
 
         web.loadUrl("javascript:window.PS1_CAST_ROOT='cast/';");
         web.loadUrl("file:///android_asset/splash.html");
