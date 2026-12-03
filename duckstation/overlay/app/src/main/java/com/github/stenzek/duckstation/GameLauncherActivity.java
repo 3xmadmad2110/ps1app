@@ -773,8 +773,8 @@ public class GameLauncherActivity extends AppCompatActivity {
             View card = makeGameCard(storeGames.get(i), (int) dp(158));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                     GridLayout.spec(i / 2),
-                    GridLayout.spec(i % 2, 1f));
-            lp.width = 0;
+                    GridLayout.spec(i % 2));
+            lp.width = (int) dp(158 + 16);
             lp.height = GridLayout.LayoutParams.WRAP_CONTENT;
             lp.setMargins(0, 0, (int) dp(11), (int) dp(11));
             card.setLayoutParams(lp);
