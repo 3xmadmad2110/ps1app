@@ -250,7 +250,7 @@
     current = i;
     var c = CAST[i];
     host.innerHTML = sceneHTML(c);
-    if (nameEl) nameEl.textContent = c.name;
+    if (nameEl) nameEl.textContent = c.name; // نام فارسی/انگلیسی در پنل راست
     if (countEl) countEl.textContent = CAST.length > 1 ? ((i + 1) + ' از ' + CAST.length) : 'رندر رسمی';
     host.style.setProperty('--accent', c.accent);
     host.style.setProperty('--accent2', c.accent2);
