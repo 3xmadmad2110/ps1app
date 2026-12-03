@@ -20,7 +20,7 @@ function headers(settings) {
 }
 
 function siteFields(settings) {
-  return {
+  const fields = {
     siteUrl: settings.siteUrl || '',
     bootstrapUrl: settings.bootstrapUrl || '',
     defaultBazaarUrl: settings.defaultBazaarUrl || '',
@@ -28,6 +28,10 @@ function siteFields(settings) {
     telegramId: settings.telegramId || '',
     baleId: settings.baleId || '',
   };
+  // اگر پنل محلی این آیدی‌ها را نداشته باشد، نباید مقدار تنظیم‌شده در پنل سایت را پاک کند.
+  if (!fields.telegramId) delete fields.telegramId;
+  if (!fields.baleId) delete fields.baleId;
+  return fields;
 }
 
 export function gamePayload(job) {
