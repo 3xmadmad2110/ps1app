@@ -105,7 +105,6 @@ public class GameLauncherActivity extends AppCompatActivity {
     private Button storeRetry;
     private FrameLayout requestView;
     private FrameLayout contactView;
-    private LinearLayout ticketForm;
     private View sheetScrim;
     private LinearLayout sheetView;
     private View settingsScrim;
@@ -308,7 +307,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         storeRetry = findViewById(R.id.ps1_store_retry);
         requestView = findViewById(R.id.ps1_request);
         contactView = findViewById(R.id.ps1_contact);
-        ticketForm = findViewById(R.id.ps1_ticket_form);
         sheetScrim = findViewById(R.id.ps1_sheet_scrim);
         sheetView = findViewById(R.id.ps1_sheet);
         settingsScrim = findViewById(R.id.ps1_set_scrim);
@@ -413,6 +411,14 @@ public class GameLauncherActivity extends AppCompatActivity {
             public void onClick(View v) {
                 closeMenu();
                 showOverlay(contactView);
+                updateContactLinks();
+                // آیدی‌ها همیشه از پنل خوانده می‌شوند؛ تغییر آن‌ها نیازی به آپدیت اپ ندارد.
+                SiteConfig.refresh(GameLauncherActivity.this, new Runnable() {
+                    @Override
+                    public void run() {
+                        updateContactLinks();
+                    }
+                });
             }
         });
         findViewById(R.id.ps1_menu_site).setOnClickListener(new View.OnClickListener() {
@@ -545,41 +551,37 @@ public class GameLauncherActivity extends AppCompatActivity {
         findViewById(R.id.ps1_contact_tg).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showToast(getString(R.string.ps1_toast_telegram));
+                openMessenger(SiteConfig.telegramUrl(GameLauncherActivity.this));
             }
         });
         findViewById(R.id.ps1_contact_bale).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showToast(getString(R.string.ps1_toast_bale));
+                openMessenger(SiteConfig.baleUrl(GameLauncherActivity.this));
             }
         });
-        findViewById(R.id.ps1_ticket_toggle).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ticketForm.setVisibility(ticketForm.getVisibility() == View.VISIBLE
-                        ? View.GONE : View.VISIBLE);
-            }
-        });
-        final EditText title = findViewById(R.id.ps1_ticket_title);
-        final EditText body = findViewById(R.id.ps1_ticket_body);
-        final TextView error = findViewById(R.id.ps1_ticket_error);
-        final TextView ok = findViewById(R.id.ps1_ticket_ok);
-        findViewById(R.id.ps1_ticket_submit).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (TextUtils.isEmpty(title.getText().toString().trim())
-                        || TextUtils.isEmpty(body.getText().toString().trim())) {
-                    error.setVisibility(View.VISIBLE);
-                    ok.setVisibility(View.GONE);
-                    return;
-                }
-                error.setVisibility(View.GONE);
-                ok.setVisibility(View.VISIBLE);
-                title.setText("");
-                body.setText("");
-            }
-        });
+        updateContactLinks();
+    }
+
+    private void updateContactLinks() {
+        updateContactLabel(R.id.ps1_contact_tg_id, SiteConfig.telegramId(this));
+        updateContactLabel(R.id.ps1_contact_bale_id, SiteConfig.baleId(this));
+    }
+
+    private void updateContactLabel(int viewId, String id) {
+        TextView label = findViewById(viewId);
+        if (label == null)
+            return;
+        label.setText(id == null || id.trim().isEmpty()
+                ? getString(R.string.ps1_contact_not_set) : id.trim());
+    }
+
+    private void openMessenger(String url) {
+        if (url == null || url.trim().isEmpty()) {
+            showToast(getString(R.string.ps1_contact_not_set));
+            return;
+        }
+        openUrl(url.trim());
     }
 
     private void setupDownloadSheet() {
