@@ -73,10 +73,4 @@ public final class StoreGame {
         }
         return out.toString();
     }
-
-    /** رنگ جایگزین کاور تا وقتی تصویر واقعی از سایت بارگیری شود. */
-    public float fallbackHue() {
-        int hash = slug.hashCode() & 0x7fffffff;
-        return hash % 360;
-    }
 }
