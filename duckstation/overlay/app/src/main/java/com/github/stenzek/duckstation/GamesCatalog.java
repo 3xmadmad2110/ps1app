@@ -94,6 +94,7 @@ public final class GamesCatalog {
                     main.post(new Runnable() {
                         @Override
                         public void run() {
+                            Log.i(TAG, "Loaded " + games.size() + " published games");
                             callback.onLoaded(games);
                         }
                     });
