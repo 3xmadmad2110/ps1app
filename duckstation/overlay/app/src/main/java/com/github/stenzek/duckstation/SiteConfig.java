@@ -3,6 +3,8 @@ package com.github.stenzek.duckstation;
 import android.content.Context;
 import android.net.Uri;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.preference.PreferenceManager;
@@ -26,6 +28,8 @@ public final class SiteConfig {
     private static final String KEY_SITE_URL = "ps1_site_url";
     private static final String KEY_BAZAAR_URL = "ps1_bazaar_url";
     private static final String KEY_SITE_TITLE = "ps1_site_title";
+    private static final String KEY_TELEGRAM_ID = "ps1_telegram_id";
+    private static final String KEY_BALE_ID = "ps1_bale_id";
     private static final String KEY_UPDATED_AT = "ps1_site_updated_at";
 
     private SiteConfig() {
@@ -35,10 +39,19 @@ public final class SiteConfig {
         return PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
     }
 
-    public static void refresh(final Context context) {
+    public static void refresh(Context context) {
+        refresh(context, null);
+    }
+
+    /**
+     * آخرین آدرس‌ها و آیدی پیام‌رسان‌ها را از Bootstrap می‌خواند. callback بعد از
+     * ذخیره شدن مقادیر روی رشتهٔ اصلی اجرا می‌شود تا صفحهٔ ارتباط با ما تازه شود.
+     */
+    public static void refresh(final Context context, final Runnable onDone) {
         final String bootstrap = safeString(context, R.string.ps1_bootstrap_url);
         if (bootstrap.trim().isEmpty()) {
             Log.w(TAG, "Bootstrap URL is empty; pass -PbootstrapUrl when building the APK.");
+            runCallback(onDone);
             return;
         }
         new Thread(new Runnable() {
@@ -71,15 +84,27 @@ public final class SiteConfig {
                     if (!siteUrl.isEmpty()) editor.putString(KEY_SITE_URL, siteUrl);
                     if (!bazaarUrl.isEmpty()) editor.putString(KEY_BAZAAR_URL, bazaarUrl);
                     if (!title.isEmpty()) editor.putString(KEY_SITE_TITLE, title);
+                    // اگر ادمین آیدی را پاک کند، همان خالی بودن هم باید در اپ ذخیره شود.
+                    if (json.has("telegramId"))
+                        editor.putString(KEY_TELEGRAM_ID, json.optString("telegramId", ""));
+                    if (json.has("baleId"))
+                        editor.putString(KEY_BALE_ID, json.optString("baleId", ""));
                     editor.putLong(KEY_UPDATED_AT, System.currentTimeMillis());
                     editor.apply();
                 } catch (Exception e) {
                     Log.w(TAG, "Could not refresh site config: " + e.getMessage());
                 } finally {
                     if (connection != null) connection.disconnect();
+                    runCallback(onDone);
                 }
             }
         }, "ps1-site-config").start();
+    }
+
+    private static void runCallback(final Runnable callback) {
+        if (callback == null)
+            return;
+        new Handler(Looper.getMainLooper()).post(callback);
     }
 
     private static String safeString(Context context, int resId) {
@@ -101,6 +126,42 @@ public final class SiteConfig {
         if (saved != null && !saved.trim().isEmpty()) return saved.trim();
         String fallback = safeString(context, R.string.ps1_bazaar_url_fallback);
         return fallback.trim().isEmpty() ? "https://cafebazaar.ir/" : fallback.trim();
+    }
+
+    public static String telegramId(Context context) {
+        String saved = prefs(context).getString(KEY_TELEGRAM_ID, "");
+        return saved == null ? "" : saved.trim();
+    }
+
+    public static String baleId(Context context) {
+        String saved = prefs(context).getString(KEY_BALE_ID, "");
+        return saved == null ? "" : saved.trim();
+    }
+
+    public static String telegramUrl(Context context) {
+        return messengerUrl("https://t.me/", telegramId(context));
+    }
+
+    public static String baleUrl(Context context) {
+        return messengerUrl("https://ble.ir/", baleId(context));
+    }
+
+    /**
+     * ادمین می‌تواند فقط آیدی (@username) یا لینک کامل را وارد کند؛ هر دو حالت
+     * به یک لینک قابل باز کردن تبدیل می‌شوند.
+     */
+    private static String messengerUrl(String base, String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) return "";
+        String lower = value.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return value;
+        while (value.startsWith("@")) value = value.substring(1).trim();
+        lower = value.toLowerCase();
+        if (lower.startsWith("t.me/")) value = value.substring(5);
+        else if (lower.startsWith("telegram.me/")) value = value.substring(12);
+        else if (lower.startsWith("ble.ir/")) value = value.substring(7);
+        value = value.trim();
+        return value.isEmpty() ? "" : base + value;
     }
 
     private static final String KEY_DATA_URL = "ps1_data_url_dynamic";
