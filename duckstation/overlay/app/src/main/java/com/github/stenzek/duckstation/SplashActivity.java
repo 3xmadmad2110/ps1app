@@ -53,10 +53,13 @@ public class SplashActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                android.util.Log.i("PS1Splash", "onPageFinished " + url);
                 view.evaluateJavascript(ONLY_SHOWCASE_JS, null); // only splash box
+                android.util.Log.i("PS1Splash", "only .showcase");
             }
         });
 
+        android.util.Log.i("PS1Splash", "onCreate load splash.html only-showcase");
         web.loadUrl("javascript:window.PS1_CAST_ROOT='cast/';");
         web.loadUrl("file:///android_asset/splash.html");
 
