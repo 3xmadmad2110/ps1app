@@ -721,6 +721,30 @@
                     android:alignmentMode="alignMargins"
                     android:columnCount="2"
                     android:rowOrderPreserved="false" />
+
+                <TextView
+                    android:id="@+id/ps1_store_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="3dp"
+                    android:text="@string/ps1_store_loading"
+                    android:textColor="#d8c4cf"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/ps1_store_retry"
+                    android:layout_width="150dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/ps1_btn_outline"
+                    android:text="@string/ps1_store_retry"
+                    android:textAllCaps="false"
+                    android:textColor="#fff5ec"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
