@@ -73,7 +73,9 @@
             android:theme="@style/AppTheme.NoActionBar" />
         <activity
             android:name=".SplashActivity"
+            android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
             android:exported="true"
+            android:label="${appName}"
             android:screenOrientation="portrait"
             android:theme="@style/AppTheme.NoActionBar">
             <intent-filter>
@@ -81,11 +83,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
         <activity
             android:name=".GameLauncherActivity"
             android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
+            android:exported="false"
             android:label="${appName}"
+            android:screenOrientation="portrait"
             android:theme="@style/AppTheme.NoActionBar" />
 
         <service

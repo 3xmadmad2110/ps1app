@@ -1,72 +1,135 @@
 package com.github.stenzek.duckstation;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
+import android.view.View;
+import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** Only the main .showcase box; no outer margins/header/footer; inside splash intact. */
+/**
+ * Entirely local, full-screen opening animation. It shows the "Arcade Grid"
+ * artwork from assets/splash.html and then hands over to the game launcher.
+ */
 public class SplashActivity extends Activity {
-    private WebView web;
+    private static final String TAG = "PS1Splash";
+    private static final long SPLASH_MS = 8000L;
+    private static final long FALLBACK_MS = 12000L;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable main = new Runnable() {
-        @Override public void run() {
-            startActivity(new Intent(SplashActivity.this, GameLauncherActivity.class));
-            finish();
+    private WebView webView;
+    private boolean launched;
+
+    private final Runnable launchRunnable = new Runnable() {
+        @Override
+        public void run() {
+            launchGame();
         }
     };
 
-    private static final String ONLY_MAIN_BOX_JS =
-        "(function(){try{" +
-        "var sc=document.querySelector('.showcase');if(!sc)return;" +
-        "document.body.innerHTML='';document.body.appendChild(sc);" +
-        "document.documentElement.style.cssText='margin:0!important;padding:0!important;background:#05060d;width:100%;height:100%;overflow:hidden';" +
-        "document.body.style.cssText='margin:0!important;padding:0!important;background:#05060d;min-height:100vh;min-height:100dvh;display:grid;place-items:center;overflow:hidden';" +
-        "sc.style.margin='0';sc.style.flex='none';" +
-        "}catch(e){}})();";
-
-    @SuppressLint("SetJavaScriptEnabled")
-    @Override protected void onCreate(Bundle savedInstanceState) {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_splash);
+        Log.i(TAG, "onCreate arcade grid splash");
 
-        web = findViewById(R.id.splashWeb);
-        web.setBackgroundColor(0xFF05060D);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setAllowContentAccess(true);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
-        s.setBuiltInZoomControls(false);
-        s.setDisplayZoomControls(false);
-        s.setDefaultTextEncodingName("UTF-8");
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.BLACK);
+        applyImmersiveMode();
 
-        web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                android.util.Log.i("PS1Splash", "onPageFinished " + url);
-                view.evaluateJavascript(ONLY_MAIN_BOX_JS, null); // only main .showcase box
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.BLACK);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setLongClickable(false);
+        webView.setHapticFeedbackEnabled(false);
+        webView.setFocusable(false);
+        webView.setClickable(false);
+        webView.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                return true;
             }
         });
 
-        android.util.Log.i("PS1Splash", "onCreate splash only main box no margins");
-        web.loadUrl("javascript:window.PS1_CAST_ROOT='cast/';");
-        web.loadUrl("file:///android_asset/splash.html");
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(false);
+        settings.setDomStorageEnabled(false);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
-        handler.postDelayed(main, 10000L);
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                Log.i(TAG, "onPageFinished " + url);
+                if (url != null && url.contains("splash.html")) {
+                    handler.removeCallbacks(launchRunnable);
+                    handler.postDelayed(launchRunnable, SPLASH_MS);
+                }
+            }
+        });
+
+        setContentView(webView);
+        webView.loadUrl("file:///android_asset/splash.html");
+        handler.postDelayed(launchRunnable, FALLBACK_MS);
     }
 
-    @Override protected void onDestroy() {
-        handler.removeCallbacks(main);
-        if (web != null) { web.removeAllViews(); web.destroy(); }
+    private void applyImmersiveMode() {
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    private void launchGame() {
+        if (launched || isFinishing()) return;
+        launched = true;
+        handler.removeCallbacks(launchRunnable);
+        startActivity(new Intent(this, GameLauncherActivity.class));
+        overridePendingTransition(0, 0);
+        finish();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersiveMode();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // A deliberate back press should not skip the opening animation.
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(launchRunnable);
+        if (webView != null) {
+            webView.stopLoading();
+            webView.destroy();
+            webView = null;
+        }
         super.onDestroy();
     }
 }
