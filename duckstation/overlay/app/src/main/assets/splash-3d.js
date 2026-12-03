@@ -276,7 +276,7 @@
     if (document.visibilityState !== 'visible') return;
     advance(1);
     setTimeout(play, 1400);
-  }, 9000);
+  }, 3000);
 
   // تصویر را قبل از نمایش کامل، پیش‌بارگذاری می‌کنیم تا پرش نداشته باشیم.
   CAST.forEach(function (c) { var im = new Image(); im.src = asset(c.img); });
