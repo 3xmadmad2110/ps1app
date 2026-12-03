@@ -54,7 +54,7 @@
     <string name="ps1_store_sub">بازیهای آمادهٔ پلیاستیشن</string>
     <string name="ps1_request">درخواست فارسی سازی بازی دلخواه</string>
     <string name="ps1_request_short">درخواست فارسی سازی</string>
-    <string name="ps1_request_sub">برای ما بازی مورد نظرتان را بفرستید</string>
+    <string name="ps1_request_sub">ثبت درخواست از طریق تلگرام یا بله</string>
     <string name="ps1_contact">ارتباط با ما</string>
     <string name="ps1_contact_sub">پشتیبانی و پیشنهادها</string>
     <string name="ps1_site">سایت farsipsx</string>
@@ -72,16 +72,7 @@
     <string name="ps1_bazaar">دانلود از کافه بازار</string>
 
     <!-- درخواست فارسیسازی -->
-    <string name="ps1_req_lead">بازی مورد نظرتان را معرفی کنید. اگر فایلی (مانند متن ترجمه یا عکس) لازم است، آنرا هم پیوست کنید.</string>
-    <string name="ps1_req_name">نام بازی</string>
-    <string name="ps1_req_name_hint">مثلاً کرونو کراس</string>
-    <string name="ps1_req_desc">توضیح (اختیاری)</string>
-    <string name="ps1_req_desc_hint">توضیحاتی دربارهٔ بازی یا ترجمهٔ مورد نظر…</string>
-    <string name="ps1_req_file">فایل (اختیاری)</string>
-    <string name="ps1_req_file_hint">برای پیوست فایل کلیک کنید</string>
-    <string name="ps1_req_submit">ارسال درخواست</string>
-    <string name="ps1_req_error">لطفاً نام بازی را وارد کنید.</string>
-    <string name="ps1_req_ok">درخواست شما ثبت شد. بزودی نتیجه را اطلاع میدهیم.</string>
+    <string name="ps1_req_lead">درخواست فارسی‌سازی بازی موردنظرتان را از طریق یکی از پیام‌رسان‌های زیر برای ما بفرستید.</string>
 
     <!-- ارتباط -->
     <string name="ps1_contact_lead">از طریق پیام‌رسان‌های زیر با پشتیبانی در ارتباط باشید.</string>
@@ -96,7 +87,6 @@
     <string name="ps1_gfx_1">بهینه</string>
     <string name="ps1_gfx_2">معمولی</string>
     <string name="ps1_gfx_3">بالا</string>
-    <string name="ps1_gfx_4">خیلی بالا</string>
 
     <!-- امتیاز و خروج -->
     <string name="ps1_rate_title">نظرتان برای ما مهم است</string>

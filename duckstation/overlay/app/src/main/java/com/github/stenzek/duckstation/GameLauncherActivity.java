@@ -19,7 +19,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
-import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -52,23 +51,22 @@ import java.util.List;
  */
 public class GameLauncherActivity extends AppCompatActivity {
     private static final int REQUEST_STORAGE = 1;
-    private static final int REQUEST_FILE = 3;
     private static final int REQUEST_NOTIFICATIONS = 4;
     private static final String POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
     private static final String BIOS_URL =
             "https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip";
-    private static final int[] GFX_RESOLUTION_SCALE = {1, 2, 3, 5};
-    private static final String[] GFX_MSAA = {"1", "2", "4", "8"};
+    private static final int[] GFX_RESOLUTION_SCALE = {1, 2, 3};
+    private static final String[] GFX_MSAA = {"1", "2", "4"};
     private static final String[] GFX_TEXTURE_FILTER =
-            {"Nearest", "Bilinear", "JINC2", "xBR"};
+            {"Nearest", "Bilinear", "JINC2"};
     private static final String[] GFX_DOWNSAMPLE_MODE =
-            {"Disabled", "Disabled", "Disabled", "Adaptive"};
-    private static final boolean[] GFX_TRUE_COLOR = {false, false, true, true};
-    private static final boolean[] GFX_SCALED_DITHERING = {false, true, true, true};
-    private static final boolean[] GFX_WIDESCREEN_HACK = {false, false, true, true};
-    private static final boolean[] GFX_CHROMA_SMOOTHING = {false, false, true, true};
-    private static final boolean[] GFX_LINEAR_FILTERING = {false, true, true, true};
-    private static final boolean[] GFX_PGXP = {false, false, false, true};
+            {"Disabled", "Disabled", "Disabled"};
+    private static final boolean[] GFX_TRUE_COLOR = {false, false, true};
+    private static final boolean[] GFX_SCALED_DITHERING = {false, true, true};
+    private static final boolean[] GFX_WIDESCREEN_HACK = {false, false, true};
+    private static final boolean[] GFX_CHROMA_SMOOTHING = {false, false, true};
+    private static final boolean[] GFX_LINEAR_FILTERING = {false, true, true};
+    private static final boolean[] GFX_PGXP = {false, false, false};
     private static final float PANEL_UP_DP = -125f;
 
     // نمای اصلی
@@ -166,8 +164,6 @@ public class GameLauncherActivity extends AppCompatActivity {
     private final List<Animator> wordAnimators = new ArrayList<>();
     private Runnable toastRunnable;
     private Runnable exitCloseRunnable;
-    private Uri pickedFile;
-
     private static final class Spark {
         final View view;
         final boolean extra;
@@ -338,7 +334,7 @@ public class GameLauncherActivity extends AppCompatActivity {
 
         graphicsButtons = new Button[]{
                 findViewById(R.id.ps1_gfx1), findViewById(R.id.ps1_gfx2),
-                findViewById(R.id.ps1_gfx3), findViewById(R.id.ps1_gfx4)};
+                findViewById(R.id.ps1_gfx3)};
     }
 
     private void setupLauncherButtons() {
@@ -404,6 +400,13 @@ public class GameLauncherActivity extends AppCompatActivity {
             public void onClick(View v) {
                 closeMenu();
                 showOverlay(requestView);
+                updateContactLinks();
+                SiteConfig.refresh(GameLauncherActivity.this, new Runnable() {
+                    @Override
+                    public void run() {
+                        updateContactLinks();
+                    }
+                });
             }
         });
         findViewById(R.id.ps1_menu_contact).setOnClickListener(new View.OnClickListener() {
@@ -513,38 +516,19 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void setupRequestForm() {
-        final TextView error = findViewById(R.id.ps1_req_error);
-        final TextView ok = findViewById(R.id.ps1_req_ok);
-        final EditText name = findViewById(R.id.ps1_req_name);
-        final EditText desc = findViewById(R.id.ps1_req_desc);
-        final Button fileButton = findViewById(R.id.ps1_req_file);
-
-        fileButton.setOnClickListener(new View.OnClickListener() {
+        findViewById(R.id.ps1_req_tg).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.setType("*/*");
-                startActivityForResult(Intent.createChooser(intent,
-                        getString(R.string.ps1_req_file_hint)), REQUEST_FILE);
+                openMessenger(SiteConfig.telegramUrl(GameLauncherActivity.this));
             }
         });
-        findViewById(R.id.ps1_req_submit).setOnClickListener(new View.OnClickListener() {
+        findViewById(R.id.ps1_req_bale).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (TextUtils.isEmpty(name.getText().toString().trim())) {
-                    error.setVisibility(View.VISIBLE);
-                    ok.setVisibility(View.GONE);
-                    name.requestFocus();
-                    return;
-                }
-                error.setVisibility(View.GONE);
-                ok.setVisibility(View.VISIBLE);
-                name.setText("");
-                desc.setText("");
-                pickedFile = null;
-                ((TextView) findViewById(R.id.ps1_req_file)).setText(R.string.ps1_req_file_hint);
+                openMessenger(SiteConfig.baleUrl(GameLauncherActivity.this));
             }
         });
+        updateContactLinks();
     }
 
     private void setupContactForm() {
@@ -566,6 +550,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void updateContactLinks() {
         updateContactLabel(R.id.ps1_contact_tg_id, SiteConfig.telegramId(this));
         updateContactLabel(R.id.ps1_contact_bale_id, SiteConfig.baleId(this));
+        updateContactLabel(R.id.ps1_req_tg_id, SiteConfig.telegramId(this));
+        updateContactLabel(R.id.ps1_req_bale_id, SiteConfig.baleId(this));
     }
 
     private void updateContactLabel(int viewId, String id) {
@@ -961,8 +947,10 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private int loadGraphicsSelection() {
-        return PreferenceManager.getDefaultSharedPreferences(this)
+        int saved = PreferenceManager.getDefaultSharedPreferences(this)
                 .getInt("ps1_graphics", 0);
+        // گزینهٔ «خیلی بالا» حذف شده است؛ مقدار قدیمی ذخیره‌شده به «بالا» محدود می‌شود.
+        return Math.max(0, Math.min(saved, GFX_RESOLUTION_SCALE.length - 1));
     }
 
     private void applyGraphicsPreset(int index) {
@@ -1082,28 +1070,6 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            pickedFile = data.getData();
-            String name = displayName(pickedFile);
-            ((TextView) findViewById(R.id.ps1_req_file)).setText(name);
-        }
-    }
-
-    private String displayName(Uri uri) {
-        String name = null;
-        try {
-            android.database.Cursor cursor = getContentResolver().query(uri, null, null, null, null);
-            if (cursor != null) {
-                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (index >= 0 && cursor.moveToFirst())
-                    name = cursor.getString(index);
-                cursor.close();
-            }
-        } catch (Exception ignored) {
-        }
-        if (name == null)
-            name = uri.getLastPathSegment();
-        return TextUtils.isEmpty(name) ? getString(R.string.ps1_req_file_hint) : name;
     }
 
     private boolean hasStoragePermissions() {
