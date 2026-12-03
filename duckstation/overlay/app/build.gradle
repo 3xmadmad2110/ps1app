@@ -8,8 +8,8 @@ def packageSuffix = project.findProperty('packageSuffix') ?: ''
 def gameVersionCode = (project.findProperty('versionCode') ?: '1').toInteger()
 def dataDownloadUrl = project.findProperty('dataDownloadUrl') ?: ''
 def biosDownloadUrl = project.findProperty('biosDownloadUrl') ?: 'https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip'
-def bootstrapUrl = project.findProperty('bootstrapUrl') ?: ''
-def siteUrl = project.findProperty('siteUrl') ?: ''
+def bootstrapUrl = project.findProperty('bootstrapUrl') ?: 'https://ps1app-site.networkplus.workers.dev/api/bootstrap'
+def siteUrl = project.findProperty('siteUrl') ?: 'https://farsipsx.newmshop.ir'
 def defaultBazaarUrl = project.findProperty('defaultBazaarUrl') ?: 'https://cafebazaar.ir/'
 def appLock = (project.findProperty('appLock') ?: 'true').toString().toBoolean()
 
