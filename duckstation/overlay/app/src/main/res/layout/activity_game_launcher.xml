@@ -997,8 +997,11 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/ps1_contact_tg_id"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/ps1_telegram_sub"
                             android:textColor="#94a3bd"
                             android:textSize="10sp" />
@@ -1051,143 +1054,15 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/ps1_contact_bale_id"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/ps1_bale_sub"
                             android:textColor="#94a3bd"
                             android:textSize="10sp" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/ps1_ticket_toggle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/ps1_row_card"
-                    android:clickable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:padding="11dp">
-
-                    <TextView
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        android:layout_marginEnd="12dp"
-                        android:gravity="center"
-                        android:text="🎫"
-                        android:textSize="19sp" />
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/ps1_ticket"
-                            android:textColor="#e8edf7"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/ps1_ticket_sub"
-                            android:textColor="#94a3bd"
-                            android:textSize="10sp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/ps1_ticket_form"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="9dp"
-                    android:background="#A60D1424"
-                    android:orientation="vertical"
-                    android:padding="12dp"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_ticket_title"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/ps1_ticket_title"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/ps1_field"
-                        android:hint="@string/ps1_ticket_title_hint"
-                        android:inputType="text"
-                        android:padding="10dp"
-                        android:textColor="#e8edf7"
-                        android:textColorHint="#94a3bd"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="9dp"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_ticket_body"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/ps1_ticket_body"
-                        android:layout_width="match_parent"
-                        android:layout_height="90dp"
-                        android:background="@drawable/ps1_field"
-                        android:gravity="top"
-                        android:hint="@string/ps1_ticket_body_hint"
-                        android:inputType="textMultiLine"
-                        android:padding="10dp"
-                        android:textColor="#e8edf7"
-                        android:textColorHint="#94a3bd"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/ps1_ticket_error"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:padding="8dp"
-                        android:text="@string/ps1_ticket_error"
-                        android:textColor="#fca5a5"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
-
-                    <Button
-                        android:id="@+id/ps1_ticket_submit"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/ps1_btn_play"
-                        android:minHeight="42dp"
-                        android:text="@string/ps1_ticket_submit"
-                        android:textAllCaps="false"
-                        android:textColor="#2a1206"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/ps1_ticket_ok"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:padding="12dp"
-                        android:text="@string/ps1_ticket_ok"
-                        android:textColor="#34d399"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
