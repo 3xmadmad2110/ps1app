@@ -117,4 +117,10 @@
     <string name="ps1_rate_later">بعداً، ممنون</string>
     <string name="ps1_exit_title">از وقتی که گذاشتید ممنونیم</string>
     <string name="ps1_exit_text">تا دیداری دیگر... چند لحظهٔ دیگر برنامه بسته میشود.</string>
+    <!-- فروشگاه پویا -->
+    <string name="ps1_store_loading">در حال دریافت فهرست بازی‌ها…</string>
+    <string name="ps1_store_empty">هنوز بازی منتشرشده‌ای ثبت نشده است. بازی‌های جدید به‌زودی اینجا نمایش داده می‌شوند.</string>
+    <string name="ps1_store_error">دریافت فهرست بازی‌ها ممکن نشد.</string>
+    <string name="ps1_store_retry">تلاش دوباره</string>
+    <string name="ps1_detail_no_desc">توضیحی برای این بازی ثبت نشده است.</string>
 </resources>
