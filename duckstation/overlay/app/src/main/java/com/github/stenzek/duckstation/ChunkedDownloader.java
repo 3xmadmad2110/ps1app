@@ -78,8 +78,24 @@ public class ChunkedDownloader implements DownloadTask {
     public static boolean hasPartial(File destination) {
         if (destination == null)
             return false;
-        File part = new File(destination.getParentFile(), destination.getName() + ".part");
-        return part.isFile() && part.length() > 0L;
+        File parent = destination.getParentFile();
+        if (parent == null)
+            return false;
+        File part = new File(parent, destination.getName() + ".part");
+        if (part.isFile() && part.length() > 0L)
+            return true;
+        File meta = new File(parent, destination.getName() + ".part.json");
+        if (meta.isFile())
+            return true;
+        File chunks = new File(parent, destination.getName() + ".chunks");
+        File[] children = chunks.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child.isFile() && child.length() > 0L)
+                    return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -276,7 +292,6 @@ public class ChunkedDownloader implements DownloadTask {
                 out.getFD().sync();
                 sampleBytes = assembled;
                 sampleTime = System.currentTimeMillis();
-                speed = 0.0;
                 publishProgress(true);
             }
 
@@ -342,8 +357,20 @@ public class ChunkedDownloader implements DownloadTask {
                 deleteQuietly(part);
             }
             if (part.length() == size) {
-                commitChunk(part, out, assembled, expectedSha);
-                return true;
+                try {
+                    commitChunk(part, out, assembled, expectedSha);
+                    return true;
+                } catch (Exception e) {
+                    if (cancelled)
+                        return false;
+                    attempt++;
+                    if (attempt > MAX_RETRIES)
+                        throw e;
+                    publishStatus(context.getString(R.string.ps1_download_retry, attempt));
+                    if (!sleepInterruptible(1000L * attempt))
+                        return false;
+                    continue;
+                }
             }
 
             try {

@@ -2,6 +2,9 @@ package com.github.stenzek.duckstation;
 
 /** Common control surface for the resumable data downloads shown in the launcher. */
 public interface DownloadTask {
+    /** Starts the worker (or resumes from the artifacts left by an earlier run). */
+    void start();
+
     boolean isRunning();
 
     boolean isPaused();
