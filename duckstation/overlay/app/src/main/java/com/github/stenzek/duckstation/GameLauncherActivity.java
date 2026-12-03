@@ -1376,6 +1376,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
 
         String dataUrl = SiteConfig.dataUrl(this, getString(R.string.ps1_data_url));
+        try { android.util.Log.i("PS1Chunked", "dataUrl=" + dataUrl + " endsManifest=" + (dataUrl != null && dataUrl.endsWith(".manifest.json")) + " rawRes=" + getString(R.string.ps1_data_url)); } catch (Throwable t) { android.util.Log.e("PS1Chunked", "dataUrl log failed", t); }
         final String finalBiosUrl = biosUrl();
 
         // A complete OBB must never be fetched again just because the BIOS or
