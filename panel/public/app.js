@@ -327,19 +327,49 @@ document.getElementById('cancel-btn')?.addEventListener('click', () => stopUploa
 const editForm = document.getElementById('edit-form');
 const editUi = createUiController('edit-');
 let lastEditFormData = null;
+let editRebuildPending = false;
 
 async function startEditUpload(formData) {
   lastEditFormData = formData;
-  await runUpload({
-    url: editForm.getAttribute('action'),
-    formData,
-    ui: editUi,
-    onSuccess: (data) => {
-      editUi.status('تغییرات ذخیره شد · در حال بازگشت…');
-      location.href = '/jobs/' + encodeURIComponent(data.slug || '');
-    },
-  });
+  try {
+    await runUpload({
+      url: editForm.getAttribute('action'),
+      formData,
+      ui: editUi,
+      onSuccess: async (data) => {
+        const slug = data.slug || '';
+        if (editRebuildPending) {
+          editRebuildPending = false;
+          editUi.status('تغییرات ذخیره شد · در حال ارسال بیلد APK…');
+          try {
+            const res = await fetch('/api/jobs/' + encodeURIComponent(slug) + '/rebuild', { method: 'POST' });
+            if (!res.ok) {
+              const payload = await res.json().catch(() => ({}));
+              throw new Error(payload.error || ('خطا ' + res.status));
+            }
+          } catch (error) {
+            editUi.setBusy(false);
+            editUi.setCancelVisible(false);
+            editUi.status('ذخیره شد، اما ارسال بیلد انجام نشد.');
+            editUi.showError(error.message || String(error), false);
+            return;
+          }
+        } else {
+          editUi.status('تغییرات ذخیره شد · در حال بازگشت…');
+        }
+        location.href = '/jobs/' + encodeURIComponent(slug);
+      },
+    });
+  } finally {
+    editRebuildPending = false;
+  }
 }
+
+document.getElementById('edit-rebuild-btn')?.addEventListener('click', () => {
+  if (!editForm || editRebuildPending) return;
+  editRebuildPending = true;
+  editForm.requestSubmit();
+});
 
 editForm?.addEventListener('submit', (event) => {
   event.preventDefault();

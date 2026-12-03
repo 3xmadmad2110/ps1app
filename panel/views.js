@@ -356,6 +356,7 @@ export function renderJob(job, config) {
           <div id="edit-error" class="error-box" hidden></div>
           <div class="form-actions">
             <button type="submit" id="edit-submit-btn">ذخیرهٔ ویرایش</button>
+            <button type="button" id="edit-rebuild-btn" class="ghost" title="ابتدا تغییرات را ذخیره می‌کند، سپس فقط APK را بازسازی می‌کند">🔄 بروزرسانی APK (فقط اپ)</button>
             <button type="button" id="edit-retry-btn" class="ghost" hidden>تلاش مجدد آپلود</button>
             <button type="button" id="edit-cancel-btn" class="ghost" hidden>لغو آپلود</button>
             <button type="button" id="edit-stop-upload-btn" class="ghost danger" data-stop-upload="edit">⏹ توقف آپلود</button>
