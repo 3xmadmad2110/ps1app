@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.LruCache;
 import android.widget.ImageView;
 
@@ -13,9 +14,11 @@ import java.net.URL;
 
 /**
  * بارگذارندهٔ سادهٔ کاور بازی‌ها با حافظهٔ موقت. کاور از همان سایت/پنل خوانده
- * می‌شود و اگر در دسترس نباشد، کاور رنگی جایگزین روی کارت باقی می‌ماند.
+ * می‌شود و تا رسیدن تصویر، کاور پیش‌فرض کارت دست‌نخورده (بدون تغییر رنگ)
+ * باقی می‌ماند.
  */
 final class CoverLoader {
+    private static final String TAG = "PS1CoverLoader";
     private static final int CACHE_KB = 16 * 1024;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -41,6 +44,9 @@ final class CoverLoader {
 
         Bitmap cached = CACHE.get(key);
         if (cached != null) {
+            // تگ باید قبل از apply ست شود، وگرنه کاور کش‌شده رد می‌شود و
+            // تصویر پیش‌فرض (که ممکن است تغییررنگ‌داده باشد) روی کارت می‌ماند.
+            view.setTag(key);
             apply(view, key, cached);
             return;
         }
@@ -79,15 +85,28 @@ final class CoverLoader {
             connection.setConnectTimeout(8000);
             connection.setReadTimeout(10000);
             connection.setInstanceFollowRedirects(true);
-            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK)
+            connection.setRequestProperty("Accept", "image/*,*/*");
+            connection.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 13) PS1App");
+            int code = connection.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                Log.w(TAG, "Cover HTTP " + code + " for " + url);
                 return null;
+            }
             InputStream stream = connection.getInputStream();
             try {
-                return BitmapFactory.decodeStream(stream);
+                Bitmap bitmap = BitmapFactory.decodeStream(stream);
+                if (bitmap == null)
+                    Log.w(TAG, "Could not decode cover " + url);
+                else
+                    Log.i(TAG, "Cover loaded " + bitmap.getWidth() + "x"
+                            + bitmap.getHeight() + " " + url);
+                return bitmap;
             } finally {
                 stream.close();
             }
         } catch (Exception e) {
+            Log.w(TAG, "Cover failed for " + url + ": " + e.getMessage());
             return null;
         } finally {
             if (connection != null)
