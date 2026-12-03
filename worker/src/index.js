@@ -66,6 +66,7 @@ const SETTING_KEYS = {
   siteTitle: 'site_title',
   telegramId: 'telegram_id',
   baleId: 'bale_id',
+  biosUrl: 'bios_url',
   platforms: 'platforms',
   genres: 'genres',
 };
@@ -111,7 +112,7 @@ async function saveSettings(env, patch) {
     if (key === 'platforms' || key === 'genres') {
       value = JSON.stringify(key === 'platforms' ? normalizePlatforms(patch[key]) : normalizeGenres(patch[key]));
     } else value = String(patch[key] ?? '').trim();
-    if (key === 'siteUrl' || key === 'bootstrapUrl' || key === 'defaultBazaarUrl') value = normalizeUrl(value);
+    if (key === 'siteUrl' || key === 'bootstrapUrl' || key === 'defaultBazaarUrl' || key === 'biosUrl') value = normalizeUrl(value);
     await run(env,
       'INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at',
       column, value, now);
@@ -189,6 +190,8 @@ const GAME_COLUMNS = {
   bazaarUrl: 'bazaar_url',
   apkUrl: 'apk_url',
   obbUrl: 'obb_url',
+  altDataUrl: 'alt_data_url',
+  altManifestUrl: 'alt_manifest_url',
   releaseUrl: 'release_url',
   packageName: 'package_name',
   versionCode: 'version_code',
@@ -206,7 +209,7 @@ function sanitizeGamePatch(input) {
     let value = input[key];
     if (['published', 'featured', 'encrypted', 'appLock'].includes(key)) value = value ? 1 : 0;
     if (key === 'versionCode' || key === 'sortOrder') value = Number.parseInt(value, 10) || 0;
-    if (['name', 'description', 'genre', 'year', 'platform', 'coverUrl', 'trailerUrl', 'bazaarUrl', 'apkUrl', 'obbUrl', 'releaseUrl', 'packageName'].includes(key)) {
+    if (['name', 'description', 'genre', 'year', 'platform', 'coverUrl', 'trailerUrl', 'bazaarUrl', 'apkUrl', 'obbUrl', 'altDataUrl', 'altManifestUrl', 'releaseUrl', 'packageName'].includes(key)) {
       value = String(value ?? '').trim();
     }
     patch[column] = value;
@@ -300,6 +303,8 @@ async function handleAdminApi(request, env, path) {
       bazaarUrl: row.bazaar_url,
       apkUrl: row.apk_url,
       obbUrl: row.obb_url,
+      altDataUrl: row.alt_data_url,
+      altManifestUrl: row.alt_manifest_url,
       releaseUrl: row.release_url,
       packageName: row.package_name,
       versionCode: row.version_code,
@@ -355,6 +360,7 @@ export default {
           bazaarUrl: settings.default_bazaar_url || 'https://cafebazaar.ir/',
           telegramId: settings.telegram_id || '',
           baleId: settings.bale_id || '',
+          biosUrl: settings.bios_url || '',
           siteTitle: settings.site_title || env.SITE_TITLE || 'farsipsx',
           platforms: getPlatforms(settings),
           genres: getGenres(settings),
@@ -380,14 +386,19 @@ export default {
         const row = await one(env, 'SELECT * FROM games WHERE slug=?', slug);
         if (!row) return json({ error: 'not found' }, 404);
         const base = settings.site_url || origin(request);
+        const altDataUrl = row.alt_data_url || '';
+        const altManifestUrl = row.alt_manifest_url || '';
         return json({
           slug: row.slug,
           siteUrl: settings.site_url || origin(request),
           bazaarUrl: row.bazaar_url || settings.default_bazaar_url || 'https://cafebazaar.ir/',
           telegramId: settings.telegram_id || '',
           baleId: settings.bale_id || '',
+          biosUrl: settings.bios_url || '',
           coverUrl: `${base}/cover/${encodeURIComponent(row.slug)}`,
-          dataUrl: `${base}/data/${encodeURIComponent(row.slug)}`,
+          dataUrl: altManifestUrl || altDataUrl || `${base}/data/${encodeURIComponent(row.slug)}`,
+          altDataUrl,
+          altManifestUrl,
           encrypted: Boolean(row.encrypted),
           appLock: Boolean(row.app_lock),
           versionCode: row.version_code || 0,
@@ -454,6 +465,28 @@ export default {
         return json({ ok: true, slug: row.slug });
       }
 
+      if (path === '/api/admin-sso' && method === 'POST') {
+        if (!await hasToken(request, env)) return json({ error: 'unauthorized' }, 401);
+        const token = await createSession(env.SESSION_SECRET || 'change-me', {
+          user: 'admin',
+          purpose: 'sso',
+          exp: Date.now() + 120000,
+        });
+        return json({
+          ok: true,
+          url: `${origin(request)}/admin/sso?t=${encodeURIComponent(token)}`,
+        });
+      }
+
+      if (path === '/admin/sso' && method === 'GET') {
+        const token = String(url.searchParams.get('t') || '');
+        const secret = env.SESSION_SECRET || 'change-me';
+        const payload = await verifySession(token, secret);
+        if (!payload || payload.purpose !== 'sso') return redirect('/admin/login');
+        // توکن ورود فقط چند ثانیه معتبر است؛ نشست واقعی هفت‌روزه ساخته می‌شود.
+        const session = await createSession(secret, { user: 'admin', exp: Date.now() + 7 * 86400000 });
+        return redirect('/admin', { 'Set-Cookie': sessionCookie(request, session) });
+      }
       if (path === '/admin/login' && method === 'GET') return html(renderLogin());
       if (path === '/admin/login' && method === 'POST') {
         const form = await request.formData();

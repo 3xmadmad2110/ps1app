@@ -354,6 +354,16 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
   </section>
 
   <section class="panel">
+    <h2>بایوس</h2>
+    <p style="color:var(--muted);font-size:13px;margin-top:-8px">لینک جایگزین بایوس برای همهٔ بازی‌ها. اگر خالی بماند، آدرس پیش‌فرض داخل اپ استفاده می‌شود.</p>
+    <div class="fields">
+      <label>لینک جایگزین بایوس<input id="set-bios" dir="ltr" placeholder="https://.../bios-pack.zip"></label>
+    </div>
+    <div class="actions"><button class="btn" id="save-bios">ذخیره لینک بایوس</button></div>
+    <p id="bios-msg" class="err"></p>
+  </section>
+
+  <section class="panel">
     <h2>دستهبندی پلتفرمها</h2>
     <p style="color:var(--muted);font-size:13px;margin-top:-8px">هر پلتفرم جدیدی که اضافه کنید، بلافاصله در فیلتر سایت و در انتخاب پلتفرم بازیها ظاهر میشود.</p>
     <div class="actions">
@@ -377,6 +387,7 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
 
   <section class="panel">
     <h2>بازیها <span class="tag" id="game-count">۰</span></h2>
+    <p style="color:var(--muted);font-size:13px;margin-top:-8px">پیش‌فرض، دیتای همان ریلیز بازی استفاده می‌شود. اگر در دسترس نبود، «جایگزین تکی OBB» یا «مانیفست ریلیز جدید چندفایله» را اینجا وارد کنید؛ مقدار جایگزین بر دیتای پیش‌فرض اولویت دارد.</p>
     <div class="table-wrap"><table><thead><tr>
       <th>بازی</th><th>slug</th><th>پلتفرم</th><th>ترتیب</th><th>ویدیو آپارات</th><th>کافه بازار</th><th>نمایش</th><th>ذخیره</th><th>حذف</th>
     </tr></thead><tbody id="admin-games"></tbody></table></div>
@@ -402,6 +413,7 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
       $('set-bootstrap').value=s.bootstrapUrl||''; $('set-site').value=s.siteUrl||'';
       $('set-bazaar').value=s.defaultBazaarUrl||''; $('set-title').value=s.siteTitle||'';
       $('set-telegram').value=s.telegramId||''; $('set-bale').value=s.baleId||'';
+      $('set-bios').value=s.biosUrl||'';
       lists.platform = Array.isArray(s.platforms) ? s.platforms : ['پلیاستیشن ۱'];
       lists.genre = Array.isArray(s.genres) ? s.genres : [];
       renderChips('platform'); renderChips('genre');
@@ -456,7 +468,9 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
           '<td><input data-f="name" value="'+esc(g.name)+'"><textarea data-f="description" rows="2">'+esc(g.description)+'</textarea>'+
           '<select data-f="genre">'+optionsFor('genre',g.genre||'')+'</select><input data-f="year" value="'+esc(g.year)+'" placeholder="سال">'+
           '<input data-f="coverUrl" value="'+esc(g.coverUrl||'')+'" placeholder="لینک کاور (اختیاری)" dir="ltr">'+
-          '<input data-f="obbUrl" value="'+esc(g.obbUrl||'')+'" placeholder="لینک دانلود دیتا (اختیاری)" dir="ltr"></td>'+
+          '<input data-f="obbUrl" value="'+esc(g.obbUrl||'')+'" placeholder="لینک دانلود دیتا (اختیاری)" dir="ltr">'+
+          '<input data-f="altDataUrl" value="'+esc(g.altDataUrl||'')+'" placeholder="جایگزین تکی OBB (اختیاری)" dir="ltr">'+
+          '<input data-f="altManifestUrl" value="'+esc(g.altManifestUrl||'')+'" placeholder="مانیفست ریلز جدید چندفایله (اختیاری)" dir="ltr"></td>'+
           '<td dir="ltr">'+esc(g.slug)+'</td>'+
           '<td><select data-f="platform">'+optionsFor('platform',g.platform||'پلیاستیشن ۱')+'</select></td>'+
           '<td><input data-f="sortOrder" type="number" value="'+(g.sortOrder||0)+'"></td>'+
@@ -497,6 +511,12 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
       $('settings-msg').style.color='var(--green)';$('settings-msg').textContent='ذخیره شد.';
       setTimeout(function(){$('settings-msg').textContent=''},2200);
     }).catch(function(e){$('settings-msg').textContent=e.message});
+  });
+  $('save-bios').addEventListener('click', function(){
+    api('/admin/api/settings',{method:'POST',body:JSON.stringify({biosUrl:$('set-bios').value})}).then(function(){
+      $('bios-msg').style.color='var(--green)';$('bios-msg').textContent='ذخیره شد.';
+      setTimeout(function(){$('bios-msg').textContent=''},2200);
+    }).catch(function(e){$('bios-msg').textContent=e.message});
   });
   $('sync-all').addEventListener('click', function(){ api('/admin/api/resync').then(loadGames).catch(function(e){alert(e.message)}); });
   loadSettings(); loadGames(); loadLogs();

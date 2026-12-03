@@ -27,10 +27,12 @@ function siteFields(settings) {
     siteTitle: settings.siteTitle || '',
     telegramId: settings.telegramId || '',
     baleId: settings.baleId || '',
+    biosUrl: settings.biosUrl || '',
   };
   // اگر پنل محلی این آیدی‌ها را نداشته باشد، نباید مقدار تنظیم‌شده در پنل سایت را پاک کند.
   if (!fields.telegramId) delete fields.telegramId;
   if (!fields.baleId) delete fields.baleId;
+  if (!fields.biosUrl) delete fields.biosUrl;
   return fields;
 }
 

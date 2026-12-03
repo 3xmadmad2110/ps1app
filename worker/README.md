@@ -13,6 +13,7 @@
 - `migrations/0004_genres_setting.sql` — لیست ژانرهای قابل ویرایش توسط ادمین
 - `migrations/0005_app_config.sql` — تنظیمات پویای اپ
 - `migrations/0006_contact_ids.sql` — آیدی تلگرام و بله برای بخش ارتباط با ما
+- `migrations/0007_alt_sources.sql` — لینک جایگزین دیتا/مانیفست برای هر بازی و لینک جایگزین بایوس
 - `wrangler.toml` — تنظیم Worker و D1
 
 ## استقرار
@@ -34,6 +35,7 @@ wrangler d1 execute ps1app-catalog --file=worker/migrations/0003_platforms_setti
 wrangler d1 execute ps1app-catalog --file=worker/migrations/0004_genres_setting.sql
 wrangler d1 execute ps1app-catalog --file=worker/migrations/0005_app_config.sql
 wrangler d1 execute ps1app-catalog --file=worker/migrations/0006_contact_ids.sql
+wrangler d1 execute ps1app-catalog --file=worker/migrations/0007_alt_sources.sql
 ```
 
 4. Secretها را تنظیم کنید:
@@ -65,6 +67,8 @@ wrangler deploy
 | `/api/games/:slug` | جزئیات امن بازی بههمراه ویدیو |
 | `/api/ingest` | دریافت متادیتا از پنل محلی (نیاز به `SYNC_TOKEN`) |
 | `/api/settings` | بروزرسانی تنظیمات توسط پنل محلی (نیاز به `SYNC_TOKEN`) |
+| `/api/admin-sso` | ساخت لینک ورود یک‌بارمصرف به پنل ادمین برای پنل محلی (نیاز به `SYNC_TOKEN`) |
+| `/admin/sso` | ورود خودکار به پنل ادمین با توکن کوتاه‌عمر |
 | `/admin` | پنل ادمین |
 | `/admin/api/*` | CRUD بازیها، تنظیمات و لاگها |
 

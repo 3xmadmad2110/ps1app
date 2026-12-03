@@ -1308,7 +1308,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private String biosUrl() {
-        String url = getString(R.string.ps1_bios_url);
+        String url = SiteConfig.biosUrl(this, getString(R.string.ps1_bios_url));
         return url == null || url.trim().isEmpty() ? BIOS_URL : url;
     }
 
@@ -1528,7 +1528,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
 
         String dataUrl = SiteConfig.dataUrl(this, getString(R.string.ps1_data_url));
-        try { android.util.Log.i("PS1Chunked", "dataUrl=" + dataUrl + " endsManifest=" + (dataUrl != null && dataUrl.endsWith(".manifest.json")) + " rawRes=" + getString(R.string.ps1_data_url)); } catch (Throwable t) { android.util.Log.e("PS1Chunked", "dataUrl log failed", t); }
+        try { android.util.Log.i("PS1Chunked", "dataUrl=" + dataUrl + " chunked=" + SiteConfig.isChunkedManifest(this, dataUrl) + " rawRes=" + getString(R.string.ps1_data_url)); } catch (Throwable t) { android.util.Log.e("PS1Chunked", "dataUrl log failed", t); }
         final String finalBiosUrl = biosUrl();
 
         // A complete OBB must never be fetched again just because the BIOS or
@@ -1546,7 +1546,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
 
         // حالت تکه‌ای ۱۰۰ مگی: manifest -> فایل 1 تا X -> اسمبل OBB -> تأیید -> اجرا
-        if (dataUrl != null && dataUrl.endsWith(".manifest.json")) {
+        if (SiteConfig.isChunkedManifest(this, dataUrl)) {
             setPhase(R.string.ps1_dlg_phase_obb, obb.getName());
             setStatus(getString(R.string.ps1_status_downloading_obb));
             setProgress(-1, -1, -1);

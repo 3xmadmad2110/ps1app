@@ -39,6 +39,14 @@ code { background: #0d1424; padding: 2px 6px; border-radius: 5px; direction: ltr
   border-radius: 12px; font-weight: 800; color: #08101d;
 }
 .topbar nav { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--muted); }
+.admin-sso {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: linear-gradient(135deg, #fb923c, #fb7185);
+  color: #1a0f0a !important; font-weight: 800; padding: 8px 14px;
+  border-radius: 11px; box-shadow: 0 8px 22px rgba(251, 146, 60, .28);
+  transition: .2s;
+}
+.admin-sso:hover { transform: translateY(-1px); text-decoration: none; filter: brightness(1.05); }
 .dot { width: 9px; height: 9px; border-radius: 50%; }
 .dot.ok { background: var(--green); box-shadow: 0 0 10px var(--green); }
 .dot.warn { background: var(--yellow); }
@@ -85,6 +93,9 @@ button {
 }
 button:disabled { opacity: .6; cursor: wait; }
 button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); font-weight: 500; }
+button.ghost.danger { border-color: rgba(248,113,113,.55); color: var(--red); }
+button.ghost.danger:hover { background: rgba(248,113,113,.1); }
+button.ghost.danger:disabled { opacity: .5; }
 
 .table-wrap { overflow-x: auto; margin-top: 18px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -154,6 +165,36 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
 #upload-error.error-box { direction: rtl; text-align: right; }
 #upload-error[hidden] { display: none; }
 
+/* ---- رنگ مجزا: پنل آپلود (بنفش) در مقابل پنل سایت (آبی/فیروزهای) ---- */
+.card.upload-card { border-color: rgba(109,94,252,.6); box-shadow: 0 18px 46px rgba(109,94,252,.16); }
+.card.upload-card h2 { color: #c4bcff; }
+.card.upload-card .upload-panel {
+  border-color: rgba(109,94,252,.5);
+  background: linear-gradient(180deg, rgba(109,94,252,.1), rgba(13,20,36,.7));
+}
+.card.upload-card .file-chip { border-color: rgba(167,139,250,.55); }
+.card.site-card { border-color: rgba(34,211,238,.55); box-shadow: 0 18px 46px rgba(34,211,238,.13); }
+.card.site-card h2 { color: var(--accent-2); }
+.card.site-card #site-save { background: linear-gradient(135deg,#0e7490,#22d3ee); color:#04141b; }
+.card.site-card #site-status { color: #7dd3fc; }
+
+/* ---- قفل برنامه ---- */
+label.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(251,113,133,.08);
+  border: 1px solid rgba(251,113,133,.35);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+label.checkbox-field input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--rose); }
+
+/* ---- ویرایش گروهی ---- */
+.bulk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 12px 0; }
+.bulk-item { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.bulk-item input { width: auto; margin: 0; }
+
 /* ---- Job pipeline ---- */
 .pipeline-head { display: flex; justify-content: space-between; align-items: center; }
 .pipeline-head h2 { margin: 0; }
@@ -175,3 +216,16 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; }
   .topbar { padding: 12px; }
   .nav-text { display: none; }
 }
+
+.file-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.08); }
+.file-row small { display:block; opacity:.65; word-break:break-all; }
+.file-del { color:#ff6b6b; border-color:rgba(255,107,107,.4); }
+.job-files { display:flex; flex-direction:column; }
+
+.chunk-list { margin:8px 0; padding:10px; border:1px solid rgba(255,255,255,.1); border-radius:10px; }
+.chunk-list h3 { margin:0 0 8px; font-size:13px; }
+.chunk-row { padding:6px 0; border-bottom:1px dashed rgba(255,255,255,.08); }
+.chunk-head { display:flex; gap:8px; align-items:center; font-size:12px; }
+.chunk-head span { flex:1; word-break:break-all; }
+.chunk-head em { font-style:normal; opacity:.8; }
+.chunk-final { margin-top:8px; font-weight:700; color:#5fd08a; }

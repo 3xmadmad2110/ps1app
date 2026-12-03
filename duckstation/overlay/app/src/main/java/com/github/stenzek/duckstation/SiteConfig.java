@@ -30,6 +30,7 @@ public final class SiteConfig {
     private static final String KEY_SITE_TITLE = "ps1_site_title";
     private static final String KEY_TELEGRAM_ID = "ps1_telegram_id";
     private static final String KEY_BALE_ID = "ps1_bale_id";
+    private static final String KEY_BIOS_URL = "ps1_bios_url_dynamic";
     private static final String KEY_UPDATED_AT = "ps1_site_updated_at";
 
     private SiteConfig() {
@@ -89,6 +90,8 @@ public final class SiteConfig {
                         editor.putString(KEY_TELEGRAM_ID, json.optString("telegramId", ""));
                     if (json.has("baleId"))
                         editor.putString(KEY_BALE_ID, json.optString("baleId", ""));
+                    if (json.has("biosUrl"))
+                        editor.putString(KEY_BIOS_URL, json.optString("biosUrl", ""));
                     editor.putLong(KEY_UPDATED_AT, System.currentTimeMillis());
                     editor.apply();
                 } catch (Exception e) {
@@ -146,6 +149,13 @@ public final class SiteConfig {
         return messengerUrl("https://ble.ir/", baleId(context));
     }
 
+    /** لینک جایگزین بایوس که از پنل ادمین سایت تنظیم می‌شود. */
+    public static String biosUrl(Context context, String fallback) {
+        String saved = prefs(context).getString(KEY_BIOS_URL, "");
+        if (saved != null && !saved.trim().isEmpty()) return saved.trim();
+        return fallback == null ? "" : fallback.trim();
+    }
+
     /**
      * ادمین می‌تواند فقط آیدی (@username) یا لینک کامل را وارد کند؛ هر دو حالت
      * به یک لینک قابل باز کردن تبدیل می‌شوند.
@@ -165,6 +175,8 @@ public final class SiteConfig {
     }
 
     private static final String KEY_DATA_URL = "ps1_data_url_dynamic";
+    private static final String KEY_ALT_DATA_URL = "ps1_alt_data_url_dynamic";
+    private static final String KEY_ALT_MANIFEST_URL = "ps1_alt_manifest_url_dynamic";
     private static final String KEY_COVER_URL = "ps1_cover_url_dynamic";
     private static final String KEY_ENCRYPTED = "ps1_obb_encrypted_dynamic";
 
@@ -196,6 +208,11 @@ public final class SiteConfig {
                     if (!dataUrl.isEmpty()) editor.putString(KEY_DATA_URL, dataUrl);
                     String coverUrl = json.optString("coverUrl", "");
                     if (!coverUrl.isEmpty()) editor.putString(KEY_COVER_URL, coverUrl);
+                    // پنل ادمین ممکن است لینک جایگزین را بعداً خالی کند؛ همان خالی بودن هم ذخیره شود.
+                    if (json.has("altDataUrl"))
+                        editor.putString(KEY_ALT_DATA_URL, json.optString("altDataUrl", "").trim());
+                    if (json.has("altManifestUrl"))
+                        editor.putString(KEY_ALT_MANIFEST_URL, json.optString("altManifestUrl", "").trim());
                     editor.putBoolean(KEY_ENCRYPTED, json.optBoolean("encrypted", false));
                     editor.apply();
                 } catch (Exception e) {
@@ -209,14 +226,29 @@ public final class SiteConfig {
 
     public static String dataUrl(Context context, String fallback) {
         String fb = fallback == null ? "" : fallback.trim();
+
+        // اولویت: مانیفست چندفایلهٔ جایگزین، سپس لینک تکی جایگزین.
+        String altManifest = prefs(context).getString(KEY_ALT_MANIFEST_URL, "");
+        if (altManifest != null && !altManifest.trim().isEmpty()) return altManifest.trim();
+        String altData = prefs(context).getString(KEY_ALT_DATA_URL, "");
+        if (altData != null && !altData.trim().isEmpty()) return altData.trim();
+
+        // پیش‌فرض: همان دیتای آپلودشده در ریلیز همین بازی (آدرس داخل بیلد).
         if (fb.endsWith(".manifest.json")) return fb;
         String saved = prefs(context).getString(KEY_DATA_URL, "");
-        if (saved != null && !saved.trim().isEmpty()) {
-            String s = saved.trim();
-            if (s.endsWith(".obb") && fb.endsWith(".manifest.json")) return fb;
-            return s;
-        }
+        if (saved != null && !saved.trim().isEmpty()) return saved.trim();
         return fb;
+    }
+
+    public static boolean isChunkedManifest(Context context, String url) {
+        if (url == null) return false;
+        String value = url.trim();
+        if (value.isEmpty()) return false;
+        String alt = prefs(context).getString(KEY_ALT_MANIFEST_URL, "");
+        if (alt != null && !alt.trim().isEmpty() && value.equals(alt.trim())) return true;
+        int query = value.indexOf('?');
+        String path = query >= 0 ? value.substring(0, query) : value;
+        return path.toLowerCase().endsWith(".manifest.json");
     }
 
     public static String coverUrl(Context context, String fallback) {

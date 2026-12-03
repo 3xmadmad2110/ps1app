@@ -39,6 +39,7 @@ function shell(title, body, config) {
       <span class="dot ${config.github.configured ? 'ok' : 'warn'}"></span>
       <span class="nav-text">${config.github.configured ? 'GitHub متصل' : 'حالت محلی'}</span>
       <a href="/health">وضعیت</a>
+      <a class="admin-sso" href="/admin-sso" target="_blank" rel="noopener">ورود به پنل ادمین سایت</a>
     </nav>
   </header>
   <main>${body}</main>
@@ -195,6 +196,9 @@ export function renderIndex(jobs, config) {
         </label>
         <label>آیدی بله
           <input id="site-bale" dir="ltr" value="${esc(config.site?.baleId || '')}" placeholder="@username یا لینک کامل">
+        </label>
+        <label>لینک جایگزین بایوس
+          <input id="site-bios" dir="ltr" value="${esc(config.site?.biosUrl || '')}" placeholder="https://.../bios-pack.zip">
         </label>
       </div>
       <div class="form-actions">

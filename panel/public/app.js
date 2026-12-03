@@ -445,6 +445,7 @@ siteSave?.addEventListener('click', async () => {
         defaultBazaarUrl: value('site-bazaar'),
         telegramId: value('site-telegram'),
         baleId: value('site-bale'),
+        biosUrl: value('site-bios'),
       }),
     });
     const result = await response.json();
