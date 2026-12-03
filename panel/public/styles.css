@@ -81,6 +81,12 @@ input[type="text"], input:not([type]) , input[name="name"], input[name="slug"] {
   border: 1px solid var(--line); background: #0d1424; color: var(--text); outline: none;
 }
 input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(109,94,252,.18); }
+textarea {
+  width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: #0d1424; color: var(--text);
+  outline: none; resize: vertical; font: inherit; line-height: 1.8;
+}
+textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(109,94,252,.18); }
 .file-field input {
   width: 100%; margin-top: 8px; padding: 10px; border: 1px dashed var(--line);
   border-radius: 10px; background: #0d1424; color: var(--muted); font-size: 12px;

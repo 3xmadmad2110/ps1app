@@ -204,7 +204,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setContentView(R.layout.activity_game_launcher);
 
         bindViews();
-        gameNameView.setText(R.string.ps1_game_name_fa);
+        gameNameView.setText(BuildConfig.GAME_NAME);
         setStatus(getString(R.string.ps1_status_need_data));
 
         setupLauncherButtons();
@@ -920,7 +920,7 @@ public class GameLauncherActivity extends AppCompatActivity {
 
     private void openMainDetail() {
         detailBazaarUrl = null;
-        detailTitle.setText(R.string.ps1_game_name_fa);
+        detailTitle.setText(BuildConfig.GAME_NAME);
         detailMetas[0].setText(R.string.ps1_detail_platform);
         detailMetas[1].setText(R.string.ps1_detail_disc);
         detailMetas[1].setTextColor(0xFFe8edf7);
@@ -930,7 +930,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         detailMetas[3].setText(R.string.ps1_detail_translated);
         detailMetas[3].setTextColor(0xFF22d3ee);
         detailMetas[3].setVisibility(View.VISIBLE);
-        detailDesc.setText(R.string.ps1_detail_desc);
+        detailDesc.setText(BuildConfig.GAME_DESCRIPTION);
         detailBazaar.setVisibility(View.GONE);
         detailCover.setTag(null);
         detailCover.setColorFilter(null);

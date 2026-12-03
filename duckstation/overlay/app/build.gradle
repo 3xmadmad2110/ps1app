@@ -4,6 +4,10 @@ import java.util.Properties
 
 def gameSlug = project.findProperty('gameSlug') ?: 'base'
 def gameName = project.findProperty('gameName') ?: 'PS1App'
+def gameDescription = (project.findProperty('gameDescription') ?: '').toString().trim()
+if (gameDescription.isEmpty()) {
+    gameDescription = 'دربارهٔ این بازی به‌زودی اضافه می‌شود.'
+}
 def packageSuffix = project.findProperty('packageSuffix') ?: ''
 def gameVersionCode = (project.findProperty('versionCode') ?: '1').toInteger()
 def dataDownloadUrl = project.findProperty('dataDownloadUrl') ?: ''
@@ -15,6 +19,18 @@ def appLock = (project.findProperty('appLock') ?: 'true').toString().toBoolean()
 
 def basePackage = 'com.farsipsx.ps1app'
 def finalPackage = packageSuffix?.trim() ? "${basePackage}.${packageSuffix}" : basePackage
+
+// Game name/description are injected as Java string constants instead of
+// Android string resources, so values containing % or apostrophes are safe.
+def escapeJavaString = { String value ->
+    if (value == null) return ''
+    return value.replace('\\', '\\\\')
+            .replace('"', '\\"')
+            .replace('\r\n', '\\n')
+            .replace('\n', '\\n')
+            .replace('\r', '\\n')
+            .replace('\t', '\\t')
+}
 
 def keystoreFile = rootProject.file('release.jks')
 def keystorePropsFile = rootProject.file('keystore.properties')
@@ -35,6 +51,9 @@ android {
         versionName "2"
 
         manifestPlaceholders = [appName: gameName]
+        // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.
+        buildConfigField("String", "GAME_NAME", "\"${escapeJavaString(gameName)}\"")
+        buildConfigField("String", "GAME_DESCRIPTION", "\"${escapeJavaString(gameDescription)}\"")
         resValue("string", "ps1_data_url", dataDownloadUrl)
         resValue("string", "ps1_bios_url", biosDownloadUrl)
         resValue("string", "ps1_game_slug", gameSlug)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- هویت -->
-    <string name="ps1_game_name_fa">زنوگیرز (دیسک ۱)</string>
+    <!-- هویت (مقدار واقعی ps1_game_name_fa هنگام اجرا از BuildConfig.GAME_NAME می‌آید) -->
+    <string name="ps1_game_name_fa">PS1App</string>
     <string name="ps1_brand">farsipsx</string>
     <string name="ps1_brand_word_1">لذت</string>
     <string name="ps1_brand_word_2">بازی</string>
@@ -68,7 +68,8 @@
     <string name="ps1_detail_disc">دیسک ۱ از ۲</string>
     <string name="ps1_detail_year">سال ۱۹۹۸</string>
     <string name="ps1_detail_translated">ترجمه: فارسی</string>
-    <string name="ps1_detail_desc">زنوگیرز داستان سفری است به دنیایی به نام لده اینفینیتی، جایی که فاجعههای ناشناخته و رازهای باستانی در هم تنیدهاند. داستان با فی، پسر جوانی از روستای کورالیان آغاز میشود که به همراه دوستانش وارد ماجرایی میشود که سرنوشت جهان را رقم میزند.&#10;&#10;این بازی با نبردهای نوبتی عمیق، سیستم رشد شخصیت و روباتهای غولپیکر «گییر» تجربهای متفاوت از نقشآفرینیهای کلاسیک ارائه میدهد. موسیقی و داستان آن از مهمترین ویژگیهای این اثر به شمار میروند.</string>
+    <!-- مقدار واقعی هنگام اجرا از BuildConfig.GAME_DESCRIPTION می‌آید. -->
+    <string name="ps1_detail_desc">دربارهٔ این بازی به‌زودی اضافه می‌شود.</string>
     <string name="ps1_bazaar">دانلود از کافه بازار</string>
 
     <!-- درخواست فارسیسازی -->

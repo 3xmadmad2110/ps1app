@@ -105,6 +105,10 @@ export function renderIndex(jobs, config) {
           </label>
           <label class="checkbox-field"><input type="checkbox" name="encrypt" id="game-encrypt" checked disabled> قفل فایل OBB (همیشه فعال)</label>
         </div>
+        <label>دربارهٔ بازی (متن داخل اپ و سایت)
+          <textarea name="description" rows="3" placeholder="توضیح کوتاه دربارهٔ داستان و ویژگی‌های این بازی…"></textarea>
+          <small>این متن در صفحهٔ «درباره بازی» داخل APK و در صفحهٔ بازی در سایت نمایش داده می‌شود.</small>
+        </label>
         <div class="upload-panel">
           <div id="file-summary" class="file-summary"></div>
           <div id="progress-wrap" class="progress-wrap" hidden>
@@ -342,7 +346,10 @@ export function renderJob(job, config) {
           <label class="file-field">فایل BIN جدید (اختیاری) <input type="file" name="bin" accept=".bin,.img"></label>
           <label class="file-field">فایل CUE جدید (اختیاری) <input type="file" name="cue" accept=".cue"></label>
         </div>
-        <label>توضیح برای سایت <textarea name="description" rows="2">${esc(job.description || '')}</textarea></label>
+        <label>دربارهٔ بازی (متن داخل اپ و سایت)
+          <textarea name="description" rows="4" placeholder="توضیح کوتاه دربارهٔ داستان و ویژگی‌های این بازی…">${esc(job.description || '')}</textarea>
+          <small>بعد از ذخیره، برای اعمال این متن در APK دکمهٔ «🔄 بروزرسانی APK (فقط اپ)» را بزنید. سایت هنگام انتشار خودکار به‌روز می‌شود.</small>
+        </label>
         <div class="upload-panel">
           <div id="edit-progress-wrap" class="progress-wrap" hidden>
             <div class="progress-head">

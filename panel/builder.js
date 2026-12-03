@@ -170,6 +170,7 @@ async function dispatch(job) {
   await gh.dispatchWorkflow({
     slug: job.slug,
     game_name: job.name,
+    game_description: job.description || '',
     package_suffix: job.slug,
     version_code: String(job.versionCode),
     release_tag: job.releaseTag,
@@ -211,6 +212,7 @@ async function localBuild(job, release, dir) {
     ':app:assembleRelease',
     `-PgameSlug=${job.slug}`,
     `-PgameName=${job.name}`,
+    `-PgameDescription=${job.description || ''}`,
     `-PpackageSuffix=${job.slug}`,
     `-PversionCode=${job.versionCode}`,
   ], config.androidDir, (line) => addLog(job.slug, 'build', line));
