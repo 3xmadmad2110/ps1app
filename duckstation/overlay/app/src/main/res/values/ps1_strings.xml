@@ -84,22 +84,12 @@
     <string name="ps1_req_ok">درخواست شما ثبت شد. بزودی نتیجه را اطلاع میدهیم.</string>
 
     <!-- ارتباط -->
-    <string name="ps1_contact_lead">هر سؤال، پیشنهاد یا مشکلی داشتید، از یکی از راههای زیر اقدام کنید.</string>
+    <string name="ps1_contact_lead">از طریق پیام‌رسان‌های زیر با پشتیبانی در ارتباط باشید.</string>
     <string name="ps1_telegram">تلگرام</string>
     <string name="ps1_telegram_sub">پیام سریع و مستقیم</string>
     <string name="ps1_bale">بله</string>
     <string name="ps1_bale_sub">ارتباط آنلاین با پشتیبانی</string>
-    <string name="ps1_ticket">ارسال تیکت</string>
-    <string name="ps1_ticket_sub">ثبت پیام و پیگیری آن</string>
-    <string name="ps1_ticket_title">عنوان پیام</string>
-    <string name="ps1_ticket_title_hint">موضوع پیام</string>
-    <string name="ps1_ticket_body">متن پیام</string>
-    <string name="ps1_ticket_body_hint">پیام خود را بنویسید…</string>
-    <string name="ps1_ticket_submit">ارسال تیکت</string>
-    <string name="ps1_ticket_error">لطفاً عنوان و متن پیام را وارد کنید.</string>
-    <string name="ps1_ticket_ok">تیکت شما ثبت شد. بزودی پاسخ میدهیم.</string>
-    <string name="ps1_toast_telegram">پیام تلگرام در نسخهٔ نهایی به این بخش متصل میشود.</string>
-    <string name="ps1_toast_bale">گفتگوی بله در نسخهٔ نهایی به این بخش متصل میشود.</string>
+    <string name="ps1_contact_not_set">آیدی در پنل سایت تنظیم نشده است.</string>
 
     <!-- تنظیمات گرافیک -->
     <string name="ps1_graphics">گرافیک بازی</string>
