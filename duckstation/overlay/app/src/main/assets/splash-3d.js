@@ -209,7 +209,8 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="stage-tag"><b>' + tag + '</b><small>' + sub + '</small></div>';
+      '<div class="stage-tag"><b>' + tag + '</b><small>' + sub + '</small></div>' +
+      '<div class="splash-l10n" dir="rtl" lang="fa"><strong>farsipsx</strong><span>«لذت بازی با زبان فارسی»</span><small>«تقدیم به گیمرهای فارسیزبان دنیا»</small></div>';
   }
 
   var host = document.querySelector('[data-cast-stage]');
