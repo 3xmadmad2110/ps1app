@@ -4,7 +4,10 @@ import { spawn } from 'node:child_process';
 import { config, githubReady } from './config.js';
 import { jobDir, getJob, updateJob, addLog } from './jobs.js';
 import { createZip } from './zip.js';
+import { chunkFile, CHUNK_SIZE } from './chunker.js';
 import * as gh from './github.js';
+import { pushGame } from './site-sync.js';
+import { getSiteSettings } from './site-settings.js';
 
 export function obbFileName(job) {
   return `main.${job.versionCode}.${job.packageName}.obb`;
@@ -22,7 +25,7 @@ function releaseBody(job) {
     `2. فایل OBB را در مسیر \`Android/obb/${job.packageName}/\` با همان اسم قرار دهید.`,
     '3. بازی را اجرا کنید؛ دادهها خودکار استخراج میشوند.',
     '',
-    '> فقط از ایمجهایی استفاده کنید که حقوق آن را دارید.',
+    '> فقط از تصاویری استفاده کنید که حقوق آن‌ها را دارید.',
   ].join('\n');
 }
 
@@ -44,45 +47,68 @@ async function ensureRelease(job) {
       addLog(job.slug, 'info', `پیشنویس تکراری ${other.id} حذف شد`);
     }
   }
-  for (const asset of release.assets || []) {
-    await gh.deleteAsset(asset.id);
-  }
+  // پارت‌های قبلاً آپلودشده را پاک نکن؛ resume + فقط چیزهای کامل‌نشده را آپلود کن
   return release;
 }
 
 async function uploadAssets(job, release, obbPath) {
   const dir = jobDir(job.slug);
+  // --- OBB chunked release: ۱۰۰ مگی + obb.manifest.json، نه یک OBB کامل ---
+  const chunkDir = obbPath + '.chunks';
+  const manifestPath = path.join(chunkDir, 'obb.manifest.json');
+  let chunkManifestPath = path.join(chunkDir, 'manifest.json');
+  if (!fs.existsSync(chunkManifestPath)) {
+    const produced = await chunkFile(obbPath, chunkDir, { chunkSize: CHUNK_SIZE });
+    chunkManifestPath = path.join(chunkDir, 'manifest.json');
+  }
+  const manifest = JSON.parse(fs.readFileSync(chunkManifestPath, 'utf8'));
+  const sortedChunks = [...(manifest.chunks || [])].sort((a, b) => a.index - b.index);
+  const owner = config.github.owner; const repo = config.github.repo; const tag = release.tag_name || job.releaseTag;
+  const chunkBaseUrl = `https://github.com/${owner}/${repo}/releases/download/${tag}`;
+  manifest.chunkBaseUrl = chunkBaseUrl;
+  manifest.obbName = obbFileName(job);
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
+
   const uploads = [
-    { file: obbPath, name: obbFileName(job), type: 'application/zip' },
+    { file: manifestPath, name: 'obb.manifest.json', type: 'application/json' },
     { file: path.join(dir, 'meta.json'), name: 'meta.json', type: 'application/json' },
   ];
-  if (job.files.cover) {
-    uploads.push({ file: job.files.cover.path, name: 'cover.jpg', type: job.files.cover.contentType });
-  }
-  const assets = [];
+  // همهٔ chunks مرتب ۱۰۰ مگی آپلود شوند (نه یک OBB کامل)
+  for (const c of sortedChunks) uploads.push({ file: path.join(chunkDir, c.name), name: c.name, type: 'application/octet-stream' });
+  if (job.files.cover) uploads.push({ file: job.files.cover.path, name: 'cover.jpg', type: job.files.cover.contentType });
+
+  // resume: پارت‌های قبلاً روی release موجود را دوباره آپلود نکن
+  const existing = release.assets || [];
+  const existingNames = new Set(existing.map((a) => a.name));
+  const assets = existing.map((a) => ({ name: a.name, url: a.browser_download_url || a.url || '' }));
   for (const item of uploads) {
-    updateJob(job.slug, {
-      publishProgress: { percent: 0, sent: 0, total: 0, file: item.name },
-    });
+    if (existingNames.has(item.name)) { updateJob(job.slug, { publishProgress: { percent: 100, sent: 1, total: 1, file: item.name, skipped: true } }); addLog(job.slug, 'info', item.name + ' قبلاً آپلود شده؛ رد شو'); continue; }
+    updateJob(job.slug, { publishProgress: { percent: 0, sent: 0, total: 0, file: item.name } });
     const result = await gh.uploadAsset(release, item.file, item.name, item.type, (percent, sent, total) => {
-      updateJob(job.slug, {
-        publishProgress: { percent, sent, total, file: item.name },
-      });
+      updateJob(job.slug, { publishProgress: { percent, sent, total, file: item.name } });
     });
     assets.push({ name: item.name, url: result.browser_download_url });
-    addLog(job.slug, 'info', `آپلود ${item.name} به ریلیز تمام شد`);
+    addLog(job.slug, 'info', `آپلود ${item.name} به GitHub انجام شد`);
   }
-  updateJob(job.slug, { publishProgress: null });
+  updateJob(job.slug, {
+    publishProgress: null,
+    obbChunked: { ...(getJob(job.slug).obbChunked || {}), chunkBaseUrl, manifestUrl: chunkBaseUrl + '/obb.manifest.json', totalChunks: sortedChunks.length },
+  });
   return assets;
 }
-
 async function dispatch(job) {
+  const site = getSiteSettings();
   await gh.dispatchWorkflow({
     slug: job.slug,
     game_name: job.name,
     package_suffix: job.slug,
     version_code: String(job.versionCode),
     release_tag: job.releaseTag,
+    bootstrap_url: site.bootstrapUrl || '',
+    site_url: site.siteUrl || '',
+    default_bazaar_url: site.defaultBazaarUrl || '',
+    app_lock: job.appLock ? 'true' : 'false',
+    data_download_url: 'https://github.com/' + config.github.owner + '/' + config.github.repo + '/releases/download/' + job.releaseTag + '/obb.manifest.json',
   });
   addLog(job.slug, 'info', 'GitHub Actions برای ساخت APK ارسال شد');
 }
@@ -157,13 +183,19 @@ export async function prepareJob(slug) {
       cue: job.files.cue.name,
       cover: job.files.cover ? job.files.cover.name : null,
       obb: obbFileName(job),
+      trailerUrl: job.trailerUrl || '',
+      bazaarUrl: job.bazaarUrl || '',
+      description: job.description || '',
+      platform: job.platform || 'پلیاستیشن ۱',
+      appLock: Boolean(job.appLock),
+      encrypted: Boolean(job.encrypt),
     };
     const metaPath = path.join(dir, 'meta.json');
     fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8');
 
     const entries = [
-      { path: job.files.bin.path, name: job.files.bin.name },
-      { path: job.files.cue.path, name: job.files.cue.name },
+      { path: job.files.bin.path, name: job.files.bin.name, encrypt: Boolean(job.encrypt) },
+      { path: job.files.cue.path, name: job.files.cue.name, encrypt: Boolean(job.encrypt) },
       { path: metaPath, name: 'meta.json' },
     ];
     if (job.files.cover) entries.push({ path: job.files.cover.path, name: job.files.cover.name });
@@ -173,6 +205,22 @@ export async function prepareJob(slug) {
     updateJob(slug, {
       obbUrl: `/api/jobs/${slug}/obb`,
       assets: [{ name: obbFileName(job), url: `/api/jobs/${slug}/obb` }],
+    });
+
+    // تکه‌تکه ۱۰۰ مگی + manifest برای دانلود تکه‌ای اپ
+    const chunkDir = obbPath + '.chunks';
+    let obbChunks = null;
+    try { obbChunks = await chunkFile(obbPath, chunkDir, { chunkSize: CHUNK_SIZE }); } catch (e) { addLog(slug, 'warn', 'chunk OBB شکست: ' + e.message); }
+    if (obbChunks) updateJob(slug, {
+      obbChunked: {
+        manifestUrl: `/api/jobs/${slug}/obb.manifest.json`,
+        chunkBaseUrl: `/api/jobs/${slug}/obb.chunks`,
+        totalChunks: obbChunks.totalChunks,
+        chunkSize: obbChunks.chunkSize,
+        size: obbChunks.size,
+        sha256: obbChunks.sha256,
+        chunks: [...obbChunks.chunks].sort((a, b) => a.index - b.index).map((c) => ({ ...c, progress: 100, uploaded: c.size, status: 'complete' })),
+      },
     });
 
     if (!githubReady()) {
@@ -188,13 +236,14 @@ export async function prepareJob(slug) {
 
     if (config.buildMode === 'local') {
       const built = await localBuild(job, release, dir);
-      updateJob(slug, {
+      const released = updateJob(slug, {
         status: 'released',
         step: 'APK و OBB در ریلیز قرار گرفتند',
         releaseUrl: built.releaseUrl,
         apkUrl: built.apkUrl,
         assets: [...assets, ...built.assets],
       }, { level: 'info', message: 'ساخت محلی و انتشار ریلیز کامل شد' });
+      void pushGame(released);
     } else {
       await dispatch(job);
       updateJob(slug, {
@@ -211,6 +260,51 @@ export async function prepareJob(slug) {
       error: String(error && error.message ? error.message : error),
       publishProgress: null,
     }, { level: 'error', message: String(error && error.message ? error.message : error) });
+  }
+  return getJob(slug);
+}
+
+/**
+ * بازسازی APK بدون آپلود مجدد دیتا: meta.json (با تنظیمات جدید مثل قفل بازار)
+ * دوباره نوشته میشود و اگر OBB موجود باشد، همان ریلیز به‌روز میشود.
+ */
+export async function rebuildJob(slug) {
+  const job = getJob(slug);
+  if (!job) throw new Error('چنین کاری وجود ندارد');
+  if (!job.files?.bin || !job.files?.cue) throw new Error('فایل‌های دیسک موجود نیستند');
+  if (!githubReady()) throw new Error('GitHub تنظیم نشده است');
+  const dir = jobDir(slug);
+  fs.mkdirSync(dir, { recursive: true });
+
+  try {
+    const release = await ensureRelease(job);
+    updateJob(slug, {
+      status: 'building',
+      step: 'در انتظار ساخت APK توسط GitHub Actions',
+      error: null,
+      releaseUrl: release.html_url,
+    });
+    addLog(slug, 'info', 'ارسال بیلد APK بدون آپلود مجدد دیتا');
+
+    if (config.buildMode === 'local') {
+      const built = await localBuild(job, release, dir);
+      const released = updateJob(slug, {
+        status: 'released',
+        step: 'APK در ریلیز جایگزین شد (دیتا دست‌نخورده)',
+        apkUrl: built.apkUrl,
+        assets: built.assets,
+      }, { level: 'info', message: 'ساخت محلی APK و انتشار انجام شد؛ دیتا دوباره آپلود نشد' });
+      void pushGame(released);
+    } else {
+      await dispatch(job);
+    }
+  } catch (error) {
+    const message = String(error && error.message ? error.message : error);
+    updateJob(slug, {
+      status: 'failed',
+      step: 'خطا در ساخت APK',
+      error: message,
+    }, { level: 'error', message });
   }
   return getJob(slug);
 }
@@ -266,7 +360,7 @@ export async function refreshJob(slug) {
       const apk = (release.assets || []).find((a) => a.name.toLowerCase().endsWith('.apk'));
       const obb = (release.assets || []).find((a) => a.name.toLowerCase().endsWith('.obb'));
       if (apk) {
-        return updateJob(slug, {
+        const released = updateJob(slug, {
           status: 'released',
           step: 'ریلیز منتشر شد',
           apkUrl: apk.browser_download_url,
@@ -274,6 +368,8 @@ export async function refreshJob(slug) {
           releaseUrl: release.html_url,
           assets: (release.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url })),
         }, { level: 'info', message: 'ریلیز منتشر شد و APK در دسترس است' });
+        void pushGame(released);
+        return released;
       }
     }
     const runs = await gh.listWorkflowRuns();
