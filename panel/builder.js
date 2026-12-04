@@ -219,6 +219,9 @@ async function resolveGameBazaarUrl(job) {
 async function dispatch(job) {
   const site = getSiteSettings();
   const bazaarUrl = await resolveGameBazaarUrl(job);
+  // زمان شروع بیلد ذخیره می‌شود تا فقط APK تازه‌آپلودشده پذیرفته شود،
+  // نه فایل قدیمی همان ریلیز که از قبل منتشر شده است.
+  updateJob(job.slug, { buildStartedAt: new Date().toISOString() });
   await gh.dispatchWorkflow({
     slug: job.slug,
     game_name: job.name,
@@ -242,7 +245,7 @@ async function dispatch(job) {
  * می‌کند تا نسخهٔ تازه و لینک APK بدون کلیک دستی روی سایت منتشر شود و
  * اپ بتواند بروزرسانی را ببیند.
  */
-function scheduleReleaseRefresh(slug, attempt = 0) {
+export function scheduleReleaseRefresh(slug, attempt = 0) {
   setTimeout(async () => {
     const job = getJob(slug);
     if (!job || !['building', 'preparing'].includes(job.status)) return;
@@ -521,7 +524,13 @@ export async function refreshJob(slug) {
     const release = await gh.getRelease(job.releaseTag);
     if (!release) return job;
     if (!release.draft) {
-      const apk = (release.assets || []).find((a) => a.name.toLowerCase().endsWith('.apk'));
+      const startedAt = job.buildStartedAt ? Date.parse(job.buildStartedAt) - 60000 : 0;
+      const apk = (release.assets || []).find((a) => {
+        if (!a.name.toLowerCase().endsWith('.apk')) return false;
+        if (!startedAt) return true;
+        const stamp = Date.parse(a.updated_at || a.created_at || 0);
+        return Number.isFinite(stamp) && stamp >= startedAt;
+      });
       const obb = (release.assets || []).find((a) => a.name.toLowerCase().endsWith('.obb'));
       if (apk) {
         const released = updateJob(slug, {

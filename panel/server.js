@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { config, publicConfig, githubReady } from './config.js';
 import { MultipartParser } from './multipart.js';
 import { allJobs, getJob, createJob, updateJob, jobDir, removeJob, addLog } from './jobs.js';
-import { prepareJob, publishExisting, rebuildJob, refreshJob, obbFileName, syncCoverToRelease } from './builder.js';
+import { prepareJob, publishExisting, rebuildJob, refreshJob, obbFileName, syncCoverToRelease, scheduleReleaseRefresh } from './builder.js';
 import { renderIndex, renderJob } from './views.js';
 import { getSiteSettings, updateSiteSettings } from './site-settings.js';
 import { pushGame, pushSettings, syncAll, deleteGameFromSite } from './site-sync.js';
@@ -740,4 +740,9 @@ const server = http.createServer(async (req, res) => {
 server.listen(config.port, config.host, () => {
   console.log(`PS1 panel → http://localhost:${config.port}`);
   console.log(`GitHub: ${githubReady() ? 'configured' : 'not configured (OBB-only mode)'}`);
+  // اگر پنل وسط یک بیلد restart شد، پیگیری ریلیز از سر گرفته می‌شود تا
+  // نسخه و لینک APK تازه روی سایت منتشر شود.
+  for (const job of allJobs()) {
+    if (job && ['building', 'preparing'].includes(job.status)) scheduleReleaseRefresh(job.slug);
+  }
 });
