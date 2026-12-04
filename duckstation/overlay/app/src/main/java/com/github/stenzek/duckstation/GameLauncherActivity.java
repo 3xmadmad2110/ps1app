@@ -2,6 +2,7 @@ package com.github.stenzek.duckstation;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.animation.Animator;
 import android.animation.AnimatorSet;
@@ -19,6 +20,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -39,12 +41,18 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.preference.PreferenceManager;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * نقطهٔ ورود بستهٔ بازی: دیتا و بایوس را دریافت میکند، آنها را نصب میکند،
@@ -60,6 +68,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     // قفل برنامه فقط با نگه‌داشتن طولانی دکمهٔ کافه بازار و رمز صحیح، آن هم
     // به‌صورت محلی روی همین نصب باز می‌شود؛ فایل APK همچنان قفل‌شده می‌ماند.
     private static final String KEY_APP_LOCK_DEVICE_BYPASS = "ps1_app_lock_device_bypass";
+    private static final String KEY_UPDATE_PROMPTED_VERSION = "ps1_update_prompted_version";
     private static final String APP_LOCK_DEVICE_PASSWORD = "2110";
     private static final long APP_LOCK_UNLOCK_HOLD_MS = 10000L;
     private static final int[] GFX_RESOLUTION_SCALE = {1, 2, 3};
@@ -134,6 +143,11 @@ public class GameLauncherActivity extends AppCompatActivity {
     private TextView[] stars;
     private TextView rateHint;
     private Button rateGo;
+    private ImageButton updateButton;
+    private TextView menuVersionView;
+    private int latestVersionCode;
+    private String latestApkUrl = "";
+    private boolean updatePromptShown;
 
     // تنظیمات گرافیک
     private Button[] graphicsButtons;
@@ -211,6 +225,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupMenu();
         setupOverlays();
         setupRating();
+        setupUpdateCheck();
         loadStoreGames();
         setupSparks();
         setupAmbientAnimations();
@@ -421,6 +436,8 @@ public class GameLauncherActivity extends AppCompatActivity {
                 findViewById(R.id.ps1_star5)};
         rateHint = findViewById(R.id.ps1_rate_hint);
         rateGo = findViewById(R.id.ps1_rate_go);
+        updateButton = findViewById(R.id.ps1_update_button);
+        menuVersionView = findViewById(R.id.ps1_menu_version);
 
         graphicsButtons = new Button[]{
                 findViewById(R.id.ps1_gfx1), findViewById(R.id.ps1_gfx2),
@@ -457,6 +474,236 @@ public class GameLauncherActivity extends AppCompatActivity {
                 settingsScrim.setVisibility(View.VISIBLE);
             }
         });
+    }
+
+    /**
+     * هر بار باز شدن اپ، نسخهٔ منتشرشدهٔ همان بازی را از سایت می‌خواند.
+     * اگر نسخهٔ تازه‌تر باشد، فلش بروزرسانی در صفحهٔ اصلی ظاهر می‌شود و
+     * فقط یک بار برای هر نسخه پیغام می‌دهد.
+     */
+    private void setupUpdateCheck() {
+        bindVersionInfo();
+        if (updateButton != null) {
+            updateButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    closeMenu();
+                    showUpdateDialog();
+                }
+            });
+        }
+        applyUpdateState(SiteConfig.latestVersionCode(this), SiteConfig.apkUrl(this));
+        SiteConfig.refreshGameConfig(this, getString(R.string.ps1_game_slug), new Runnable() {
+            @Override
+            public void run() {
+                applyUpdateState(
+                        SiteConfig.latestVersionCode(GameLauncherActivity.this),
+                        SiteConfig.apkUrl(GameLauncherActivity.this));
+            }
+        });
+    }
+
+    private void bindVersionInfo() {
+        if (menuVersionView == null)
+            return;
+        int code = SiteConfig.installedVersionCode(this);
+        String name = SiteConfig.installedVersionName(this);
+        if (name == null || name.trim().isEmpty())
+            name = String.valueOf(code);
+        menuVersionView.setText("نسخهٔ فعلی: " + name + "  •  بیلد " + code);
+    }
+
+    private void applyUpdateState(int remoteCode, String apkUrl) {
+        latestVersionCode = remoteCode;
+        latestApkUrl = apkUrl == null ? "" : apkUrl.trim();
+        int installed = SiteConfig.installedVersionCode(this);
+        boolean available = latestVersionCode > installed && !latestApkUrl.isEmpty();
+        if (updateButton != null) {
+            updateButton.setVisibility(available ? View.VISIBLE : View.GONE);
+            if (available) {
+                updateButton.setAlpha(0f);
+                updateButton.animate().alpha(1f).setDuration(420).start();
+            }
+        }
+        if (available)
+            maybePromptUpdate();
+    }
+
+    private void maybePromptUpdate() {
+        if (updatePromptShown)
+            return;
+        int prompted = PreferenceManager.getDefaultSharedPreferences(this)
+                .getInt(KEY_UPDATE_PROMPTED_VERSION, 0);
+        if (latestVersionCode <= prompted)
+            return;
+        updatePromptShown = true;
+        PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putInt(KEY_UPDATE_PROMPTED_VERSION, latestVersionCode).apply();
+        showUpdateDialog();
+    }
+
+    private void showUpdateDialog() {
+        if (isFinishing())
+            return;
+        int installed = SiteConfig.installedVersionCode(this);
+        if (latestVersionCode <= installed || latestApkUrl.isEmpty()) {
+            showToast("نسخهٔ نصب‌شده به‌روز است.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("بروزرسانی جدید آماده است")
+                .setMessage("نسخهٔ تازهٔ این بازی منتشر شد.\n\n"
+                        + "نسخهٔ فعلی شما: " + SiteConfig.installedVersionName(this) + "\n"
+                        + "نسخهٔ جدید: 2." + latestVersionCode + "\n\n"
+                        + "همین حالا دانلود و نصب شود؟")
+                .setPositiveButton("دانلود و به‌روزرسانی", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        startApkUpdate();
+                    }
+                })
+                .setNegativeButton("بعداً", null)
+                .show();
+    }
+
+    private void startApkUpdate() {
+        final String url = latestApkUrl;
+        if (url.isEmpty()) {
+            showToast("لینک بروزرسانی پیدا نشد.");
+            return;
+        }
+        // از اندروید ۸ به بعد نصب APK نیاز به اجازهٔ جداگانه دارد.
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            showInstallPermissionDialog();
+            return;
+        }
+
+        final ProgressDialog progress = new ProgressDialog(this);
+        progress.setTitle("دریافت بروزرسانی");
+        progress.setMessage("در حال دانلود نسخهٔ جدید…");
+        progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        progress.setIndeterminate(true);
+        progress.setCancelable(false);
+        progress.show();
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection connection = null;
+                try {
+                    File dir = new File(getExternalFilesDir(null), "updates");
+                    if (!dir.isDirectory() && !dir.mkdirs())
+                        throw new Exception("پوشهٔ بروزرسانی ساخته نشد");
+                    final File target = new File(dir, "ps1-update-" + latestVersionCode + ".apk");
+                    connection = (HttpURLConnection) new URL(url).openConnection();
+                    connection.setConnectTimeout(20000);
+                    connection.setReadTimeout(30000);
+                    connection.setInstanceFollowRedirects(true);
+                    connection.setRequestProperty("User-Agent", "PS1App-Updater");
+                    int code = connection.getResponseCode();
+                    if (code != HttpURLConnection.HTTP_OK)
+                        throw new Exception("HTTP " + code);
+
+                    long total = -1;
+                    try {
+                        total = Long.parseLong(String.valueOf(connection.getHeaderField("Content-Length")));
+                    } catch (Exception ignored) {
+                    }
+                    final long totalBytes = total;
+                    if (totalBytes > 0) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                progress.setIndeterminate(false);
+                                progress.setMax(100);
+                            }
+                        });
+                    }
+
+                    InputStream input = connection.getInputStream();
+                    FileOutputStream output = new FileOutputStream(target);
+                    byte[] buffer = new byte[64 * 1024];
+                    long done = 0;
+                    int lastPercent = -1;
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, read);
+                        done += read;
+                        if (totalBytes > 0) {
+                            int percent = (int) (done * 100L / totalBytes);
+                            if (percent != lastPercent) {
+                                lastPercent = percent;
+                                final int shown = percent;
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        progress.setProgress(shown);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    output.flush();
+                    output.close();
+                    input.close();
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            progress.dismiss();
+                            installApk(target);
+                        }
+                    });
+                } catch (final Exception error) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            progress.dismiss();
+                            showToast("دانلود بروزرسانی ناموفق بود؛ در مرورگر باز می‌شود.");
+                            openUrl(url);
+                        }
+                    });
+                } finally {
+                    if (connection != null)
+                        connection.disconnect();
+                }
+            }
+        }, "ps1-apk-update").start();
+    }
+
+    private void installApk(File apk) {
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", apk);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            showToast("نصب خودکار ممکن نشد؛ فایل در پوشهٔ برنامه ذخیره شد.");
+        }
+    }
+
+    private void showInstallPermissionDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("اجازهٔ نصب برنامه")
+                .setMessage("برای نصب بروزرسانی، به این برنامه اجازهٔ نصب بدهید و سپس دوباره روی فلش بروزرسانی بزنید.")
+                .setPositiveButton("تنظیمات", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            startActivity(new Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) {
+                            try {
+                                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                })
+                .setNegativeButton("بعداً", null)
+                .show();
     }
 
     private void setupMenu() {
@@ -1197,6 +1444,11 @@ public class GameLauncherActivity extends AppCompatActivity {
         File dir = getObbDir();
         if (dir == null)
             return null;
+        // اول فایل دیتای موجود (حتی با شمارهٔ نسخهٔ قبلی) پیدا می‌شود تا
+        // بروزرسانی APK باعث دانلود دوبارهٔ دیتای حجیم نشود.
+        File existing = ObbData.findObb(this);
+        if (existing != null)
+            return existing;
         String url = SiteConfig.dataUrl(this, getString(R.string.ps1_data_url));
         int versionCode = 1;
         try {

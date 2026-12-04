@@ -163,6 +163,8 @@ function publicGame(row, settings) {
     cover: `/cover/${encodeURIComponent(row.slug)}`,
     trailer,
     bazaarUrl: row.bazaar_url || settings.default_bazaar_url || 'https://cafebazaar.ir/',
+    apkUrl: row.apk_url || '',
+    versionCode: row.version_code || 0,
   };
 }
 
@@ -392,6 +394,7 @@ export default {
           slug: row.slug,
           siteUrl: settings.site_url || origin(request),
           bazaarUrl: row.bazaar_url || settings.default_bazaar_url || 'https://cafebazaar.ir/',
+          apkUrl: row.apk_url || '',
           telegramId: settings.telegram_id || '',
           baleId: settings.bale_id || '',
           biosUrl: settings.bios_url || '',

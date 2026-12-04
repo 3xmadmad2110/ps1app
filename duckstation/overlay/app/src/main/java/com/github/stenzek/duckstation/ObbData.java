@@ -66,11 +66,19 @@ public class ObbData {
         File[] files = dir.listFiles();
         if (files == null)
             return null;
+        // شمارهٔ نسخهٔ APK ممکن است با هر بروزرسانی بالا برود، اما فایل دیتا
+        // همان فایل قبلی می‌ماند. پس اگر فایل دقیق نبود، هر OBB هم‌نام همین
+        // پکیج پذیرفته می‌شود تا کاربر مجبور به دانلود دوباره نشود.
+        File best = null;
         for (File file : files) {
-            if (file.isFile() && file.getName().startsWith(prefix) && file.getName().endsWith(suffix))
+            if (!file.isFile() || !file.getName().endsWith(suffix))
+                continue;
+            if (file.getName().startsWith(prefix))
                 return file;
+            if (best == null || file.length() > best.length())
+                best = file;
         }
-        return null;
+        return best;
     }
 
     public static Meta readMeta(File obb) throws Exception {

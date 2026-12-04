@@ -10,7 +10,21 @@ import { pushGame } from './site-sync.js';
 import { getSiteSettings } from './site-settings.js';
 
 export function obbFileName(job) {
+  // نام فایل OBB از شمارهٔ نسخهٔ برنامه جدا است؛ وگرنه با هر بیلد تازه
+  // فایل دیتای حجیم «گم» می‌شد و کاربر مجبور به دانلود دوباره می‌شد.
+  const saved = String(job.obbName || '').trim();
+  if (saved) return saved;
   return `main.${job.versionCode}.${job.packageName}.obb`;
+}
+
+/** هر بیلد تازهٔ APK یک نسخهٔ بالاتر می‌گیرد تا نصب روی نسخهٔ قبلی ممکن باشد. */
+function bumpAppVersion(job) {
+  const previous = Number.parseInt(job.versionCode, 10) || 1;
+  const next = previous + 1;
+  return updateJob(job.slug, { versionCode: next }, {
+    level: 'info',
+    message: `نسخهٔ برنامه به ${next} افزایش یافت`,
+  }) || job;
 }
 
 function releaseBody(job) {
@@ -220,6 +234,28 @@ async function dispatch(job) {
     data_download_url: 'https://github.com/' + config.github.owner + '/' + config.github.repo + '/releases/download/' + job.releaseTag + '/obb.manifest.json',
   });
   addLog(job.slug, 'info', 'GitHub Actions برای ساخت APK ارسال شد');
+  scheduleReleaseRefresh(job.slug);
+}
+
+/**
+ * GitHub Actions معمولاً چند دقیقه طول می‌کشد. پنل خودش وضعیت را دنبال
+ * می‌کند تا نسخهٔ تازه و لینک APK بدون کلیک دستی روی سایت منتشر شود و
+ * اپ بتواند بروزرسانی را ببیند.
+ */
+function scheduleReleaseRefresh(slug, attempt = 0) {
+  setTimeout(async () => {
+    const job = getJob(slug);
+    if (!job || !['building', 'preparing'].includes(job.status)) return;
+    let updated = job;
+    try {
+      updated = (await refreshJob(slug)) || job;
+    } catch (error) {
+      addLog(slug, 'warn', `بررسی وضعیت بیلد ناموفق بود: ${error.message}`);
+    }
+    if (updated && ['building', 'preparing'].includes(updated.status) && attempt < 240) {
+      scheduleReleaseRefresh(slug, attempt + 1);
+    }
+  }, 15000);
 }
 
 function runCommand(command, args, cwd, onLine) {
@@ -397,7 +433,8 @@ export async function rebuildJob(slug) {
   fs.mkdirSync(dir, { recursive: true });
 
   try {
-    const release = await ensureRelease(job);
+    const versioned = bumpAppVersion(job);
+    const release = await ensureRelease(versioned);
     // هر کاوری که در پنل تنظیم شده، قبل از بیلد روی ریلیز می‌نشیند.
     await syncCoverToRelease(slug, { release });
     updateJob(slug, {
@@ -409,7 +446,7 @@ export async function rebuildJob(slug) {
     addLog(slug, 'info', 'ارسال بیلد APK بدون آپلود مجدد دیتا');
 
     if (config.buildMode === 'local') {
-      const built = await localBuild(job, release, dir);
+      const built = await localBuild(versioned, release, dir);
       const released = updateJob(slug, {
         status: 'released',
         step: 'APK در ریلیز جایگزین شد (دیتا دست‌نخورده)',
@@ -418,7 +455,7 @@ export async function rebuildJob(slug) {
       }, { level: 'info', message: 'ساخت محلی APK و انتشار انجام شد؛ دیتا دوباره آپلود نشد' });
       void pushGame(released);
     } else {
-      await dispatch(job);
+      await dispatch(versioned);
     }
   } catch (error) {
     const message = String(error && error.message ? error.message : error);
