@@ -165,8 +165,46 @@ async function uploadAssets(job, release, obbPath) {
   });
   return assets;
 }
+/**
+ * The per-game Café Bazaar page may be saved in the local panel or only in the
+ * site admin. When the local job has no usable link, read it from the live
+ * catalog before building so the APK bakes the same link the app receives at
+ * runtime. This keeps the download button, rating screen and app lock equal.
+ */
+function isBazaarHome(raw) {
+  const value = String(raw || '').trim().toLowerCase()
+    .replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  return !value || value === 'cafebazaar.ir' || value === 'www.cafebazaar.ir';
+}
+
+async function resolveGameBazaarUrl(job) {
+  const local = String(job.bazaarUrl || '').trim();
+  if (!isBazaarHome(local)) return local;
+  const site = getSiteSettings();
+  const base = String(site.syncUrl || site.siteUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return local;
+  try {
+    const response = await fetch(`${base}/api/games`, { headers: { 'User-Agent': 'ps1app-panel' } });
+    if (!response.ok) return local;
+    const list = await response.json();
+    const match = Array.isArray(list) ? list.find((item) => item && item.slug === job.slug) : null;
+    const remote = match ? String(match.bazaarUrl || '').trim() : '';
+    if (!isBazaarHome(remote)) {
+      updateJob(job.slug, { bazaarUrl: remote }, {
+        level: 'info',
+        message: 'لینک کافه بازار از سایت خوانده و در پنل ذخیره شد',
+      });
+      return remote;
+    }
+  } catch (error) {
+    addLog(job.slug, 'warn', `دریافت لینک کافه بازار از سایت ناموفق بود: ${error.message}`);
+  }
+  return local;
+}
+
 async function dispatch(job) {
   const site = getSiteSettings();
+  const bazaarUrl = await resolveGameBazaarUrl(job);
   await gh.dispatchWorkflow({
     slug: job.slug,
     game_name: job.name,
@@ -177,7 +215,7 @@ async function dispatch(job) {
     bootstrap_url: site.bootstrapUrl || '',
     site_url: site.siteUrl || '',
     default_bazaar_url: site.defaultBazaarUrl || '',
-    game_bazaar_url: job.bazaarUrl || '',
+    game_bazaar_url: bazaarUrl,
     app_lock: 'true',
     data_download_url: 'https://github.com/' + config.github.owner + '/' + config.github.repo + '/releases/download/' + job.releaseTag + '/obb.manifest.json',
   });
@@ -206,6 +244,7 @@ function runCommand(command, args, cwd, onLine) {
 }
 
 async function localBuild(job, release, dir) {
+  const bazaarUrl = await resolveGameBazaarUrl(job);
   const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
   const gradlewPath = path.join(config.androidDir, gradlew);
   const command = fs.existsSync(gradlewPath) ? gradlewPath : 'gradle';
@@ -216,7 +255,7 @@ async function localBuild(job, release, dir) {
     `-PgameDescription=${job.description || ''}`,
     `-PpackageSuffix=${job.slug}`,
     `-PversionCode=${job.versionCode}`,
-    `-PgameBazaarUrl=${job.bazaarUrl || ''}`,
+    `-PgameBazaarUrl=${bazaarUrl || ''}`,
   ], config.androidDir, (line) => addLog(job.slug, 'build', line));
 
   const apkDir = path.join(config.androidDir, 'app', 'build', 'outputs', 'apk', 'release');

@@ -586,10 +586,15 @@ const server = http.createServer(async (req, res) => {
       const action = String(body.action || '');
       for (const slug of slugs) {
         if (!getJob(slug)) continue;
+        // Both locks are hard invariants in every bulk operation, including rebuilds.
+        updateJob(slug, { appLock: true, encrypt: true });
         if (action === 'lock') updateJob(slug, { appLock: true }, { level: 'info', message: 'قفل بازار به صورت گروهی فعال شد' });
-        else if (action === 'unlock') updateJob(slug, { appLock: true }, { level: 'info', message: 'قفل بازار همیشه فعال است' });
+        else if (action === 'unlock') updateJob(slug, { appLock: true }, { level: 'info', message: 'قفل بازار همیشه فعال است و خاموش نمی‌شود' });
         else if (action === 'platform' && body.value) updateJob(slug, { platform: body.value }, { level: 'info', message: `پلتفرم گروهی به ${body.value} تغییر یافت` });
-        else if (action === 'rebuild') void rebuildJob(slug);
+        else if (action === 'rebuild') {
+          updateJob(slug, { appLock: true }, { level: 'info', message: 'شروع بروزرسانی گروهی APK با قفل برنامهٔ فعال' });
+          void rebuildJob(slug);
+        }
       }
       return sendJson(res, 200, { ok: true, count: slugs.length });
     }

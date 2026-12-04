@@ -153,7 +153,7 @@ export function renderIndex(jobs, config) {
           ${jobs.map((job) => `
             <label class="bulk-item">
               <input type="checkbox" class="bulk-check" value="${esc(job.slug)}">
-              <span>${esc(job.name)} <small>(${esc(job.platform || 'پلیاستیشن ۱')})</small></span>
+              <span>🔒 ${esc(job.name)} <small>(${esc(job.platform || 'پلیاستیشن ۱')})</small></span>
             </label>`).join('')}
         </div>
         <div class="actions">
@@ -161,6 +161,7 @@ export function renderIndex(jobs, config) {
           <button type="button" class="ghost" id="bulk-platform-btn">تغییر پلتفرم گروهی</button>
           <button type="button" class="btn" id="bulk-rebuild">بروزرسانی APK گروهی (بدون آپلود دیتا)</button>
         </div>
+        <p class="sub" style="margin-top:10px">🔒 قفل برنامه و قفل OBB برای همهٔ بیلدهای گروهی همیشه فعال است و قابل خاموش‌کردن نیست.</p>
         <script>
           (function(){
             function selected(){ return Array.from(document.querySelectorAll('.bulk-check:checked')).map(x=>x.value); }
