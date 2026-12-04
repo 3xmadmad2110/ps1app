@@ -171,6 +171,9 @@ public class GameLauncherActivity extends AppCompatActivity {
     private boolean menuOpen;
     private boolean notificationPermissionRequested;
     private boolean pendingDownloadStart;
+    // اگر همهٔ داده‌ها از قبل روی دستگاه باشد و فقط نصب بایوس مانده باشد،
+    // یک‌بار به‌طور خودکار ادامه می‌دهیم تا کاربر دوباره دکمهٔ دریافت را نبیند.
+    private boolean localSetupAutoStarted;
 
     private final Handler handler = new Handler();
     private final List<Spark> sparks = new ArrayList<>();
@@ -1209,6 +1212,39 @@ public class GameLauncherActivity extends AppCompatActivity {
             AndroidHostInterface.getInstance().setContext(this);
         }
         refreshState();
+        maybeAutoFinishLocalSetup();
+    }
+
+    /**
+     * When the OBB, the extracted disc and the BIOS pack are all already on
+     * disk, finish the remaining local setup (BIOS import) without making the
+     * user start the download again. This never touches the network.
+     */
+    private void maybeAutoFinishLocalSetup() {
+        if (localSetupAutoStarted || busy || launching || setupInProgress)
+            return;
+        if (DownloadNotificationService.activeDownloader != null)
+            return;
+        File obb = obbFile();
+        if (obb == null || !obb.isFile())
+            return;
+        try {
+            ObbData.readMeta(obb);
+        } catch (Exception ignored) {
+            return;
+        }
+        if (cueFile() == null || biosReady())
+            return;
+        if (!DataDownloader.isComplete(this, "ps1_bios", biosZipFile()))
+            return;
+        localSetupAutoStarted = true;
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (uiAlive() && !busy && !setupInProgress)
+                    startDownloads();
+            }
+        });
     }
 
     private File obbFile() {
