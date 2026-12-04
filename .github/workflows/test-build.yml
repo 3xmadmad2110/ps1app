@@ -121,8 +121,9 @@ jobs:
           fi
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --install \
-            "platforms;android-31" \
+            "platforms;android-35" \
             "build-tools;30.0.3" \
+            "build-tools;35.0.0" \
             "ndk;21.4.7075529" \
             "cmake;3.10.2.4988404"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
@@ -167,6 +168,7 @@ jobs:
             -PversionCode="$VERSION_CODE" \
             -PdataDownloadUrl="$DATA_URL" \
             -PbiosDownloadUrl="$BIOS_URL" \
+            -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/35.0.0/aapt2" \
             --no-daemon --stacktrace
 
       - name: Upload test APK artifact (no release changes)

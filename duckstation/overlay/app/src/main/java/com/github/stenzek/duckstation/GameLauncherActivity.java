@@ -1163,6 +1163,11 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private boolean hasStoragePermissions() {
+        // Android 13+ ignores the legacy storage permissions for apps that
+        // target a recent SDK. All game data lives in app-specific storage
+        // (getObbDir / getExternalFilesDir), so no runtime permission is needed.
+        if (Build.VERSION.SDK_INT >= 33)
+            return true;
         return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
