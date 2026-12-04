@@ -65,16 +65,34 @@ public class DataDownloader implements DownloadTask {
      * kilobytes may have been written after the last preference flush.
      */
     public boolean hasPartial() {
-        if (!destination.isFile())
-            return false;
+        return partialBytes(context, prefKey, destination) > 0L;
+    }
+
+    /** Bytes already on disk for an interrupted download, or 0 when there is none. */
+    public static long partialBytes(Context context, String prefKey, File destination) {
+        if (destination == null || !destination.isFile())
+            return 0L;
         long length = destination.length();
         if (length <= 0L)
-            return false;
-        long knownTotal = prefs().getLong("total_" + prefKey, -1L);
+            return 0L;
+        SharedPreferences prefs = context.getSharedPreferences("ps1_downloads", Context.MODE_PRIVATE);
+        long knownTotal = prefs.getLong("total_" + prefKey, -1L);
         // If the preferences were lost (app data cleared, crash before the first
         // flush) the file itself is still a valid resume point: the next range
         // request tells us the real total, and a 416/200 response resets safely.
-        return knownTotal <= 0L || length < knownTotal;
+        // A length equal to the expected total is a finished file whose complete
+        // flag was lost; keeping it lets the 416 path accept it instead of
+        // downloading everything again.
+        if (knownTotal > 0L && length > knownTotal)
+            return 0L;
+        return length;
+    }
+
+    /** Expected total size saved by a previous run, or -1 when unknown. */
+    public static long partialTotal(Context context, String prefKey) {
+        long total = context.getSharedPreferences("ps1_downloads", Context.MODE_PRIVATE)
+                .getLong("total_" + prefKey, -1L);
+        return total > 0L ? total : -1L;
     }
 
     private void persist() {
@@ -181,8 +199,17 @@ public class DataDownloader implements DownloadTask {
         callback = null;
     }
 
-    /** User-initiated cancel: stop first, then remove the unfinished file and saved progress. */
+    /**
+     * User-initiated cancel. The unfinished file and its saved offset are kept
+     * on purpose so the next run continues from the same byte instead of
+     * starting the download over from zero.
+     */
     public void cancel() {
+        stop();
+    }
+
+    /** Explicitly throws away the unfinished file and its saved progress. */
+    public void discard() {
         stop();
         prefs().edit()
                 .remove("complete_" + prefKey)

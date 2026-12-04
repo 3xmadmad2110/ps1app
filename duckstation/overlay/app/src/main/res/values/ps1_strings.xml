@@ -19,6 +19,7 @@
     <string name="ps1_close">بستن</string>
     <string name="ps1_status_ready">همه چیز آماده است. بازی را اجرا کنید.</string>
     <string name="ps1_status_need_data">برای اجرای بازی، دیتا و بایوس را دریافت کنید.</string>
+    <string name="ps1_status_resume_partial">دانلود نیمه‌تمام است؛ برای ادامه دکمهٔ دریافت دیتا را بزنید.</string>
     <string name="ps1_status_downloading_obb">در حال دریافت بستهٔ بازی…</string>
     <string name="ps1_status_downloading_bios">در حال دریافت بستهٔ بایوس…</string>
     <string name="ps1_status_extracting">در حال آمادهسازی بازی…</string>

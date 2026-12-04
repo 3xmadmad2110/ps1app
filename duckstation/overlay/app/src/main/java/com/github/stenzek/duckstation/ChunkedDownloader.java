@@ -76,26 +76,50 @@ public class ChunkedDownloader implements DownloadTask {
     }
 
     public static boolean hasPartial(File destination) {
+        return partialBytes(destination) > 0L || partialTotal(destination) > 0L;
+    }
+
+    /** Bytes already on disk for an interrupted download (assembled part + current chunk). */
+    public static long partialBytes(File destination) {
         if (destination == null)
-            return false;
+            return 0L;
         File parent = destination.getParentFile();
         if (parent == null)
-            return false;
+            return 0L;
+        long bytes = 0L;
         File part = new File(parent, destination.getName() + ".part");
-        if (part.isFile() && part.length() > 0L)
-            return true;
-        File meta = new File(parent, destination.getName() + ".part.json");
-        if (meta.isFile())
-            return true;
+        if (part.isFile())
+            bytes += Math.max(0L, part.length());
         File chunks = new File(parent, destination.getName() + ".chunks");
         File[] children = chunks.listFiles();
         if (children != null) {
             for (File child : children) {
-                if (child.isFile() && child.length() > 0L)
-                    return true;
+                if (child.isFile())
+                    bytes += Math.max(0L, child.length());
             }
         }
-        return false;
+        return bytes;
+    }
+
+    /** Total size recorded in the manifest fingerprint, or -1 when unknown. */
+    public static long partialTotal(File destination) {
+        if (destination == null)
+            return -1L;
+        File parent = destination.getParentFile();
+        if (parent == null)
+            return -1L;
+        File meta = new File(parent, destination.getName() + ".part.json");
+        if (!meta.isFile())
+            return -1L;
+        try {
+            String[] fields = readFile(meta).split("\\|");
+            if (fields.length >= 2) {
+                long total = Long.parseLong(fields[1].trim());
+                return total > 0L ? total : -1L;
+            }
+        } catch (Exception ignored) {
+        }
+        return -1L;
     }
 
     @Override
@@ -175,6 +199,16 @@ public class ChunkedDownloader implements DownloadTask {
 
     @Override
     public void cancel() {
+        // Keep every partial artifact: cancel only stops the network phase, and
+        // the next start must resume from the exact same byte offset instead of
+        // downloading the game from zero again.
+        cancelled = true;
+        paused = false;
+        disconnect();
+    }
+
+    /** Explicitly throws away the partial download (used only when its bytes are known to be invalid). */
+    public void discard() {
         deleteRequested = true;
         cancelled = true;
         paused = false;
@@ -223,12 +257,13 @@ public class ChunkedDownloader implements DownloadTask {
 
             String fingerprint = expectedSha + "|" + totalSize + "|" + totalChunks;
             if (!matchesFingerprint(meta, fingerprint)) {
-                long existing = tmp.isFile() ? tmp.length() : 0L;
                 // A missing fingerprint file only means the bookkeeping was lost
-                // (process kill, cleaner app). The downloaded bytes are still a
-                // valid resume point and the final sha256 check will reject them
-                // if they belong to an older build. A *different* fingerprint,
-                // however, means the manifest really changed.
+                // (process kill, cleaner app). The downloaded bytes - including a
+                // partially fetched current chunk - are still a valid resume point
+                // and the final sha256 check will reject them if they belong to an
+                // older build. A *different* fingerprint, however, means the
+                // manifest really changed.
+                long existing = partialBytes(destination);
                 boolean keepPartial = !meta.isFile() && existing > 0L && existing <= totalSize;
                 if (keepPartial) {
                     Log.i(TAG, "missing fingerprint; resuming existing partial (" + existing + " bytes)");

@@ -1303,14 +1303,42 @@ public class GameLauncherActivity extends AppCompatActivity {
             downloadEnabled = false;
             playEnabled = true;
         } else {
-            setStatus(getString(R.string.ps1_status_need_data));
-            setProgress(0, -1, -1);
+            // Never show 0% when bytes from an interrupted download are still on
+            // disk: that made a resumable download look like it had restarted.
+            if (!showPartialProgress(obb, obbReady)) {
+                setStatus(getString(R.string.ps1_status_need_data));
+                setProgress(0, -1, -1);
+            }
             downloadEnabled = true;
             playEnabled = false;
         }
         pauseEnabled = false;
         cancelEnabled = false;
         syncDownloadState();
+    }
+
+    /** Shows the real offset of an interrupted OBB/BIOS download. */
+    private boolean showPartialProgress(File obb, boolean obbReady) {
+        long downloaded = 0L;
+        long total = -1L;
+        if (!obbReady) {
+            downloaded = ChunkedDownloader.partialBytes(obb);
+            total = ChunkedDownloader.partialTotal(obb);
+        }
+        if (downloaded <= 0L) {
+            File zip = biosZipFile();
+            downloaded = DataDownloader.partialBytes(this, "ps1_bios", zip);
+            total = DataDownloader.partialTotal(this, "ps1_bios");
+        }
+        if (downloaded <= 0L)
+            return false;
+        if (total > 0L && downloaded > total)
+            downloaded = total;
+        int percent = total > 0L
+                ? (int) Math.min(100L, downloaded * 100L / total) : -1;
+        setStatus(getString(R.string.ps1_status_resume_partial));
+        setProgress(percent, downloaded, total);
+        return true;
     }
 
     private void syncDownloadState() {
