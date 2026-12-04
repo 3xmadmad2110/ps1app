@@ -40,15 +40,16 @@ if (keystorePropsFile.exists()) {
 }
 
 android {
-    // Play Protect blocks sideloaded APKs whose targetSdk is below 30
-    // ("Unsafe app blocked - built for an older version of Android").
-    compileSdkVersion 30
-    buildToolsVersion "30.0.2"
+    // Play Protect shows "Unsafe app blocked - built for an older version of
+    // Android" when targetSdk is more than two API levels below the device.
+    // Android 13 (API 33) therefore needs targetSdk 31 or newer.
+    compileSdkVersion 31
+    buildToolsVersion "30.0.3"
 
     defaultConfig {
         applicationId finalPackage
         minSdkVersion 23
-        targetSdkVersion 30
+        targetSdkVersion 31
         versionCode gameVersionCode
         versionName "2"
 
