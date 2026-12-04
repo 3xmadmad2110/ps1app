@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { config, githubReady } from './config.js';
 import { jobDir, getJob, updateJob, addLog } from './jobs.js';
@@ -134,17 +135,81 @@ export async function syncCoverToRelease(slug, options = {}) {
   }
 }
 
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(file);
+    stream.on('data', (data) => hash.update(data));
+    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('error', reject);
+  });
+}
+
+function manifestSignature(manifest) {
+  return JSON.stringify({
+    sha256: manifest.sha256 || '',
+    size: Number(manifest.size) || 0,
+    totalChunks: Number(manifest.totalChunks) || 0,
+    chunks: [...(manifest.chunks || [])]
+      .sort((a, b) => a.index - b.index)
+      .map((c) => [c.index, c.name, c.size, c.sha256]),
+  });
+}
+
+async function readRemoteManifest(asset) {
+  try {
+    const res = await fetch(`${asset.browser_download_url}?cb=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { 'User-Agent': 'ps1app-panel' },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The chunk files and `manifest.json` are only valid for the exact OBB that
+ * produced them. If the OBB was rebuilt (same size, different zip timestamps),
+ * a leftover manifest would publish hashes that no longer match the bytes and
+ * every download would fail with "sha256 chunk غلط" right after the first part.
+ */
+async function ensureLocalChunks(job, obbPath) {
+  const chunkDir = obbPath + '.chunks';
+  const manifestPath = path.join(chunkDir, 'manifest.json');
+  const obbSize = fs.statSync(obbPath).size;
+  let existing = null;
+  try { existing = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch {}
+  let valid = Boolean(existing) && existing.size === obbSize
+    && Array.isArray(existing.chunks) && existing.totalChunks === existing.chunks.length;
+  if (valid && existing.sha256) {
+    const actual = await sha256File(obbPath);
+    if (actual !== existing.sha256) valid = false;
+  }
+  if (valid) {
+    for (const c of existing.chunks) {
+      const file = path.join(chunkDir, c.name);
+      if (!fs.existsSync(file) || fs.statSync(file).size !== c.size) { valid = false; break; }
+    }
+  }
+  if (!valid) {
+    addLog(job.slug, 'info', 'فایل‌های تکه‌ای با OBB فعلی هم‌خوان نبودند؛ دوباره ساخته می‌شوند');
+    return chunkFile(obbPath, chunkDir, { chunkSize: CHUNK_SIZE });
+  }
+  return existing;
+}
+
+function assetDigest(asset) {
+  return String((asset && asset.digest) || '').replace(/^sha256:/i, '').toLowerCase();
+}
+
 async function uploadAssets(job, release, obbPath) {
   const dir = jobDir(job.slug);
   // --- OBB chunked release: ۱۰۰ مگی + obb.manifest.json، نه یک OBB کامل ---
   const chunkDir = obbPath + '.chunks';
   const manifestPath = path.join(chunkDir, 'obb.manifest.json');
-  let chunkManifestPath = path.join(chunkDir, 'manifest.json');
-  if (!fs.existsSync(chunkManifestPath)) {
-    const produced = await chunkFile(obbPath, chunkDir, { chunkSize: CHUNK_SIZE });
-    chunkManifestPath = path.join(chunkDir, 'manifest.json');
-  }
-  const manifest = JSON.parse(fs.readFileSync(chunkManifestPath, 'utf8'));
+  const manifest = await ensureLocalChunks(job, obbPath);
   const sortedChunks = [...(manifest.chunks || [])].sort((a, b) => a.index - b.index);
   const owner = config.github.owner; const repo = config.github.repo; const tag = release.tag_name || job.releaseTag;
   const chunkBaseUrl = `https://github.com/${owner}/${repo}/releases/download/${tag}`;
@@ -152,32 +217,77 @@ async function uploadAssets(job, release, obbPath) {
   manifest.obbName = obbFileName(job);
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
 
+  const existing = new Map((release.assets || []).map((asset) => [asset.name, asset]));
+  const assets = new Map((release.assets || []).map((asset) => [asset.name, asset.browser_download_url || asset.url || '']));
+  const manifestAsset = existing.get('obb.manifest.json');
+  const localManifestHash = await sha256File(manifestPath);
+  let manifestNeedsUpload = !manifestAsset || assetDigest(manifestAsset) !== localManifestHash;
+  if (manifestAsset && !assetDigest(manifestAsset)) {
+    const remote = await readRemoteManifest(manifestAsset);
+    manifestNeedsUpload = !remote || manifestSignature(remote) !== manifestSignature(manifest);
+  }
+
+  const currentChunkNames = new Set(sortedChunks.map((c) => c.name));
+  for (const asset of [...existing.values()]) {
+    // پارت‌های یتیم از نسخهٔ قبلی OBB پاک شوند تا دانلودکننده گمراه نشود.
+    if (/\.part\d+$/.test(asset.name) && !currentChunkNames.has(asset.name)) {
+      await gh.deleteAsset(asset.id);
+      existing.delete(asset.name);
+      assets.delete(asset.name);
+      addLog(job.slug, 'info', `تکهٔ قدیمی ${asset.name} حذف شد`);
+    }
+  }
+
   const uploads = [
-    { file: manifestPath, name: 'obb.manifest.json', type: 'application/json' },
-    { file: path.join(dir, 'meta.json'), name: 'meta.json', type: 'application/json' },
+    { file: manifestPath, name: 'obb.manifest.json', type: 'application/json', force: manifestNeedsUpload },
+    { file: path.join(dir, 'meta.json'), name: 'meta.json', type: 'application/json', force: true },
   ];
   // همهٔ chunks مرتب ۱۰۰ مگی آپلود شوند (نه یک OBB کامل)
-  for (const c of sortedChunks) uploads.push({ file: path.join(chunkDir, c.name), name: c.name, type: 'application/octet-stream' });
+  for (const c of sortedChunks) {
+    const asset = existing.get(c.name);
+    const remoteHash = assetDigest(asset);
+    const sizeMatches = asset && Number(asset.size) === Number(c.size);
+    // اگر GitHub هش دارایی را بدهد، محتوا بایت‌به‌بایت مقایسه می‌شود؛ وگرنه
+    // دست‌کم اندازه و هم‌خوانی manifest ملاک است.
+    const same = remoteHash ? remoteHash === String(c.sha256 || '').toLowerCase() && sizeMatches
+      : sizeMatches && !manifestNeedsUpload;
+    uploads.push({ file: path.join(chunkDir, c.name), name: c.name, type: 'application/octet-stream', force: !same });
+  }
   // کاور جداگانه و همیشه از طریق syncCoverToRelease آپلود/جایگزین می‌شود.
 
-  // resume: پارت‌های قبلاً روی release موجود را دوباره آپلود نکن
-  const existing = release.assets || [];
-  const existingNames = new Set(existing.map((a) => a.name));
-  const assets = existing.map((a) => ({ name: a.name, url: a.browser_download_url || a.url || '' }));
   for (const item of uploads) {
-    if (existingNames.has(item.name)) { updateJob(job.slug, { publishProgress: { percent: 100, sent: 1, total: 1, file: item.name, skipped: true } }); addLog(job.slug, 'info', item.name + ' قبلاً آپلود شده؛ رد شو'); continue; }
+    const asset = existing.get(item.name);
+    if (asset && !item.force) {
+      updateJob(job.slug, { publishProgress: { percent: 100, sent: 1, total: 1, file: item.name, skipped: true } });
+      addLog(job.slug, 'info', item.name + ' قبلاً آپلود شده؛ رد شو');
+      continue;
+    }
+    if (asset) {
+      await gh.deleteAsset(asset.id);
+      existing.delete(item.name);
+      assets.delete(item.name);
+    }
     updateJob(job.slug, { publishProgress: { percent: 0, sent: 0, total: 0, file: item.name } });
     const result = await gh.uploadAsset(release, item.file, item.name, item.type, (percent, sent, total) => {
       updateJob(job.slug, { publishProgress: { percent, sent, total, file: item.name } });
     });
-    assets.push({ name: item.name, url: result.browser_download_url });
+    existing.set(item.name, result);
+    assets.set(item.name, result.browser_download_url);
     addLog(job.slug, 'info', `آپلود ${item.name} به GitHub انجام شد`);
   }
   updateJob(job.slug, {
     publishProgress: null,
-    obbChunked: { ...(getJob(job.slug).obbChunked || {}), chunkBaseUrl, manifestUrl: chunkBaseUrl + '/obb.manifest.json', totalChunks: sortedChunks.length },
+    obbChunked: {
+      manifestUrl: chunkBaseUrl + '/obb.manifest.json',
+      chunkBaseUrl,
+      totalChunks: sortedChunks.length,
+      chunkSize: manifest.chunkSize,
+      size: manifest.size,
+      sha256: manifest.sha256,
+      chunks: sortedChunks.map((c) => ({ ...c, progress: 100, uploaded: c.size, status: 'complete' })),
+    },
   });
-  return assets;
+  return [...assets.entries()].map(([name, url]) => ({ name, url }));
 }
 /**
  * The per-game Café Bazaar page may be saved in the local panel or only in the
