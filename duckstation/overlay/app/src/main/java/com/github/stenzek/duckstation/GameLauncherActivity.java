@@ -1296,6 +1296,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         boolean biosReady = AndroidHostInterface.hasInstance()
                 && AndroidHostInterface.getInstance().hasAnyBIOSImages();
         boolean gameReady = cueFile() != null;
+        android.util.Log.i("PS1Data", "state obb=" + obbReady + " bios=" + biosReady
+                + " game=" + gameReady + " userDir=" + AndroidHostInterface.getUserDirectory());
 
         if (obbReady && biosReady && gameReady) {
             setStatus(getString(R.string.ps1_status_ready));
@@ -1762,7 +1764,9 @@ public class GameLauncherActivity extends AppCompatActivity {
             if (!biosReady()) {
                 if (biosZip == null || !biosZip.isFile())
                     throw new Exception("فایل بایوس پیدا نشد");
-                BiosInstaller.install(biosZip);
+                BiosInstaller.Result result = BiosInstaller.install(biosZip);
+                android.util.Log.i("PS1Data", "bios imported=" + result.imported
+                        + " skipped=" + result.skipped + " dir=" + AndroidHostInterface.getUserDirectory());
             }
             if (!busy || !setupInProgress)
                 return;
