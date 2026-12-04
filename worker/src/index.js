@@ -418,7 +418,7 @@ export default {
           baleId: settings.bale_id || '',
           biosUrl: settings.bios_url || '',
           coverUrl: `${base}/cover/${encodeURIComponent(row.slug)}`,
-          dataUrl: altManifestUrl || altDataUrl || manifestFromRelease(row.release_url) || `${base}/data/${encodeURIComponent(row.slug)}`,
+          dataUrl: altManifestUrl || altDataUrl || upstreamDataUrl(row) || `${base}/data/${encodeURIComponent(row.slug)}`,
           altDataUrl,
           altManifestUrl,
           encrypted: Boolean(row.encrypted),

@@ -1257,8 +1257,27 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void refreshState() {
-        if (busy || launching || setupInProgress)
+        if (busy || launching)
             return;
+        if (setupInProgress) {
+            // The launcher was recreated while the background setup thread was
+            // still importing/extracting. Show that state and poll until it ends
+            // instead of leaving dead buttons on screen.
+            downloadEnabled = false;
+            playEnabled = false;
+            pauseEnabled = false;
+            cancelEnabled = false;
+            setStatus(getString(R.string.ps1_status_extracting));
+            syncDownloadState();
+            handler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (uiAlive())
+                        refreshState();
+                }
+            }, 800L);
+            return;
+        }
         DownloadTask running = DownloadNotificationService.activeDownloader;
         if (running != null && running.isRunning()) {
             restoreActiveDownload(running);
@@ -1690,6 +1709,11 @@ public class GameLauncherActivity extends AppCompatActivity {
             return;
         setupInProgress = true;
         activeDownloader = null;
+        // The BIOS import and extraction can start without any network phase
+        // (OBB + BIOS already cached). Arm the foreground notification anyway so
+        // Android does not kill the process in the middle of the heavy import.
+        if (!DownloadNotificationService.active)
+            DownloadNotificationService.started(getApplicationContext(), null);
         setPhase(R.string.ps1_dlg_phase_import, biosZip.getName());
         setStatus(getString(R.string.ps1_status_importing_bios));
         setProgress(-1, -1, -1);

@@ -281,10 +281,17 @@ public class DataDownloader implements DownloadTask {
         try {
             int code = conn.getResponseCode();
 
-            // The saved offset is past the end (file already complete or stale):
-            // throw the file away and start this asset from zero.
+            // The saved offset is at/after the end. The 416 response still tells
+            // us the real total size (Content-Range: bytes */TOTAL), so a file
+            // that is actually complete can be accepted even when the saved
+            // preferences were lost and totalBytes is unknown.
             if (code == 416 && downloadedBytes > 0L) {
-                if (totalBytes > 0L && downloadedBytes == totalBytes) {
+                if (totalBytes <= 0L) {
+                    long serverTotal = parseTotal(conn.getHeaderField("Content-Range"), 0L, -1L);
+                    if (serverTotal > 0L)
+                        totalBytes = serverTotal;
+                }
+                if (totalBytes > 0L && downloadedBytes >= totalBytes) {
                     persist();
                     return true;
                 }
