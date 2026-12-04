@@ -143,6 +143,9 @@ public class GameLauncherActivity extends AppCompatActivity {
     private final List<StoreGame> storeGames = new ArrayList<>();
     private boolean storeLoading;
     private boolean storeLoadFailed;
+    // آیا صفحهٔ جزئیات از فروشگاه باز شده است؟ اگر بله، بستن آن باید به
+    // فروشگاه برگردد نه به صفحهٔ اصلی.
+    private boolean detailFromStore;
 
     // وضعیت دانلود
     private String currentStatus = "";
@@ -561,8 +564,12 @@ public class GameLauncherActivity extends AppCompatActivity {
         findViewById(R.id.ps1_detail_close).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                hideOverlay(detailView);
-                hideOverlay(storeView);
+                if (detailFromStore) {
+                    detailFromStore = false;
+                    showOverlay(storeView);
+                } else {
+                    hideOverlay(detailView);
+                }
             }
         });
         detailBazaar.setOnClickListener(new View.OnClickListener() {
@@ -919,6 +926,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void openMainDetail() {
+        detailFromStore = false;
         detailBazaarUrl = null;
         detailTitle.setText(BuildConfig.GAME_NAME);
         detailMetas[0].setText(R.string.ps1_detail_platform);
@@ -939,6 +947,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void openStoreDetail(StoreGame game) {
+        detailFromStore = true;
         String catalogBazaarUrl = game.bazaarUrl == null ? "" : game.bazaarUrl.trim();
         detailBazaarUrl = (!catalogBazaarUrl.isEmpty() && !SiteConfig.isBazaarHome(catalogBazaarUrl))
                 ? catalogBazaarUrl : SiteConfig.gameBazaarUrl(this);
@@ -1131,7 +1140,12 @@ public class GameLauncherActivity extends AppCompatActivity {
         } else if (storeView.getVisibility() == View.VISIBLE) {
             hideOverlay(storeView);
         } else if (detailView.getVisibility() == View.VISIBLE) {
-            hideOverlay(detailView);
+            if (detailFromStore) {
+                detailFromStore = false;
+                showOverlay(storeView);
+            } else {
+                hideOverlay(detailView);
+            }
         } else if (menuOpen) {
             closeMenu();
         } else {
