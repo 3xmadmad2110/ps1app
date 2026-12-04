@@ -41,6 +41,10 @@ export function gamePayload(job) {
   const manifestAsset = (job.assets || []).find((item) => /obb\.manifest\.json$/i.test(item.name || ''));
   const obbAsset = (job.assets || []).find((item) => /\.obb$/i.test(item.name || ''));
   const absolute = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url.trim())) ? url.trim() : '';
+  // Released chunked games always publish obb.manifest.json next to the chunks.
+  const releaseManifest = /\/releases\/tag\//.test(job.releaseUrl || '')
+    ? String(job.releaseUrl).replace('/releases/tag/', '/releases/download/') + '/obb.manifest.json'
+    : '';
   return {
     slug: job.slug,
     name: job.name,
@@ -59,6 +63,7 @@ export function gamePayload(job) {
     obbUrl: absolute(job.dataUrl)
       || absolute(manifestAsset && manifestAsset.url)
       || absolute(obbAsset && obbAsset.url)
+      || absolute(releaseManifest)
       || absolute(job.obbUrl) || '',
     releaseUrl: job.releaseUrl || '',
     packageName: job.packageName,
