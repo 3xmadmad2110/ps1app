@@ -163,8 +163,10 @@ function publicGame(row, settings) {
     cover: `/cover/${encodeURIComponent(row.slug)}`,
     trailer,
     bazaarUrl: row.bazaar_url || settings.default_bazaar_url || 'https://cafebazaar.ir/',
-    apkUrl: row.apk_url || '',
-    versionCode: row.version_code || 0,
+    // درون‌برنامه‌ای حذف شده است؛ این دو مقدار خالی می‌مانند تا نسخه‌های قدیمی
+    // اپ هم دیگر آیکون بروزرسانی نشان ندهند.
+    apkUrl: '',
+    versionCode: 0,
   };
 }
 
@@ -394,7 +396,8 @@ export default {
           slug: row.slug,
           siteUrl: settings.site_url || origin(request),
           bazaarUrl: row.bazaar_url || settings.default_bazaar_url || 'https://cafebazaar.ir/',
-          apkUrl: row.apk_url || '',
+          // مقدار خالی باید صریح برگردد تا اپ‌های نصب‌شده مقدار قدیمی را پاک کنند.
+          apkUrl: '',
           telegramId: settings.telegram_id || '',
           baleId: settings.bale_id || '',
           biosUrl: settings.bios_url || '',
@@ -404,7 +407,7 @@ export default {
           altManifestUrl,
           encrypted: Boolean(row.encrypted),
           appLock: Boolean(row.app_lock),
-          versionCode: row.version_code || 0,
+          versionCode: 0,
         });
       }
 

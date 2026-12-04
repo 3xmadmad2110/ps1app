@@ -10,8 +10,6 @@ if (gameDescription.isEmpty()) {
 }
 def packageSuffix = project.findProperty('packageSuffix') ?: ''
 def gameVersionCode = (project.findProperty('versionCode') ?: '1').toInteger()
-// نسخهٔ نمایشی از روی شمارهٔ بیلد ساخته می‌شود تا با هر بیلد تازه بالا برود.
-def gameVersionName = (project.findProperty('appVersionName') ?: "2.${gameVersionCode}").toString()
 def dataDownloadUrl = project.findProperty('dataDownloadUrl') ?: ''
 def biosDownloadUrl = project.findProperty('biosDownloadUrl') ?: 'https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip'
 def bootstrapUrl = project.findProperty('bootstrapUrl') ?: 'https://ps1app-site.networkplus.workers.dev/api/bootstrap'
@@ -58,7 +56,7 @@ android {
         minSdkVersion 23
         targetSdkVersion 35
         versionCode gameVersionCode
-        versionName gameVersionName
+        versionName "2"
 
         manifestPlaceholders = [appName: gameName]
         // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.

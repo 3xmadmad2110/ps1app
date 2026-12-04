@@ -200,38 +200,18 @@
         android:orientation="vertical"
         android:paddingTop="6dp">
 
-        <LinearLayout
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:shadowColor="#fb923c"
-                android:shadowDx="0"
-                android:shadowDy="0"
-                android:shadowRadius="14"
-                android:text="@string/ps1_brand"
-                android:textColor="#fbbf24"
-                android:textSize="23sp"
-                android:textStyle="bold" />
-
-            <!-- فلش بروزرسانی؛ فقط وقتی نسخهٔ تازه‌تری روی سایت باشد دیده می‌شود. -->
-            <ImageButton
-                android:id="@+id/ps1_update_button"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/ps1_btn_download"
-                android:contentDescription="بروزرسانی"
-                android:padding="6dp"
-                android:src="@drawable/ic_update"
-                android:visibility="gone" />
-        </LinearLayout>
+            android:shadowColor="#fb923c"
+            android:shadowDx="0"
+            android:shadowDy="0"
+            android:shadowRadius="14"
+            android:text="@string/ps1_brand"
+            android:textColor="#fbbf24"
+            android:textSize="23sp"
+            android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -541,16 +521,6 @@
                     android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
-
-        <!-- نسخهٔ فعلی برنامه در پایین منو -->
-        <TextView
-            android:id="@+id/ps1_menu_version"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:gravity="center"
-            android:textColor="#94a3bd"
-            android:textSize="10sp" />
     </LinearLayout>
 
     <!-- صفحهٔ جزئیات کاور -->

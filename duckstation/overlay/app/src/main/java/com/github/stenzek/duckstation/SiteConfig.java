@@ -224,23 +224,11 @@ public final class SiteConfig {
     private static final String KEY_ALT_MANIFEST_URL = "ps1_alt_manifest_url_dynamic";
     private static final String KEY_COVER_URL = "ps1_cover_url_dynamic";
     private static final String KEY_ENCRYPTED = "ps1_obb_encrypted_dynamic";
-    private static final String KEY_APK_URL = "ps1_apk_url_dynamic";
-    private static final String KEY_APP_VERSION_CODE = "ps1_app_version_code_dynamic";
 
     public static void refreshGameConfig(final Context context, final String slug) {
-        refreshGameConfig(context, slug, null);
-    }
-
-    public static void refreshGameConfig(final Context context, final String slug, final Runnable onDone) {
-        if (slug == null || slug.trim().isEmpty()) {
-            runCallback(onDone);
-            return;
-        }
+        if (slug == null || slug.trim().isEmpty()) return;
         final String base = siteUrl(context).trim().isEmpty() ? safeString(context, R.string.ps1_site_url).trim() : siteUrl(context).trim();
-        if (base.isEmpty()) {
-            runCallback(onDone);
-            return;
-        }
+        if (base.isEmpty()) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -272,49 +260,15 @@ public final class SiteConfig {
                         editor.putString(KEY_ALT_DATA_URL, json.optString("altDataUrl", "").trim());
                     if (json.has("altManifestUrl"))
                         editor.putString(KEY_ALT_MANIFEST_URL, json.optString("altManifestUrl", "").trim());
-                    if (json.has("apkUrl"))
-                        editor.putString(KEY_APK_URL, json.optString("apkUrl", "").trim());
-                    if (json.has("versionCode"))
-                        editor.putInt(KEY_APP_VERSION_CODE, json.optInt("versionCode", 0));
                     editor.putBoolean(KEY_ENCRYPTED, json.optBoolean("encrypted", false));
                     editor.apply();
                 } catch (Exception e) {
                     Log.w(TAG, "Could not refresh game config: " + e.getMessage());
                 } finally {
                     if (connection != null) connection.disconnect();
-                    runCallback(onDone);
                 }
             }
         }, "ps1-game-config").start();
-    }
-
-    /** آخرین لینک APK همان بازی که پنل روی سایت منتشر کرده است. */
-    public static String apkUrl(Context context) {
-        String saved = prefs(context).getString(KEY_APK_URL, "");
-        return saved == null ? "" : saved.trim();
-    }
-
-    /** آخرین شمارهٔ نسخهٔ منتشرشدهٔ همان بازی روی سایت. */
-    public static int latestVersionCode(Context context) {
-        return prefs(context).getInt(KEY_APP_VERSION_CODE, 0);
-    }
-
-    public static int installedVersionCode(Context context) {
-        try {
-            return context.getPackageManager()
-                    .getPackageInfo(context.getPackageName(), 0).versionCode;
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    public static String installedVersionName(Context context) {
-        try {
-            return context.getPackageManager()
-                    .getPackageInfo(context.getPackageName(), 0).versionName;
-        } catch (Exception e) {
-            return "";
-        }
     }
 
     public static String dataUrl(Context context, String fallback) {
