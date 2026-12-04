@@ -40,12 +40,11 @@ if (keystorePropsFile.exists()) {
 }
 
 android {
-    // Play Protect's "Unsafe app blocked" dialog appears for APKs built with an
-    // old targetSdk. Target 35 avoids it; compiling against android-35 with AGP
-    // 4.2.1 needs a newer AAPT2, supplied by the workflows through
-    // -Pandroid.aapt2FromMavenOverride. Build Tools 30.0.3 is the newest one
-    // that still ships dx, which AGP 4.2.1 requires.
-    compileSdkVersion 35
+    // Play Protect blocks APKs with an old targetSdk ("built for an older
+    // version of Android"). Target 35 clears that check. The build itself
+    // still compiles against API 31 because AGP 4.2.1's D8 cannot read the
+    // API 35 android.jar; targetSdk is taken from the merged manifest.
+    compileSdkVersion 31
     buildToolsVersion "30.0.3"
 
     defaultConfig {
