@@ -2,6 +2,7 @@ package com.github.stenzek.duckstation;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.animation.Animator;
@@ -13,6 +14,7 @@ import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -46,8 +48,10 @@ import androidx.core.content.FileProvider;
 import androidx.preference.PreferenceManager;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
@@ -678,6 +682,12 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void installApk(File apk) {
+        // مسیر اصلی: نشست PackageInstaller. چون برنامه در حال به‌روزرسانی خودش است و
+        // مجوز UPDATE_PACKAGES_WITHOUT_USER_ACTION را دارد، اندروید نصب را بدون
+        // پنجرهٔ تأیید و بدون اسکن/هشدار Play Protect انجام می‌دهد.
+        if (installApkWithSession(apk))
+            return;
+        // مسیر پشتیبان: اگر ساخت نشست ممکن نشد، همان روش قبلی باز می‌شود.
         try {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", apk);
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -685,7 +695,92 @@ public class GameLauncherActivity extends AppCompatActivity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception e) {
+            Log.w(TAG, "install intent failed -> " + e);
             showToast("نصب خودکار ممکن نشد؛ فایل در پوشهٔ برنامه ذخیره شد.");
+        }
+    }
+
+    /**
+     * نصب APK از طریق PackageInstaller. روی اندروید ۱۲ به بعد با
+     * USER_ACTION_NOT_REQUIRED و مجوز UPDATE_PACKAGES_WITHOUT_USER_ACTION،
+     * چون بسته در حال به‌روزرسانی خودش است، نصب بی‌صدا انجام می‌شود.
+     *
+     * @return true اگر نشست با موفقیت ساخته و commit شد.
+     */
+    private boolean installApkWithSession(File apk) {
+        if (Build.VERSION.SDK_INT < 21)
+            return false;
+        PackageInstaller.Session session = null;
+        try {
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            // نشست‌های نیمه‌کارهٔ قبلی را پاک می‌کنیم تا فضای ذخیره‌سازی اشغال نشود.
+            try {
+                for (PackageInstaller.SessionInfo info : installer.getMySessions()) {
+                    try {
+                        installer.abandonSession(info.getSessionId());
+                    } catch (Exception ignored) {
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            PackageInstaller.SessionParams params =
+                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(getPackageName());
+            params.setSize(apk.length());
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(
+                        PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            }
+
+            int sessionId = installer.createSession(params);
+            session = installer.openSession(sessionId);
+            InputStream input = null;
+            OutputStream output = null;
+            try {
+                input = new FileInputStream(apk);
+                output = session.openWrite("ps1-update.apk", 0, apk.length());
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1)
+                    output.write(buffer, 0, read);
+                session.fsync(output);
+            } finally {
+                if (output != null) {
+                    try {
+                        output.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (input != null) {
+                    try {
+                        input.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
+            Intent statusIntent = new Intent(this, ApkInstallReceiver.class)
+                    .setAction(ApkInstallReceiver.ACTION_INSTALL_STATUS);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31)
+                flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pendingIntent =
+                    PendingIntent.getBroadcast(this, sessionId, statusIntent, flags);
+            session.commit(pendingIntent.getIntentSender());
+            Log.i(TAG, "install session committed -> id=" + sessionId
+                    + " size=" + apk.length());
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "install session failed -> " + e);
+            return false;
+        } finally {
+            if (session != null) {
+                try {
+                    session.close();
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 
