@@ -184,9 +184,31 @@ public class DataDownloader implements DownloadTask {
     /** User-initiated cancel: stop first, then remove the unfinished file and saved progress. */
     public void cancel() {
         stop();
+        prefs().edit()
+                .remove("complete_" + prefKey)
+                .remove("size_" + prefKey)
+                .apply();
         clear();
         if (destination.exists())
             destination.delete();
+    }
+
+    /**
+     * True when the destination contains the complete asset from a previous
+     * run. The size is compared too, so a truncated or replaced file is never
+     * mistaken for a finished download.
+     */
+    public boolean isComplete() {
+        return isComplete(context, prefKey, destination);
+    }
+
+    public static boolean isComplete(Context context, String prefKey, File destination) {
+        if (destination == null || !destination.isFile())
+            return false;
+        SharedPreferences prefs = context.getSharedPreferences("ps1_downloads", Context.MODE_PRIVATE);
+        long size = prefs.getLong("size_" + prefKey, -1L);
+        return prefs.getBoolean("complete_" + prefKey, false)
+                && size > 0L && destination.length() == size;
     }
 
     private void loop() {
@@ -212,6 +234,10 @@ public class DataDownloader implements DownloadTask {
                 if (cancelled)
                     return;
                 if (finished) {
+                    prefs().edit()
+                            .putBoolean("complete_" + prefKey, true)
+                            .putLong("size_" + prefKey, destination.length())
+                            .apply();
                     clear();
                     if (callback != null)
                         callback.onSuccess();

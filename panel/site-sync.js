@@ -38,6 +38,8 @@ function siteFields(settings) {
 
 export function gamePayload(job) {
   const asset = (name) => (job.assets || []).find((item) => item.name === name)?.url || null;
+  const manifestAsset = (job.assets || []).find((item) => /obb\.manifest\.json$/i.test(item.name || ''));
+  const absolute = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url.trim())) ? url.trim() : '';
   return {
     slug: job.slug,
     name: job.name,
@@ -51,7 +53,9 @@ export function gamePayload(job) {
     trailerUrl: job.trailerUrl || '',
     bazaarUrl: job.bazaarUrl || '',
     apkUrl: job.apkUrl || '',
-    obbUrl: job.dataUrl || job.obbUrl || '',
+    // The site worker proxies this value on /data/<slug>. It must be an absolute
+    // URL: a panel-local /api path cannot be fetched from Cloudflare.
+    obbUrl: absolute(job.dataUrl) || absolute(manifestAsset && manifestAsset.url) || absolute(job.obbUrl) || '',
     releaseUrl: job.releaseUrl || '',
     packageName: job.packageName,
     versionCode: job.versionCode,

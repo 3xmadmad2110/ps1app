@@ -223,12 +223,23 @@ public class ChunkedDownloader implements DownloadTask {
 
             String fingerprint = expectedSha + "|" + totalSize + "|" + totalChunks;
             if (!matchesFingerprint(meta, fingerprint)) {
-                boolean leftovers = tmp.exists() || partsDir.exists();
-                deleteQuietly(tmp);
-                deleteQuietly(meta);
-                deleteRecursively(partsDir);
-                if (leftovers)
-                    Log.i(TAG, "manifest changed or unknown leftovers; starting from zero");
+                long existing = tmp.isFile() ? tmp.length() : 0L;
+                // A missing fingerprint file only means the bookkeeping was lost
+                // (process kill, cleaner app). The downloaded bytes are still a
+                // valid resume point and the final sha256 check will reject them
+                // if they belong to an older build. A *different* fingerprint,
+                // however, means the manifest really changed.
+                boolean keepPartial = !meta.isFile() && existing > 0L && existing <= totalSize;
+                if (keepPartial) {
+                    Log.i(TAG, "missing fingerprint; resuming existing partial (" + existing + " bytes)");
+                } else {
+                    boolean leftovers = tmp.exists() || partsDir.exists();
+                    deleteQuietly(tmp);
+                    deleteQuietly(meta);
+                    deleteRecursively(partsDir);
+                    if (leftovers)
+                        Log.i(TAG, "manifest changed or unknown leftovers; starting from zero");
+                }
             }
             writeFingerprint(meta, fingerprint);
             partsDir.mkdirs();

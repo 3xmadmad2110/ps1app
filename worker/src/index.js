@@ -183,6 +183,22 @@ function placeholderCover(slug) {
   });
 }
 
+function manifestFromRelease(releaseUrl) {
+  const text = String(releaseUrl || '').trim();
+  if (!/\/releases\/tag\//.test(text)) return '';
+  return text.replace('/releases/tag/', '/releases/download/') + '/obb.manifest.json';
+}
+
+/**
+ * D1 may hold a panel-local path such as /api/jobs/<slug>/obb (the panel is not
+ * publicly reachable). Fall back to the manifest published on the GitHub release.
+ */
+function upstreamDataUrl(row) {
+  const obb = String((row && row.obb_url) || '').trim();
+  if (/^https?:\/\//i.test(obb)) return obb;
+  return manifestFromRelease(row && row.release_url);
+}
+
 const GAME_COLUMNS = {
   name: 'name',
   description: 'description',
@@ -402,7 +418,7 @@ export default {
           baleId: settings.bale_id || '',
           biosUrl: settings.bios_url || '',
           coverUrl: `${base}/cover/${encodeURIComponent(row.slug)}`,
-          dataUrl: altManifestUrl || altDataUrl || `${base}/data/${encodeURIComponent(row.slug)}`,
+          dataUrl: altManifestUrl || altDataUrl || manifestFromRelease(row.release_url) || `${base}/data/${encodeURIComponent(row.slug)}`,
           altDataUrl,
           altManifestUrl,
           encrypted: Boolean(row.encrypted),
@@ -414,11 +430,12 @@ export default {
       const dataMatch = path.match(/^\/data\/([^/]+)$/);
       if (dataMatch && method === 'GET') {
         const slug = decodeURIComponent(dataMatch[1]);
-        const row = await one(env, 'SELECT obb_url FROM games WHERE slug=?', slug);
-        if (!row || !row.obb_url) return json({ error: 'not found' }, 404);
+        const row = await one(env, 'SELECT obb_url, release_url FROM games WHERE slug=?', slug);
+        const upstreamUrl = upstreamDataUrl(row);
+        if (!upstreamUrl) return json({ error: 'not found' }, 404);
         let upstream;
         try {
-          upstream = await fetch(row.obb_url, { cf: { cacheTtl: 86400, cacheEverything: true } });
+          upstream = await fetch(upstreamUrl, { cf: { cacheTtl: 86400, cacheEverything: true } });
         } catch {
           return json({ error: 'upstream error' }, 502);
         }

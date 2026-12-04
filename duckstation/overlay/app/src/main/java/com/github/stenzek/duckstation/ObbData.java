@@ -113,15 +113,30 @@ public class ObbData {
         }
     }
 
+    /** Progress callback for extraction. Runs on the extracting thread. */
+    public interface Progress {
+        /** @return false to abort the current extraction. */
+        boolean onProgress(long copied, long total);
+    }
+
     public static Extracted extract(File obb, File target) throws Exception {
+        return extract(obb, target, null);
+    }
+
+    public static Extracted extract(File obb, File target, Progress progress) throws Exception {
         Meta meta = readMeta(obb);
         if (!target.exists())
             target.mkdirs();
 
         ZipFile zip = new ZipFile(obb);
         try {
-            File bin = copyEntry(zip, meta.bin, target, meta.encrypted);
-            File cue = copyEntry(zip, meta.cue, target, meta.encrypted);
+            ZipEntry binEntry = zip.getEntry(meta.bin);
+            ZipEntry cueEntry = zip.getEntry(meta.cue);
+            long total = (binEntry != null ? Math.max(0L, binEntry.getSize()) : 0L)
+                    + (cueEntry != null ? Math.max(0L, cueEntry.getSize()) : 0L);
+            long[] copied = new long[]{0L};
+            File bin = copyEntry(zip, meta.bin, target, meta.encrypted, progress, total, copied);
+            File cue = copyEntry(zip, meta.cue, target, meta.encrypted, progress, total, copied);
             if (bin == null)
                 throw new Exception("BIN file not found in OBB: " + meta.bin);
             if (cue == null)
@@ -139,18 +154,30 @@ public class ObbData {
         return md.digest(OBB_SECRET.getBytes("UTF-8"));
     }
 
-    private static File copyEntry(ZipFile zip, String name, File target, boolean encrypted) throws Exception {
+    private static File copyEntry(ZipFile zip, String name, File target, boolean encrypted,
+                                  Progress progress, long total, long[] copied) throws Exception {
         if (name == null || name.trim().isEmpty())
             return null;
         ZipEntry entry = zip.getEntry(name);
         if (entry == null)
             return null;
         File out = new File(target, new File(name).getName());
+        File marker = new File(target, out.getName() + ".ps1done");
+        // A previous run may have been killed after this entry was fully written.
+        // The marker records the source entry checksum so the next launch can skip
+        // decrypting the same multi-hundred-megabyte file again.
+        if (out.isFile() && markerMatches(marker, entry, out.length())) {
+            copied[0] += Math.max(0L, entry.getSize());
+            if (progress != null && !progress.onProgress(copied[0], total))
+                throw new Exception("cancelled");
+            return out;
+        }
         if (!encrypted && out.exists() && out.length() == entry.getSize())
             return out;
 
         InputStream input = zip.getInputStream(entry);
         FileOutputStream output = new FileOutputStream(out);
+        boolean ok = false;
         try {
             if (encrypted) {
                 byte[] iv = new byte[16];
@@ -165,19 +192,73 @@ public class ObbData {
                 CipherInputStream cis = new CipherInputStream(input, cipher);
                 byte[] buffer = new byte[128 * 1024];
                 int read;
-                while ((read = cis.read(buffer)) > 0)
+                while ((read = cis.read(buffer)) > 0) {
                     output.write(buffer, 0, read);
+                    copied[0] += read;
+                    if (progress != null && !progress.onProgress(copied[0], total))
+                        throw new Exception("cancelled");
+                }
                 cis.close();
             } else {
                 byte[] buffer = new byte[128 * 1024];
                 int read;
-                while ((read = input.read(buffer)) > 0)
+                while ((read = input.read(buffer)) > 0) {
                     output.write(buffer, 0, read);
+                    copied[0] += read;
+                    if (progress != null && !progress.onProgress(copied[0], total))
+                        throw new Exception("cancelled");
+                }
             }
+            output.getFD().sync();
+            ok = true;
         } finally {
             output.close();
             input.close();
+            if (!ok)
+                out.delete();
         }
+        writeMarker(marker, entry, out.length());
         return out;
+    }
+
+    private static boolean markerMatches(File marker, ZipEntry entry, long outLength) {
+        if (!marker.isFile())
+            return false;
+        try {
+            String text = readAll(marker);
+            String expected = entry.getCrc() + ":" + entry.getSize() + ":" + outLength;
+            return expected.equals(text);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void writeMarker(File marker, ZipEntry entry, long outLength) {
+        try {
+            FileOutputStream output = new FileOutputStream(marker);
+            try {
+                output.write((entry.getCrc() + ":" + entry.getSize() + ":" + outLength).getBytes("UTF-8"));
+                output.getFD().sync();
+            } finally {
+                output.close();
+            }
+        } catch (Exception ignored) {
+            // The marker is only an optimisation; a missing marker just means one
+            // extra extraction pass.
+        }
+    }
+
+    private static String readAll(File file) throws Exception {
+        InputStream input = new java.io.FileInputStream(file);
+        try {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = input.read(buffer)) > 0)
+                bytes.write(buffer, 0, read);
+            return new String(bytes.toByteArray(), "UTF-8");
+        } finally {
+            input.close();
+        }
     }
 }

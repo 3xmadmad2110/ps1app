@@ -163,6 +163,10 @@ public class GameLauncherActivity extends AppCompatActivity {
     private DownloadTask biosDownloader;
     private DownloadTask activeDownloader;
     private boolean busy;
+    // BIOS import + disc extraction are heavy (hundreds of MB). They run on a
+    // worker thread so the launcher never freezes and Android never shows an ANR.
+    private static volatile boolean setupInProgress;
+    private Thread setupThread;
     private boolean launching;
     private boolean menuOpen;
     private boolean notificationPermissionRequested;
@@ -1211,13 +1215,17 @@ public class GameLauncherActivity extends AppCompatActivity {
         File dir = getObbDir();
         if (dir == null)
             return null;
+        // Reuse any existing OBB of this package, whatever versionCode it was
+        // downloaded with. Otherwise a rebuild would move the target name and
+        // throw away a half-finished download.
+        File existing = ObbData.findObb(this);
+        if (existing != null && existing.isFile() && existing.length() > 0L)
+            return existing;
+
+        // Stable name matching the manifest (main.1.<package>.obb). Never include
+        // the versionCode here: bumping it on every rebuild orphaned partials.
+        String name = "main.1." + getPackageName() + ".obb";
         String url = SiteConfig.dataUrl(this, getString(R.string.ps1_data_url));
-        int versionCode = 1;
-        try {
-            versionCode = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-        } catch (Exception ignored) {
-        }
-        String name = ObbData.expectedName(getPackageName(), versionCode);
         if (url != null && !url.trim().isEmpty()) {
             String candidate = url.substring(url.lastIndexOf('/') + 1);
             if (candidate.endsWith(".obb") && candidate.startsWith("main."))
@@ -1249,7 +1257,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void refreshState() {
-        if (busy || launching)
+        if (busy || launching || setupInProgress)
             return;
         DownloadTask running = DownloadNotificationService.activeDownloader;
         if (running != null && running.isRunning()) {
@@ -1578,7 +1586,7 @@ public class GameLauncherActivity extends AppCompatActivity {
             restoreActiveDownload(running);
             return;
         }
-        if (busy || !hasStoragePermissions())
+        if (busy || setupInProgress || !hasStoragePermissions())
             return;
         if (!hasNotificationPermission() && !notificationPermissionRequested) {
             // The progress bar lives in the notification shade; ask once when
@@ -1647,10 +1655,25 @@ public class GameLauncherActivity extends AppCompatActivity {
         syncDownloadState();
     }
 
+    private boolean biosReady() {
+        try {
+            return AndroidHostInterface.hasInstance()
+                    && AndroidHostInterface.getInstance().hasAnyBIOSImages();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private void startBiosDownload(String url) {
-        if (!busy)
+        if (!busy || setupInProgress)
             return;
         final File zip = biosZipFile();
+        // If the BIOS is already installed, or the pack was fully downloaded on a
+        // previous run, skip the network entirely and go straight to extraction.
+        if (biosReady() || DataDownloader.isComplete(this, "ps1_bios", zip)) {
+            finishSetup(zip);
+            return;
+        }
         setPhase(R.string.ps1_dlg_phase_bios, zip.getName());
         setStatus(getString(R.string.ps1_status_downloading_bios));
         setProgress(-1, -1, -1);
@@ -1662,25 +1685,104 @@ public class GameLauncherActivity extends AppCompatActivity {
         syncDownloadState();
     }
 
-    private void finishSetup(File biosZip) {
-        if (!busy)
+    private void finishSetup(final File biosZip) {
+        if (!busy || setupInProgress)
             return;
-        try {
-            setPhase(R.string.ps1_dlg_phase_import, biosZip.getName());
-            setStatus(getString(R.string.ps1_status_importing_bios));
-            BiosInstaller.install(biosZip);
+        setupInProgress = true;
+        activeDownloader = null;
+        setPhase(R.string.ps1_dlg_phase_import, biosZip.getName());
+        setStatus(getString(R.string.ps1_status_importing_bios));
+        setProgress(-1, -1, -1);
+        syncDownloadState();
+        setupThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                runSetup(biosZip);
+            }
+        }, "ps1-setup");
+        setupThread.setDaemon(true);
+        setupThread.start();
+    }
 
-            File obb = obbFile();
+    /** BIOS import and disc extraction, always off the UI thread. */
+    private void runSetup(File biosZip) {
+        try {
+            if (!biosReady()) {
+                if (biosZip == null || !biosZip.isFile())
+                    throw new Exception("فایل بایوس پیدا نشد");
+                BiosInstaller.install(biosZip);
+            }
+            if (!busy || !setupInProgress)
+                return;
+
+            final File obb = obbFile();
             if (obb == null || !obb.isFile())
                 throw new Exception("دیتای بازی پیدا نشد");
-            setPhase(R.string.ps1_dlg_phase_extract, obb.getName());
-            setStatus(getString(R.string.ps1_status_extracting));
-            ObbData.extract(obb, gameDirectory());
-        } catch (Exception e) {
-            onFailure(String.valueOf(e.getMessage()));
-            return;
-        }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    setPhase(R.string.ps1_dlg_phase_extract, obb.getName());
+                    setStatus(getString(R.string.ps1_status_extracting));
+                    setProgress(-1, -1, -1);
+                }
+            });
 
+            ObbData.extract(obb, gameDirectory(), new ObbData.Progress() {
+                private int lastPercent = -1;
+                private long lastUiReport;
+
+                @Override
+                public boolean onProgress(long copied, long total) {
+                    if (!busy || !setupInProgress)
+                        return false;
+                    final int percent = total > 0L
+                            ? (int) Math.min(100L, copied * 100L / total) : 0;
+                    long now = System.currentTimeMillis();
+                    if (percent == lastPercent || now - lastUiReport < 400L)
+                        return true;
+                    lastPercent = percent;
+                    lastUiReport = now;
+                    DownloadNotificationService.update(getApplicationContext(),
+                            percent, copied, total, 0.0);
+                    final long done = copied;
+                    final long size = total;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            setProgress(percent, done, size);
+                        }
+                    });
+                    return true;
+                }
+            });
+
+            if (!busy || !setupInProgress)
+                return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    onSetupFinished();
+                }
+            });
+        } catch (final Exception e) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    setupInProgress = false;
+                    setupThread = null;
+                    if (!busy)
+                        return;
+                    onFailure(String.valueOf(e.getMessage()));
+                }
+            });
+        }
+    }
+
+    private void onSetupFinished() {
+        if (!setupInProgress)
+            return;
+        setupInProgress = false;
+        setupThread = null;
         DownloadNotificationService.finished(getApplicationContext());
         busy = false;
         activeDownloader = null;
@@ -1692,6 +1794,9 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void cancelDownloads() {
+        // Abort a running extraction as well as any network phase.
+        setupInProgress = false;
+        setupThread = null;
         // Only the active phase owns an unfinished file. Cancelling during the
         // BIOS step must not delete the already-completed 700 MB OBB.
         DownloadTask current = activeDownloader;
