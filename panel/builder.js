@@ -177,6 +177,7 @@ async function dispatch(job) {
     bootstrap_url: site.bootstrapUrl || '',
     site_url: site.siteUrl || '',
     default_bazaar_url: site.defaultBazaarUrl || '',
+    game_bazaar_url: job.bazaarUrl || '',
     app_lock: 'true',
     data_download_url: 'https://github.com/' + config.github.owner + '/' + config.github.repo + '/releases/download/' + job.releaseTag + '/obb.manifest.json',
   });
@@ -215,6 +216,7 @@ async function localBuild(job, release, dir) {
     `-PgameDescription=${job.description || ''}`,
     `-PpackageSuffix=${job.slug}`,
     `-PversionCode=${job.versionCode}`,
+    `-PgameBazaarUrl=${job.bazaarUrl || ''}`,
   ], config.androidDir, (line) => addLog(job.slug, 'build', line));
 
   const apkDir = path.join(config.androidDir, 'app', 'build', 'outputs', 'apk', 'release');

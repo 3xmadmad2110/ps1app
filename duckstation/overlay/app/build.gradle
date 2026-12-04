@@ -15,6 +15,10 @@ def biosDownloadUrl = project.findProperty('biosDownloadUrl') ?: 'https://github
 def bootstrapUrl = project.findProperty('bootstrapUrl') ?: 'https://ps1app-site.networkplus.workers.dev/api/bootstrap'
 def siteUrl = project.findProperty('siteUrl') ?: 'https://farsipsx.newmshop.ir'
 def defaultBazaarUrl = project.findProperty('defaultBazaarUrl') ?: 'https://cafebazaar.ir/'
+// Per-game Café Bazaar page set in the admin panel. It powers the download
+// button, the rating screen and the app-lock dialog; when empty the app falls
+// back to the site-wide default and finally to the package page.
+def gameBazaarUrl = (project.findProperty('gameBazaarUrl') ?: '').toString().trim()
 def appLock = (project.findProperty('appLock') ?: 'true').toString().toBoolean()
 
 def basePackage = 'com.farsipsx.ps1app'
@@ -58,6 +62,7 @@ android {
         // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.
         buildConfigField("String", "GAME_NAME", "\"${escapeJavaString(gameName)}\"")
         buildConfigField("String", "GAME_DESCRIPTION", "\"${escapeJavaString(gameDescription)}\"")
+        buildConfigField("String", "GAME_BAZAAR_URL", "\"${escapeJavaString(gameBazaarUrl)}\"")
         resValue("string", "ps1_data_url", dataDownloadUrl)
         resValue("string", "ps1_bios_url", biosDownloadUrl)
         resValue("string", "ps1_game_slug", gameSlug)

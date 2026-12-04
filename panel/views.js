@@ -89,6 +89,10 @@ export function renderIndex(jobs, config) {
             <input name="slug" id="game-slug" placeholder="god_of_war">
             <small>پکیج نهایی: <span id="package-preview">${esc(config.basePackage)}.</span></small>
           </label>
+          <label>لینک کافه بازار (اختیاری)
+            <input name="bazaar" dir="ltr" placeholder="https://cafebazaar.ir/app/com.farsipsx.ps1app.god_of_war">
+            <small>همان لینکی که در دکمهٔ دانلود، صفحهٔ امتیاز و قفل برنامه استفاده می‌شود.</small>
+          </label>
           <label class="file-field">کاور بازی (برای ساخت APK الزامی)
             <input type="file" name="cover" id="cover-file" accept="image/*">
             <small>کاور انتخابی خودکار روی ریلیز GitHub هم آپلود می‌شود.</small>
@@ -337,7 +341,9 @@ export function renderJob(job, config) {
           <label>سال <input name="year" value="${esc(job.year || '')}"></label>
           <label>پلتفرم <input name="platform" list="platform-options" value="${esc(job.platform || 'پلیاستیشن ۱')}"></label>
           <label>ویدیوی آپارات <input name="trailer" dir="ltr" value="${esc(job.trailerUrl || '')}"></label>
-          <label>کافه بازار <input name="bazaar" dir="ltr" value="${esc(job.bazaarUrl || '')}"></label>
+          <label>کافه بازار <input name="bazaar" dir="ltr" value="${esc(job.bazaarUrl || '')}">
+            <small>دکمهٔ دانلود، صفحهٔ امتیاز و قفل برنامه همگی از همین لینک استفاده می‌کنند.</small>
+          </label>
           <label>لینک دانلود دیتا <input name="dataUrl" dir="ltr" value="${esc(job.dataUrl || '')}"></label>
           <label>لینک کاور <input name="coverUrl" dir="ltr" value="${esc(job.coverUrl || '')}"></label>
           <label class="checkbox-field"><input type="checkbox" name="lock" checked disabled> 🔒 قفل برنامه (همیشه فعال)</label>

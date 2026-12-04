@@ -43,6 +43,10 @@ on:
         description: 'Default Café Bazaar URL for the app'
         required: false
         type: string
+      game_bazaar_url:
+        description: 'Per-game Café Bazaar page set in the admin panel'
+        required: false
+        type: string
       data_download_url:
         description: 'Chunked OBB manifest URL (obb.manifest.json)'
         required: false
@@ -65,6 +69,7 @@ env:
   BOOTSTRAP_URL: ${{ inputs.bootstrap_url }}
   SITE_URL: ${{ inputs.site_url }}
   DEFAULT_BAZAAR_URL: ${{ inputs.default_bazaar_url }}
+  GAME_BAZAAR_URL: ${{ inputs.game_bazaar_url }}
   # App lock is a permanent policy: every game build is locked to Café Bazaar,
   # regardless of any workflow input or panel state.
   APP_LOCK: 'true'
@@ -194,6 +199,7 @@ jobs:
             -PbootstrapUrl="$BOOTSTRAP_URL" \
             -PsiteUrl="$SITE_URL" \
             -PdefaultBazaarUrl="$DEFAULT_BAZAAR_URL" \
+            -PgameBazaarUrl="$GAME_BAZAAR_URL" \
             -PappLock="$APP_LOCK" \
             --no-daemon --stacktrace
 

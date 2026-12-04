@@ -19,6 +19,10 @@ on:
         description: 'About text shown inside the app'
         required: false
         type: string
+      game_bazaar_url:
+        description: 'Per-game Café Bazaar page set in the admin panel'
+        required: false
+        type: string
       package_suffix:
         description: 'Suffix appended to com.farsipsx.ps1app'
         required: true
@@ -40,6 +44,7 @@ env:
   GAME_SLUG: ${{ inputs.slug }}
   GAME_NAME: ${{ inputs.game_name }}
   GAME_DESCRIPTION: ${{ inputs.game_description }}
+  GAME_BAZAAR_URL: ${{ inputs.game_bazaar_url }}
   PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
   VERSION_CODE: ${{ inputs.version_code }}
   RELEASE_TAG: ${{ inputs.release_tag }}
@@ -167,6 +172,7 @@ jobs:
             -PversionCode="$VERSION_CODE" \
             -PdataDownloadUrl="$DATA_URL" \
             -PbiosDownloadUrl="$BIOS_URL" \
+            -PgameBazaarUrl="$GAME_BAZAAR_URL" \
             --no-daemon --stacktrace
 
       - name: Upload test APK artifact (no release changes)

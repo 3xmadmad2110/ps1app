@@ -256,7 +256,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         String site = SiteConfig.siteUrl(this);
         if (site == null || site.trim().isEmpty()) site = "https://farsipsx.ir";
         final String siteUrl = site.trim();
-        final String bazaarUrl = "https://cafebazaar.ir/app/" + getPackageName();
+        final String bazaarUrl = SiteConfig.gameBazaarUrl(this);
         final boolean[] unlockTriggered = {false};
         final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("قفل برنامه")
@@ -570,7 +570,7 @@ public class GameLauncherActivity extends AppCompatActivity {
             public void onClick(View v) {
                 String url = detailBazaarUrl;
                 if (url == null || url.trim().isEmpty())
-                    url = SiteConfig.bazaarUrl(GameLauncherActivity.this);
+                    url = SiteConfig.gameBazaarUrl(GameLauncherActivity.this);
                 openUrl(url);
             }
         });
@@ -753,7 +753,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         rateGo.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openUrl(SiteConfig.bazaarUrl(GameLauncherActivity.this));
+                openUrl(SiteConfig.gameBazaarUrl(GameLauncherActivity.this));
             }
         });
         findViewById(R.id.ps1_rate_later).setOnClickListener(new View.OnClickListener() {
@@ -939,8 +939,9 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void openStoreDetail(StoreGame game) {
-        detailBazaarUrl = game.bazaarUrl.isEmpty()
-                ? SiteConfig.bazaarUrl(this) : game.bazaarUrl;
+        String catalogBazaarUrl = game.bazaarUrl == null ? "" : game.bazaarUrl.trim();
+        detailBazaarUrl = (!catalogBazaarUrl.isEmpty() && !SiteConfig.isBazaarHome(catalogBazaarUrl))
+                ? catalogBazaarUrl : SiteConfig.gameBazaarUrl(this);
         detailTitle.setText(game.name);
 
         String platform = game.platformLine();

@@ -27,6 +27,7 @@ public final class SiteConfig {
     private static final String TAG = "PS1SiteConfig";
     private static final String KEY_SITE_URL = "ps1_site_url";
     private static final String KEY_BAZAAR_URL = "ps1_bazaar_url";
+    private static final String KEY_GAME_BAZAAR_URL = "ps1_game_bazaar_url";
     private static final String KEY_SITE_TITLE = "ps1_site_title";
     private static final String KEY_TELEGRAM_ID = "ps1_telegram_id";
     private static final String KEY_BALE_ID = "ps1_bale_id";
@@ -131,6 +132,50 @@ public final class SiteConfig {
         return fallback.trim().isEmpty() ? "https://cafebazaar.ir/" : fallback.trim();
     }
 
+    /**
+     * Per-game Café Bazaar page configured in the admin panel. The download
+     * button, the rating screen and the app-lock dialog all use this one link.
+     * A runtime value received from the site wins, then the value baked at
+     * build time, then the site-wide default, then the package page.
+     */
+    public static String gameBazaarUrl(Context context) {
+        String saved = prefs(context).getString(KEY_GAME_BAZAAR_URL, "");
+        if (saved != null && !saved.trim().isEmpty() && !isBazaarHome(saved))
+            return normalizeBazaarUrl(saved);
+        String baked = "";
+        try {
+            baked = BuildConfig.GAME_BAZAAR_URL;
+        } catch (Exception ignored) {
+        }
+        if (baked != null && !baked.trim().isEmpty() && !isBazaarHome(baked))
+            return normalizeBazaarUrl(baked);
+        String siteWide = bazaarUrl(context);
+        if (siteWide != null && !siteWide.trim().isEmpty() && !isBazaarHome(siteWide))
+            return normalizeBazaarUrl(siteWide);
+        return "https://cafebazaar.ir/app/" + context.getPackageName();
+    }
+
+    /** True when the link is only the Café Bazaar home page, not a game page. */
+    public static boolean isBazaarHome(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) return true;
+        String lower = value.toLowerCase().replaceFirst("^https?://", "").replaceFirst("/+$", "");
+        return lower.equals("cafebazaar.ir") || lower.equals("www.cafebazaar.ir");
+    }
+
+    /** Accepts full URLs, bare domains and bare package names from the panel. */
+    private static String normalizeBazaarUrl(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) return value;
+        String lower = value.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return value;
+        if (lower.startsWith("cafebazaar.ir/") || lower.startsWith("www.cafebazaar.ir/"))
+            return "https://" + value;
+        if (value.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
+            return "https://cafebazaar.ir/app/" + value;
+        return "https://" + value;
+    }
+
     public static String telegramId(Context context) {
         String saved = prefs(context).getString(KEY_TELEGRAM_ID, "");
         return saved == null ? "" : saved.trim();
@@ -208,6 +253,8 @@ public final class SiteConfig {
                     if (!dataUrl.isEmpty()) editor.putString(KEY_DATA_URL, dataUrl);
                     String coverUrl = json.optString("coverUrl", "");
                     if (!coverUrl.isEmpty()) editor.putString(KEY_COVER_URL, coverUrl);
+                    if (json.has("bazaarUrl"))
+                        editor.putString(KEY_GAME_BAZAAR_URL, json.optString("bazaarUrl", "").trim());
                     // پنل ادمین ممکن است لینک جایگزین را بعداً خالی کند؛ همان خالی بودن هم ذخیره شود.
                     if (json.has("altDataUrl"))
                         editor.putString(KEY_ALT_DATA_URL, json.optString("altDataUrl", "").trim());
