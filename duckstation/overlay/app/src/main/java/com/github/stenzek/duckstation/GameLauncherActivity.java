@@ -23,6 +23,7 @@ import android.os.Handler;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -69,6 +70,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     // به‌صورت محلی روی همین نصب باز می‌شود؛ فایل APK همچنان قفل‌شده می‌ماند.
     private static final String KEY_APP_LOCK_DEVICE_BYPASS = "ps1_app_lock_device_bypass";
     private static final String KEY_UPDATE_PROMPTED_VERSION = "ps1_update_prompted_version";
+    private static final String TAG = "PS1Launcher";
     private static final String APP_LOCK_DEVICE_PASSWORD = "2110";
     private static final long APP_LOCK_UNLOCK_HOLD_MS = 10000L;
     private static final int[] GFX_RESOLUTION_SCALE = {1, 2, 3};
@@ -510,7 +512,9 @@ public class GameLauncherActivity extends AppCompatActivity {
         String name = SiteConfig.installedVersionName(this);
         if (name == null || name.trim().isEmpty())
             name = String.valueOf(code);
-        menuVersionView.setText("نسخهٔ فعلی: " + name + "  •  بیلد " + code);
+        String text = "نسخهٔ فعلی: " + name + "  •  بیلد " + code;
+        menuVersionView.setText(text);
+        Log.i(TAG, "menu version -> " + text);
     }
 
     private void applyUpdateState(int remoteCode, String apkUrl) {
@@ -518,6 +522,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         latestApkUrl = apkUrl == null ? "" : apkUrl.trim();
         int installed = SiteConfig.installedVersionCode(this);
         boolean available = latestVersionCode > installed && !latestApkUrl.isEmpty();
+        Log.i(TAG, "update check -> installed=" + installed + " latest=" + latestVersionCode
+                + " available=" + available + " apk=" + latestApkUrl);
         if (updateButton != null) {
             updateButton.setVisibility(available ? View.VISIBLE : View.GONE);
             if (available) {
@@ -1447,8 +1453,11 @@ public class GameLauncherActivity extends AppCompatActivity {
         // اول فایل دیتای موجود (حتی با شمارهٔ نسخهٔ قبلی) پیدا می‌شود تا
         // بروزرسانی APK باعث دانلود دوبارهٔ دیتای حجیم نشود.
         File existing = ObbData.findObb(this);
-        if (existing != null)
+        if (existing != null) {
+            Log.i(TAG, "obb found -> " + existing.getName() + " (" + existing.length() + " bytes)");
             return existing;
+        }
+        Log.i(TAG, "obb missing in " + dir.getAbsolutePath());
         String url = SiteConfig.dataUrl(this, getString(R.string.ps1_data_url));
         int versionCode = 1;
         try {
