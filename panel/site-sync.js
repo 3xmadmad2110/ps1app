@@ -48,6 +48,7 @@ export function gamePayload(job) {
   return {
     slug: job.slug,
     name: job.name,
+    nameFa: job.nameFa || '',
     description: job.description || '',
     genre: job.genre || '',
     year: job.year || '',

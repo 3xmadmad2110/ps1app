@@ -58,6 +58,8 @@ const sharedCss = `
   .card img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#0e1422}
   .card .body{padding:13px 15px 17px}
   .card h3{margin:0;font-size:17px}
+  .name-fa{color:var(--gold);font-size:12px;font-weight:700;line-height:1.6;margin-top:2px}
+  .detail .name-fa{font-size:14px;margin:0 0 10px}
   .card .meta{color:var(--muted);font-size:12px;margin-top:4px}
   .tag{display:inline-block;font-size:11px;border-radius:999px;padding:2px 9px;
     background:rgba(109,94,252,.18);color:#c4bcff;margin-left:5px}
@@ -150,6 +152,7 @@ export function renderSite(settings) {
     <img id="d-cover" alt="کاور بازی">
     <div>
       <h2 id="d-title"></h2>
+      <div class="name-fa" id="d-title-fa"></div>
       <div id="d-tags"></div>
       <p id="d-desc"></p>
     </div>
@@ -219,7 +222,7 @@ export function renderSite(settings) {
   function render(){
     var q = ($('search').value||'').trim().toLowerCase();
     var list = state.games.filter(function(g){
-      var matchesQuery = !q || (g.name||'').toLowerCase().indexOf(q)>=0 || (g.genre||'').toLowerCase().indexOf(q)>=0 || (g.platform||'').toLowerCase().indexOf(q)>=0;
+      var matchesQuery = !q || (g.name||'').toLowerCase().indexOf(q)>=0 || (g.nameFa||'').toLowerCase().indexOf(q)>=0 || (g.genre||'').toLowerCase().indexOf(q)>=0 || (g.platform||'').toLowerCase().indexOf(q)>=0;
       var matchesPlatform = !state.platform || (g.platform||'پلیاستیشن ۱')===state.platform;
       var matchesGenre = !state.genre || g.genre===state.genre;
       return matchesQuery && matchesPlatform && matchesGenre;
@@ -229,6 +232,7 @@ export function renderSite(settings) {
       return '<article class="card" data-slug="'+esc(g.slug)+'">'+
         '<img src="'+esc(g.cover)+'" alt="" loading="lazy">'+
         '<div class="body"><h3>'+esc(g.name)+'</h3>'+
+        (g.nameFa?'<div class="name-fa">'+esc(g.nameFa)+'</div>':'')+
         '<div class="meta">'+esc(g.platform||'پلیاستیشن ۱')+(g.year?' · '+esc(g.year):'')+
         (g.genre?' · '+esc(g.genre):'')+'</div></div></article>';
     }).join('') : '<div class="empty">بازیای یافت نشد.</div>';
@@ -241,6 +245,8 @@ export function renderSite(settings) {
     if(!g) return;
     $('d-cover').src = g.cover;
     $('d-title').textContent = g.name;
+    $('d-title-fa').textContent = g.nameFa || '';
+    $('d-title-fa').style.display = g.nameFa ? '' : 'none';
     $('d-tags').innerHTML = '<span class="tag">'+esc(g.platform||'پلیاستیشن ۱')+'</span>'+
       (g.genre?'<span class="tag">'+esc(g.genre)+'</span>':'')+
       (g.year?'<span class="tag">'+esc(g.year)+'</span>':'')+
@@ -465,7 +471,7 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
       $('game-count').textContent=games.length;
       $('admin-games').innerHTML=games.map(function(g){
         return '<tr data-slug="'+esc(g.slug)+'">'+
-          '<td><input data-f="name" value="'+esc(g.name)+'"><textarea data-f="description" rows="2">'+esc(g.description)+'</textarea>'+
+          '<td><input data-f="name" value="'+esc(g.name)+'"><input data-f="nameFa" value="'+esc(g.nameFa||'')+'" placeholder="نام فارسی" style="margin-top:6px"><textarea data-f="description" rows="2">'+esc(g.description)+'</textarea>'+
           '<select data-f="genre">'+optionsFor('genre',g.genre||'')+'</select><input data-f="year" value="'+esc(g.year)+'" placeholder="سال">'+
           '<input data-f="coverUrl" value="'+esc(g.coverUrl||'')+'" placeholder="لینک کاور (اختیاری)" dir="ltr">'+
           '<input data-f="obbUrl" value="'+esc(g.obbUrl||'')+'" placeholder="لینک دانلود دیتا (اختیاری)" dir="ltr">'+

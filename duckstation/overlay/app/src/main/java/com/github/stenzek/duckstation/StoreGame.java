@@ -9,6 +9,7 @@ import org.json.JSONObject;
 public final class StoreGame {
     public final String slug;
     public final String name;
+    public final String nameFa;
     public final String description;
     public final String genre;
     public final String year;
@@ -16,10 +17,11 @@ public final class StoreGame {
     public final String coverUrl;
     public final String bazaarUrl;
 
-    private StoreGame(String slug, String name, String description, String genre,
+    private StoreGame(String slug, String name, String nameFa, String description, String genre,
                       String year, String platform, String coverUrl, String bazaarUrl) {
         this.slug = slug;
         this.name = name;
+        this.nameFa = nameFa;
         this.description = description;
         this.genre = genre;
         this.year = year;
@@ -43,6 +45,7 @@ public final class StoreGame {
         return new StoreGame(
                 slug,
                 name,
+                value(json, "nameFa"),
                 value(json, "description"),
                 value(json, "genre"),
                 value(json, "year"),

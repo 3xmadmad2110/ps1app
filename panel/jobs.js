@@ -19,6 +19,7 @@ function ensure() {
     for (const job of cache) {
       if (job.appLock !== true) { job.appLock = true; changed = true; }
       if (job.encrypt !== true) { job.encrypt = true; changed = true; }
+      if (typeof job.nameFa !== 'string') { job.nameFa = ''; changed = true; }
     }
     if (changed) persist();
   }
@@ -66,6 +67,7 @@ export function createJob(data) {
   const job = {
     slug: data.slug,
     name: data.name,
+    nameFa: data.nameFa || '',
     packageName: data.packageName,
     versionCode: data.versionCode,
     description: data.description || '',

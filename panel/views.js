@@ -53,7 +53,7 @@ function shell(title, body, config) {
 export function renderIndex(jobs, config) {
   const rows = jobs.length ? jobs.map((job) => `
     <tr>
-      <td><a href="/jobs/${encodeURIComponent(job.slug)}"><strong>${esc(job.name)}</strong></a><div class="sub">${esc(job.packageName)}</div></td>
+      <td><a href="/jobs/${encodeURIComponent(job.slug)}"><strong>${esc(job.name)}</strong></a>${job.nameFa ? `<div class="fa-name">${esc(job.nameFa)}</div>` : ''}<div class="sub">${esc(job.packageName)}</div></td>
       <td>${esc(job.platform || 'پلیاستیشن ۱')}</td>
       <td>${badge(job.status)}</td>
       <td class="num">${size(job.files?.bin?.size)}</td>
@@ -84,6 +84,10 @@ export function renderIndex(jobs, config) {
         <div class="grid">
           <label>نام بازی
             <input name="name" id="game-name" required placeholder="مثال: God of War">
+          </label>
+          <label>نام فارسی بازی
+            <input name="nameFa" id="game-name-fa" placeholder="مثال: خدای جنگ">
+            <small>زیر نام انگلیسی در اپ و سایت، با رنگ زرد و فونت کوچک‌تر نمایش داده می‌شود.</small>
           </label>
           <label>پسوند پکیج (اختیاری)
             <input name="slug" id="game-slug" placeholder="god_of_war">
@@ -153,7 +157,7 @@ export function renderIndex(jobs, config) {
           ${jobs.map((job) => `
             <label class="bulk-item">
               <input type="checkbox" class="bulk-check" value="${esc(job.slug)}">
-              <span>🔒 ${esc(job.name)} <small>(${esc(job.platform || 'پلیاستیشن ۱')})</small></span>
+              <span>🔒 ${esc(job.name)}${job.nameFa ? ` <small class="fa-name">${esc(job.nameFa)}</small>` : ''} <small>(${esc(job.platform || 'پلیاستیشن ۱')})</small></span>
             </label>`).join('')}
         </div>
         <div class="actions">
@@ -303,6 +307,7 @@ export function renderJob(job, config) {
     <section class="card detail-head">
       <div>
         <h1>${esc(job.name)} ${badge(job.status)}</h1>
+        ${job.nameFa ? `<div class="fa-name fa-name-lg">${esc(job.nameFa)}</div>` : ''}
         <p class="step">${esc(job.step || '')}</p>
         ${job.error ? `<div class="error-box">${esc(job.error)}</div>` : ''}
       </div>
@@ -319,6 +324,7 @@ export function renderJob(job, config) {
     <section class="card">
       <h2>اطلاعات بسته</h2>
       <div class="info-grid">
+        <div><label>نام فارسی</label><strong>${esc(job.nameFa || '—')}</strong></div>
         <div><label>پکیج نهایی</label><strong dir="ltr">${esc(job.packageName)}</strong></div>
         <div><label>پسوند اضافه شده</label><strong dir="ltr">.${esc(job.slug)}</strong></div>
         <div><label>نسخه</label><strong>${job.versionCode}</strong></div>
@@ -338,6 +344,7 @@ export function renderJob(job, config) {
       <form id="edit-form" method="post" action="/api/jobs/${encodeURIComponent(job.slug)}/edit" enctype="multipart/form-data">
         <div class="grid">
           <label>نام بازی <input name="name" value="${esc(job.name)}"></label>
+          <label>نام فارسی بازی <input name="nameFa" value="${esc(job.nameFa || '')}"></label>
           <label>ژانر <input name="genre" value="${esc(job.genre || '')}"></label>
           <label>سال <input name="year" value="${esc(job.year || '')}"></label>
           <label>پلتفرم <input name="platform" list="platform-options" value="${esc(job.platform || 'پلیاستیشن ۱')}"></label>

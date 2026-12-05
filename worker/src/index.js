@@ -49,6 +49,19 @@ async function run(env, sql, ...params) {
   return env.DB.prepare(sql).bind(...params).run();
 }
 
+// D1 migrations are also applied from the CLI, but this guard keeps an older
+// database working after a worker deploy until the migration is executed.
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  const columns = await rows(env, 'PRAGMA table_info(games)');
+  if (Array.isArray(columns) && columns.length
+      && !columns.some((column) => column.name === 'name_fa')) {
+    await run(env, "ALTER TABLE games ADD COLUMN name_fa TEXT NOT NULL DEFAULT ''");
+  }
+  schemaReady = true;
+}
+
 async function getSettings(env) {
   const list = await rows(env, 'SELECT key, value FROM settings');
   const out = {};
@@ -154,6 +167,7 @@ function publicGame(row, settings) {
   return {
     slug: row.slug,
     name: row.name,
+    nameFa: row.name_fa || '',
     description: row.description || '',
     genre: row.genre || '',
     year: row.year || '',
@@ -201,6 +215,7 @@ function upstreamDataUrl(row) {
 
 const GAME_COLUMNS = {
   name: 'name',
+  nameFa: 'name_fa',
   description: 'description',
   genre: 'genre',
   year: 'year',
@@ -229,7 +244,7 @@ function sanitizeGamePatch(input) {
     let value = input[key];
     if (['published', 'featured', 'encrypted', 'appLock'].includes(key)) value = value ? 1 : 0;
     if (key === 'versionCode' || key === 'sortOrder') value = Number.parseInt(value, 10) || 0;
-    if (['name', 'description', 'genre', 'year', 'platform', 'coverUrl', 'trailerUrl', 'bazaarUrl', 'apkUrl', 'obbUrl', 'altDataUrl', 'altManifestUrl', 'releaseUrl', 'packageName'].includes(key)) {
+    if (['name', 'nameFa', 'description', 'genre', 'year', 'platform', 'coverUrl', 'trailerUrl', 'bazaarUrl', 'apkUrl', 'obbUrl', 'altDataUrl', 'altManifestUrl', 'releaseUrl', 'packageName'].includes(key)) {
       value = String(value ?? '').trim();
     }
     patch[column] = value;
@@ -312,6 +327,7 @@ async function handleAdminApi(request, env, path) {
     return json(list.map((row) => ({
       slug: row.slug,
       name: row.name,
+      nameFa: row.name_fa || '',
       description: row.description,
       genre: row.genre,
       year: row.year,
@@ -369,6 +385,7 @@ export default {
     const url = new URL(request.url);
     const path = decodeURIComponent(url.pathname);
     const method = request.method;
+    await ensureSchema(env).catch(() => {});
     const settings = await getSettings(env).catch(() => ({}));
 
     try {

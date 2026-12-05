@@ -4,6 +4,7 @@ import java.util.Properties
 
 def gameSlug = project.findProperty('gameSlug') ?: 'base'
 def gameName = project.findProperty('gameName') ?: 'PS1App'
+def gameNameFa = (project.findProperty('gameNameFa') ?: '').toString().trim()
 def gameDescription = (project.findProperty('gameDescription') ?: '').toString().trim()
 if (gameDescription.isEmpty()) {
     gameDescription = 'دربارهٔ این بازی به‌زودی اضافه می‌شود.'
@@ -61,6 +62,7 @@ android {
         manifestPlaceholders = [appName: gameName]
         // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.
         buildConfigField("String", "GAME_NAME", "\"${escapeJavaString(gameName)}\"")
+        buildConfigField("String", "GAME_NAME_FA", "\"${escapeJavaString(gameNameFa)}\"")
         buildConfigField("String", "GAME_DESCRIPTION", "\"${escapeJavaString(gameDescription)}\"")
         buildConfigField("String", "GAME_BAZAAR_URL", "\"${escapeJavaString(gameBazaarUrl)}\"")
         resValue("string", "ps1_data_url", dataDownloadUrl)

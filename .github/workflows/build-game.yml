@@ -15,6 +15,10 @@ on:
         description: 'Game name shown in the launcher'
         required: true
         type: string
+      game_name_fa:
+        description: 'Persian game name shown under the English name'
+        required: false
+        type: string
       game_description:
         description: 'About text shown inside the app'
         required: false
@@ -62,6 +66,7 @@ permissions:
 env:
   GAME_SLUG: ${{ inputs.slug }}
   GAME_NAME: ${{ inputs.game_name }}
+  GAME_NAME_FA: ${{ inputs.game_name_fa }}
   GAME_DESCRIPTION: ${{ inputs.game_description }}
   PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
   VERSION_CODE: ${{ inputs.version_code }}
@@ -191,6 +196,7 @@ jobs:
           ./gradlew :app:assembleRelease \
             -PgameSlug="$GAME_SLUG" \
             -PgameName="$GAME_NAME" \
+            -PgameNameFa="$GAME_NAME_FA" \
             -PgameDescription="$GAME_DESCRIPTION" \
             -PpackageSuffix="$PACKAGE_SUFFIX" \
             -PversionCode="$VERSION_CODE" \

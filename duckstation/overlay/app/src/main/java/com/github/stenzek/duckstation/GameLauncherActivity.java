@@ -82,6 +82,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private FrameLayout coverFrame;
     private GlassGlareView coverGlare;
     private TextView gameNameView;
+    private TextView gameNameFaView;
     private Button playButton;
     private Button downloadButton;
     private Button settingsButton;
@@ -103,6 +104,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private FrameLayout detailView;
     private ImageView detailCover;
     private TextView detailTitle;
+    private TextView detailTitleFa;
     private TextView[] detailMetas;
     private TextView detailDesc;
     private Button detailBazaar;
@@ -219,6 +221,7 @@ public class GameLauncherActivity extends AppCompatActivity {
 
         bindViews();
         gameNameView.setText(BuildConfig.GAME_NAME);
+        setPersianName(gameNameFaView, BuildConfig.GAME_NAME_FA);
         setStatus(getString(R.string.ps1_status_need_data));
 
         setupLauncherButtons();
@@ -375,6 +378,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         coverView = findViewById(R.id.ps1_cover);
         coverFrame = findViewById(R.id.ps1_cover_click);
         gameNameView = findViewById(R.id.ps1_game_name);
+        gameNameFaView = findViewById(R.id.ps1_game_name_fa);
         playButton = findViewById(R.id.ps1_btn_play);
         downloadButton = findViewById(R.id.ps1_btn_download);
         settingsButton = findViewById(R.id.ps1_btn_settings);
@@ -398,6 +402,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         detailView = findViewById(R.id.ps1_detail);
         detailCover = findViewById(R.id.ps1_detail_cover);
         detailTitle = findViewById(R.id.ps1_detail_title);
+        detailTitleFa = findViewById(R.id.ps1_detail_title_fa);
         detailMetas = new TextView[]{
                 findViewById(R.id.ps1_detail_meta1), findViewById(R.id.ps1_detail_meta2),
                 findViewById(R.id.ps1_detail_meta3), findViewById(R.id.ps1_detail_meta4)};
@@ -1042,6 +1047,22 @@ public class GameLauncherActivity extends AppCompatActivity {
 
         card.addView(image);
         card.addView(label);
+
+        String nameFa = game.nameFa == null ? "" : game.nameFa.trim();
+        if (!nameFa.isEmpty()) {
+            TextView labelFa = new TextView(this);
+            labelFa.setText(nameFa);
+            labelFa.setGravity(Gravity.CENTER);
+            labelFa.setTextColor(0xFFfbbf24);
+            labelFa.setTextSize(10);
+            labelFa.setSingleLine(true);
+            labelFa.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams labelFaLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            labelFaLp.topMargin = (int) dp(1);
+            labelFa.setLayoutParams(labelFaLp);
+            card.addView(labelFa);
+        }
         return card;
     }
 
@@ -1049,6 +1070,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         detailFromStore = false;
         detailBazaarUrl = null;
         detailTitle.setText(BuildConfig.GAME_NAME);
+        setPersianName(detailTitleFa, BuildConfig.GAME_NAME_FA);
         detailMetas[0].setText(R.string.ps1_detail_platform);
         detailMetas[1].setText(R.string.ps1_detail_disc);
         detailMetas[1].setTextColor(0xFFe8edf7);
@@ -1072,6 +1094,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         detailBazaarUrl = (!catalogBazaarUrl.isEmpty() && !SiteConfig.isBazaarHome(catalogBazaarUrl))
                 ? catalogBazaarUrl : SiteConfig.gameBazaarUrl(this);
         detailTitle.setText(game.name);
+        setPersianName(detailTitleFa, game.nameFa);
 
         String platform = game.platformLine();
         detailMetas[0].setText(platform.isEmpty()
@@ -2289,6 +2312,20 @@ public class GameLauncherActivity extends AppCompatActivity {
             }
         }
         return new String(chars);
+    }
+
+    /** Shows the Persian name under the English one, or hides the row when empty. */
+    private void setPersianName(TextView view, String name) {
+        if (view == null)
+            return;
+        String text = name == null ? "" : name.trim();
+        if (text.isEmpty()) {
+            view.setText("");
+            view.setVisibility(View.GONE);
+        } else {
+            view.setText(text);
+            view.setVisibility(View.VISIBLE);
+        }
     }
 
     private float dp(float value) {

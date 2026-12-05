@@ -326,15 +326,36 @@ async function resolveGameBazaarUrl(job) {
   return local;
 }
 
+/**
+ * شمارهٔ اجرای تازه‌ساخته‌شده را پیدا می‌کند تا شکست/موفقیت دقیقاً به همان
+ * بیلد نسبت داده شود. بدون این، یک اجرای ناموفق در repo همهٔ کارها را
+ * به اشتباه «شکست‌خورده» علامت می‌زد.
+ */
+async function waitForBuildRun(since) {
+  for (let i = 0; i < 8; i += 1) {
+    try {
+      const runs = await gh.listWorkflowRuns();
+      const match = runs.find((run) => run.created_at && Date.parse(run.created_at) >= since - 5000);
+      if (match) return match.id;
+    } catch {
+      // شبکهٔ GitHub ممکن است لحظه‌ای در دسترس نباشد؛ دوباره تلاش می‌کنیم.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  }
+  return null;
+}
+
 async function dispatch(job) {
   const site = getSiteSettings();
   const bazaarUrl = await resolveGameBazaarUrl(job);
   // زمان شروع بیلد ذخیره می‌شود تا فقط APK تازه‌آپلودشده پذیرفته شود،
   // نه فایل قدیمی همان ریلیز که از قبل منتشر شده است.
-  updateJob(job.slug, { buildStartedAt: new Date().toISOString() });
+  const startedAt = Date.now();
+  updateJob(job.slug, { buildStartedAt: new Date(startedAt).toISOString(), buildRunId: null });
   await gh.dispatchWorkflow({
     slug: job.slug,
     game_name: job.name,
+    game_name_fa: job.nameFa || '',
     game_description: job.description || '',
     package_suffix: job.slug,
     version_code: String(job.versionCode),
@@ -346,6 +367,8 @@ async function dispatch(job) {
     app_lock: 'true',
     data_download_url: 'https://github.com/' + config.github.owner + '/' + config.github.repo + '/releases/download/' + job.releaseTag + '/obb.manifest.json',
   });
+  const runId = await waitForBuildRun(startedAt);
+  if (runId) updateJob(job.slug, { buildRunId: runId });
   addLog(job.slug, 'info', 'GitHub Actions برای ساخت APK ارسال شد');
   scheduleReleaseRefresh(job.slug);
 }
@@ -401,6 +424,7 @@ async function localBuild(job, release, dir) {
     ':app:assembleRelease',
     `-PgameSlug=${job.slug}`,
     `-PgameName=${job.name}`,
+    `-PgameNameFa=${job.nameFa || ''}`,
     `-PgameDescription=${job.description || ''}`,
     `-PpackageSuffix=${job.slug}`,
     `-PversionCode=${job.versionCode}`,
@@ -437,6 +461,7 @@ export async function prepareJob(slug) {
 
     const meta = {
       gameName: job.name,
+      gameNameFa: job.nameFa || '',
       slug: job.slug,
       packageName: job.packageName,
       versionCode: job.versionCode,
@@ -656,12 +681,13 @@ export async function refreshJob(slug) {
       }
     }
     const runs = await gh.listWorkflowRuns();
-    if (runs.length && runs[0].conclusion === 'failure') {
+    const ownRun = job.buildRunId ? runs.find((run) => run.id === job.buildRunId) : null;
+    if (ownRun && ownRun.status === 'completed' && ownRun.conclusion === 'failure') {
       return updateJob(slug, {
         status: 'failed',
         step: 'ساخت در GitHub Actions شکست خورد',
-        error: ` workflow run: ${runs[0].html_url}`,
-      }, { level: 'error', message: `ساخت شکست خورد: ${runs[0].html_url}` });
+        error: ` workflow run: ${ownRun.html_url}`,
+      }, { level: 'error', message: `ساخت شکست خورد: ${ownRun.html_url}` });
     }
   } catch (error) {
     addLog(slug, 'warn', `بهروزرسانی وضعیت ناموفق: ${error.message}`);

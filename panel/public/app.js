@@ -283,6 +283,7 @@ async function startCreateChunked(formData) {
     const body = {
       id: result.id,
       name: (formData.get('name') || '').trim(),
+      nameFa: (formData.get('nameFa') || '').trim(),
       slug: (formData.get('slug') || '').trim(),
       cueText,
       cueName: (cue instanceof File) ? cue.name : (bin.name.replace(/\.(bin|img)$/i, '') + '.cue'),

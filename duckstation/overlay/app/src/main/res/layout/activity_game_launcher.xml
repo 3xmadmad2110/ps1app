@@ -67,7 +67,7 @@
 
             <View
                 android:layout_width="match_parent"
-                android:layout_height="18dp" />
+                android:layout_height="8dp" />
 
             <FrameLayout
                 android:id="@+id/ps1_cover_click"
@@ -91,22 +91,37 @@
                 android:id="@+id/ps1_game_name"
                 android:layout_width="match_parent"
                 android:layout_height="21dp"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="8dp"
+                android:ellipsize="end"
                 android:gravity="center"
                 android:shadowColor="#000000"
                 android:shadowDx="0"
                 android:shadowDy="2"
                 android:shadowRadius="9"
+                android:singleLine="true"
                 android:textColor="#e8edf7"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/ps1_game_name_fa"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:singleLine="true"
+                android:textColor="#fbbf24"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/ps1_button_row"
                 android:layout_width="294dp"
                 android:layout_height="38dp"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="13dp"
                 android:gravity="center"
                 android:orientation="horizontal">
 
@@ -174,7 +189,7 @@
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
-                android:layout_height="107dp"
+                android:layout_height="124dp"
                 android:layout_marginTop="10dp"
                 android:scrollbars="none">
 
@@ -582,9 +597,20 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/ps1_game_name_fa"
-                    android:textColor="#fbbf24"
+                    android:textColor="#e8edf7"
                     android:textSize="18sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/ps1_detail_title_fa"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center"
+                    android:textColor="#fbbf24"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"

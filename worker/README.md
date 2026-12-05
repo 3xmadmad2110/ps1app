@@ -14,6 +14,7 @@
 - `migrations/0005_app_config.sql` — تنظیمات پویای اپ
 - `migrations/0006_contact_ids.sql` — آیدی تلگرام و بله برای بخش ارتباط با ما
 - `migrations/0007_alt_sources.sql` — لینک جایگزین دیتا/مانیفست برای هر بازی و لینک جایگزین بایوس
+- `migrations/0008_name_fa.sql` — نام فارسی بازی برای نمایش زیر نام انگلیسی
 - `wrangler.toml` — تنظیم Worker و D1
 
 ## استقرار
@@ -36,6 +37,7 @@ wrangler d1 execute ps1app-catalog --file=worker/migrations/0004_genres_setting.
 wrangler d1 execute ps1app-catalog --file=worker/migrations/0005_app_config.sql
 wrangler d1 execute ps1app-catalog --file=worker/migrations/0006_contact_ids.sql
 wrangler d1 execute ps1app-catalog --file=worker/migrations/0007_alt_sources.sql
+wrangler d1 execute ps1app-catalog --file=worker/migrations/0008_name_fa.sql
 ```
 
 4. Secretها را تنظیم کنید:

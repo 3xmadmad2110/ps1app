@@ -173,7 +173,7 @@ async function handleJobFromChunked(req, res) {
   }
 
   const job = createJob({
-    slug, name, packageName, versionCode, releaseTag,
+    slug, name, nameFa: body.nameFa || '', packageName, versionCode, releaseTag,
     description: body.description || '',
     genre: body.genre || '',
     year: body.year || '',
@@ -308,7 +308,7 @@ async function handleUpload(req, res) {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 
   const job = createJob({
-    slug, name, packageName, versionCode, releaseTag,
+    slug, name, nameFa: fields.nameFa || '', packageName, versionCode, releaseTag,
     description: fields.description || '',
     genre: fields.genre || '',
     year: fields.year || '',
@@ -386,6 +386,7 @@ async function handleEdit(req, res, slug) {
 
   const patch = {};
   if (fields.name) patch.name = fields.name.trim();
+  if (fields.nameFa !== undefined) patch.nameFa = fields.nameFa.trim();
   if (fields.description !== undefined) patch.description = fields.description;
   if (fields.genre !== undefined) patch.genre = fields.genre;
   if (fields.year !== undefined) patch.year = fields.year;
