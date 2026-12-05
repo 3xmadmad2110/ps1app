@@ -24,6 +24,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.AccelerateInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
@@ -78,6 +79,8 @@ public class GameLauncherActivity extends AppCompatActivity {
 
     // نمای اصلی
     private ImageView coverView;
+    private FrameLayout coverFrame;
+    private GlassGlareView coverGlare;
     private TextView gameNameView;
     private Button playButton;
     private Button downloadButton;
@@ -179,6 +182,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private final List<Spark> sparks = new ArrayList<>();
     private final List<Animator> ambientAnimators = new ArrayList<>();
     private final List<Animator> wordAnimators = new ArrayList<>();
+    private final List<Animator> suggestionAnimators = new ArrayList<>();
     private Runnable toastRunnable;
     private Runnable exitCloseRunnable;
     private static final class Spark {
@@ -224,6 +228,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         loadStoreGames();
         setupSparks();
         setupAmbientAnimations();
+        setupCoverEffects();
         startWordAnimations(footerWords);
         startWordAnimations(sheetWords);
         int graphicsMode = loadGraphicsSelection();
@@ -368,6 +373,7 @@ public class GameLauncherActivity extends AppCompatActivity {
 
     private void bindViews() {
         coverView = findViewById(R.id.ps1_cover);
+        coverFrame = findViewById(R.id.ps1_cover_click);
         gameNameView = findViewById(R.id.ps1_game_name);
         playButton = findViewById(R.id.ps1_btn_play);
         downloadButton = findViewById(R.id.ps1_btn_download);
@@ -465,6 +471,77 @@ public class GameLauncherActivity extends AppCompatActivity {
                 closeMenu();
                 showOverlay(settingsView);
                 settingsScrim.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
+    private void setupCoverEffects() {
+        if (coverFrame == null)
+            return;
+        coverFrame.setClipToOutline(true);
+
+        coverGlare = new GlassGlareView(this);
+        coverFrame.addView(coverGlare, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Small "tap" hint that appears with the light sweep.
+        final TextView hint = new TextView(this);
+        hint.setText(R.string.ps1_tap_hint);
+        hint.setTextColor(0xF2FFFFFF);
+        hint.setTextSize(10f);
+        hint.setGravity(Gravity.CENTER);
+        hint.setBackgroundResource(R.drawable.ps1_hint_pill);
+        hint.setPadding((int) dp(10), (int) dp(4), (int) dp(10), (int) dp(4));
+        hint.setAlpha(0f);
+        hint.setClickable(false);
+        hint.setFocusable(false);
+        FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        hintLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        hintLp.bottomMargin = (int) dp(10);
+        hint.setLayoutParams(hintLp);
+        coverFrame.addView(hint);
+
+        ObjectAnimator hintAnimator = ObjectAnimator.ofPropertyValuesHolder(hint,
+                PropertyValuesHolder.ofKeyframe("alpha",
+                        Keyframe.ofFloat(0f, 0f),
+                        Keyframe.ofFloat(0.62f, 0f),
+                        Keyframe.ofFloat(0.72f, 1f),
+                        Keyframe.ofFloat(0.9f, 1f),
+                        Keyframe.ofFloat(1f, 0f)));
+        hintAnimator.setDuration(5400L);
+        hintAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        hintAnimator.start();
+        ambientAnimators.add(hintAnimator);
+
+        // Press feedback: the card lifts in slightly on touch and the light
+        // ripple follows the finger.
+        coverFrame.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        v.animate().scaleX(0.972f).scaleY(0.972f)
+                                .setDuration(110L)
+                                .setInterpolator(new AccelerateInterpolator())
+                                .start();
+                        if (coverGlare != null) {
+                            coverGlare.playRipple(
+                                    event.getX() - v.getPaddingLeft(),
+                                    event.getY() - v.getPaddingTop());
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        v.animate().scaleX(1f).scaleY(1f)
+                                .setDuration(230L)
+                                .setInterpolator(new AccelerateDecelerateInterpolator())
+                                .start();
+                        break;
+                    default:
+                        break;
+                }
+                return false;
             }
         });
     }
@@ -835,6 +912,9 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void renderSuggestions() {
+        for (Animator animator : suggestionAnimators)
+            animator.cancel();
+        suggestionAnimators.clear();
         suggestRow.removeAllViews();
         String currentSlug = getString(R.string.ps1_game_slug);
         List<StoreGame> candidates = new ArrayList<>();
@@ -854,7 +934,38 @@ public class GameLauncherActivity extends AppCompatActivity {
             LinearLayout.LayoutParams cardLp = (LinearLayout.LayoutParams) card.getLayoutParams();
             cardLp.rightMargin = (int) dp(4);
             suggestRow.addView(card, cardLp);
+            startSuggestionBreath(card, i * 800L);
         }
+    }
+
+    /**
+     * Suggested games breathe very softly: only the card outline warms up a
+     * little, with a staggered start, so it never competes with the main card.
+     */
+    private void startSuggestionBreath(final View card, long startDelay) {
+        if (!(card.getBackground() instanceof GradientDrawable))
+            return;
+        final GradientDrawable border = (GradientDrawable) card.getBackground().mutate();
+        final ArgbEvaluator evaluator = new ArgbEvaluator();
+        // Preview base uses rgba(251,191,36,.18) over the card fill; the
+        // staggered breath lifts it to .30. Much softer than the main card.
+        border.setStroke((int) dp(1), 0xFF434034);
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(4600L);
+        animator.setStartDelay(startDelay);
+        animator.setRepeatCount(ValueAnimator.INFINITE);
+        animator.setRepeatMode(ValueAnimator.REVERSE);
+        animator.setInterpolator(new AccelerateDecelerateInterpolator());
+        animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                float f = (Float) animation.getAnimatedValue();
+                border.setStroke((int) dp(1),
+                        (Integer) evaluator.evaluate(f, 0xFF434034, 0xFF5E5231));
+            }
+        });
+        animator.start();
+        suggestionAnimators.add(animator);
     }
 
     private void renderStore() {
@@ -2196,6 +2307,10 @@ public class GameLauncherActivity extends AppCompatActivity {
             animator.cancel();
         for (Animator animator : wordAnimators)
             animator.cancel();
+        for (Animator animator : suggestionAnimators)
+            animator.cancel();
+        if (coverGlare != null)
+            coverGlare.stopSweep();
         for (Spark spark : sparks) {
             if (spark.animator != null)
                 spark.animator.cancel();

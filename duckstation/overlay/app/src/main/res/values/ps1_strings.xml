@@ -32,6 +32,7 @@
     <string name="ps1_detail_format">%1$s از %2$s  •  %3$s در ثانیه</string>
     <string name="ps1_detail_unknown">در حال محاسبه…</string>
     <string name="ps1_cover_description">کاور بازی</string>
+    <string name="ps1_tap_hint">برای جزئیات بزنید</string>
     <string name="ps1_download_dialog_title">دریافت دیتا</string>
     <string name="ps1_dlg_phase_unknown">مرحله: نامشخص</string>
     <string name="ps1_dlg_phase_format">مرحله: %1$s</string>
