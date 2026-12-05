@@ -40,6 +40,12 @@ const youtubeUrl = (raw) => {
   return 'https://www.youtube.com/@' + value;
 };
 
+const socialIcons = {
+  instagram: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E1306C" d="M6.5 2h11A4.5 4.5 0 0 1 22 6.5v11a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 2 17.5v-11A4.5 4.5 0 0 1 6.5 2Z"/><path fill="#fff" d="M12 7.1a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Zm0 2.1a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6Z"/><circle cx="17.4" cy="6.65" r="1.15" fill="#fff"/></svg>',
+  youtube: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.9 12 4.9 12 4.9s-6 0-7.7.4A2.7 2.7 0 0 0 2.4 7.2 28.2 28.2 0 0 0 2 12a28.2 28.2 0 0 0 .4 4.8 2.7 2.7 0 0 0 1.9 1.9c1.7.4 7.7.4 7.7.4s6 0 7.7-.4a2.7 2.7 0 0 0 1.9-1.9A28.2 28.2 0 0 0 22 12a28.2 28.2 0 0 0-.4-4.8Z"/><path fill="#fff" d="M10 8.5l6 3.5-6 3.5Z"/></svg>',
+  aparat: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#F43F5E" d="M12 12C8.1 12 5 8.9 5 5c3.9 0 7 3.1 7 7Z"/><path fill="#FBBF24" d="M12 12c0-3.9 3.1-7 7-7 0 3.9-3.1 7-7 7Z"/><path fill="#22D3EE" d="M12 12c3.9 0 7 3.1 7 7-3.9 0-7-3.1-7-7Z"/><path fill="#A78BFA" d="M12 12c0 3.9-3.1 7-7 7 0-3.9 3.1-7 7-7Z"/><circle cx="12" cy="12" r="2.4" fill="#fff"/></svg>',
+};
+
 const sharedCss = `
   :root{
     --bg:#0b0f19;--panel:#141b2b;--panel2:#1b2437;--line:#2a3550;
@@ -210,13 +216,13 @@ export function renderSite(settings) {
     ? `<a class="btn" href="${escapeHtml(baleUrl)}" target="_blank" rel="noopener" style="margin-top:10px">بله</a>`
     : '<p style="color:var(--muted)">آیدی بله در پنل ادمین تنظیم نشده است.</p>'}
   ${instagramUrl
-    ? `<a class="btn" href="${escapeHtml(instagramUrl)}" target="_blank" rel="noopener" style="margin-top:10px">اینستاگرام</a>`
+    ? `<a class="btn" href="${escapeHtml(instagramUrl)}" target="_blank" rel="noopener" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px">${socialIcons.instagram}<span>اینستاگرام</span></a>`
     : '<p style="color:var(--muted)">آیدی اینستاگرام در پنل ادمین تنظیم نشده است.</p>'}
   ${youtubeUrlValue
-    ? `<a class="btn" href="${escapeHtml(youtubeUrlValue)}" target="_blank" rel="noopener" style="margin-top:10px">یوتیوب</a>`
+    ? `<a class="btn" href="${escapeHtml(youtubeUrlValue)}" target="_blank" rel="noopener" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px">${socialIcons.youtube}<span>یوتیوب</span></a>`
     : '<p style="color:var(--muted)">آیدی یوتیوب در پنل ادمین تنظیم نشده است.</p>'}
   ${aparatUrl
-    ? `<a class="btn" href="${escapeHtml(aparatUrl)}" target="_blank" rel="noopener" style="margin-top:10px">آپارات</a>`
+    ? `<a class="btn" href="${escapeHtml(aparatUrl)}" target="_blank" rel="noopener" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px">${socialIcons.aparat}<span>آپارات</span></a>`
     : '<p style="color:var(--muted)">آیدی آپارات در پنل ادمین تنظیم نشده است.</p>'}
 </div></div>
 
