@@ -363,7 +363,7 @@ public class ChunkedDownloader implements DownloadTask {
             }
             if (destination.length() != totalSize)
                 throw new IOException("انتقال فایل نهایی ناموفق بود");
-            ObbData.readMeta(destination);
+            ObbData.readMeta(destination, context.getPackageName());
 
             deleteQuietly(meta);
             deleteRecursively(partsDir);

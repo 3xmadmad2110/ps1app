@@ -676,7 +676,7 @@ const server = http.createServer(async (req, res) => {
         const file = path.join(jobDir(slug), obbFileName(job));
         if (!fs.existsSync(file)) return sendJson(res, 404, { error: 'OBB هنوز ساخته نشده' });
         res.writeHead(200, {
-          'Content-Type': 'application/zip',
+          'Content-Type': 'application/octet-stream',
           'Content-Length': fs.statSync(file).size,
           'Content-Disposition': `attachment; filename="${obbFileName(job)}"`,
         });
@@ -723,7 +723,7 @@ const server = http.createServer(async (req, res) => {
       const file = path.join(jobDir(slug), obbFileName(job));
       if (!fs.existsSync(file)) return sendJson(res, 404, { error: 'OBB موجود نیست' });
       res.writeHead(200, {
-        'Content-Type': 'application/zip',
+        'Content-Type': 'application/octet-stream',
         'Content-Length': fs.statSync(file).size,
         'Content-Disposition': `attachment; filename="${obbFileName(job)}"`,
       });

@@ -1365,7 +1365,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         if (obb == null || !obb.isFile())
             return;
         try {
-            ObbData.readMeta(obb);
+            ObbData.readMeta(obb, getPackageName());
         } catch (Exception ignored) {
             return;
         }
@@ -1459,7 +1459,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         boolean obbReady = false;
         if (obb != null && obb.isFile() && obb.length() > 0L) {
             try {
-                ObbData.readMeta(obb);
+                ObbData.readMeta(obb, getPackageName());
                 obbReady = true;
             } catch (Exception ignored) {
                 // فایل ناقص است و باید از نقطهٔ قطع ادامه پیدا کند.
@@ -1840,7 +1840,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         // extraction step failed on a previous launch.
         boolean obbReady = false;
         try {
-            ObbData.readMeta(obb);
+            ObbData.readMeta(obb, getPackageName());
             obbReady = true;
         } catch (Exception ignored) {
             // Corrupt or unfinished file: the downloader will restart it.
@@ -1982,7 +1982,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                     });
                     return true;
                 }
-            });
+            }, getPackageName());
 
             if (!busy || !setupInProgress)
                 return;

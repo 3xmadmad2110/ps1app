@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { config, githubReady } from './config.js';
 import { jobDir, getJob, updateJob, addLog } from './jobs.js';
-import { createZip } from './zip.js';
+import { createEncryptedObb } from './obb.js';
 import { chunkFile, CHUNK_SIZE } from './chunker.js';
 import * as gh from './github.js';
 import { pushGame } from './site-sync.js';
@@ -480,13 +480,15 @@ export async function prepareJob(slug) {
     const metaPath = path.join(dir, 'meta.json');
     fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8');
 
+    // PS1OBB2 container: every payload entry is encrypted and authenticated,
+    // and the metadata block itself is encrypted. This is intentionally not a
+    // ZIP, so ZArchiver/7-Zip cannot open, list or extract anything.
     const entries = [
-      { path: job.files.bin.path, name: job.files.bin.name, encrypt: true },
-      { path: job.files.cue.path, name: job.files.cue.name, encrypt: true },
-      { path: metaPath, name: 'meta.json' },
+      { path: job.files.bin.path, name: job.files.bin.name },
+      { path: job.files.cue.path, name: job.files.cue.name },
     ];
     if (job.files.cover) entries.push({ path: job.files.cover.path, name: job.files.cover.name });
-    await createZip(obbPath, entries);
+    await createEncryptedObb(obbPath, entries, meta);
     addLog(slug, 'info', `OBB ساخته شد (${(fs.statSync(obbPath).size / 1048576).toFixed(1)} MB)`);
 
     updateJob(slug, {
