@@ -31,6 +31,9 @@ public final class SiteConfig {
     private static final String KEY_SITE_TITLE = "ps1_site_title";
     private static final String KEY_TELEGRAM_ID = "ps1_telegram_id";
     private static final String KEY_BALE_ID = "ps1_bale_id";
+    private static final String KEY_INSTAGRAM_ID = "ps1_instagram_id";
+    private static final String KEY_YOUTUBE_ID = "ps1_youtube_id";
+    private static final String KEY_APARAT_ID = "ps1_aparat_id";
     private static final String KEY_BIOS_URL = "ps1_bios_url_dynamic";
     private static final String KEY_UPDATED_AT = "ps1_site_updated_at";
 
@@ -91,6 +94,12 @@ public final class SiteConfig {
                         editor.putString(KEY_TELEGRAM_ID, json.optString("telegramId", ""));
                     if (json.has("baleId"))
                         editor.putString(KEY_BALE_ID, json.optString("baleId", ""));
+                    if (json.has("instagramId"))
+                        editor.putString(KEY_INSTAGRAM_ID, json.optString("instagramId", ""));
+                    if (json.has("youtubeId"))
+                        editor.putString(KEY_YOUTUBE_ID, json.optString("youtubeId", ""));
+                    if (json.has("aparatId"))
+                        editor.putString(KEY_APARAT_ID, json.optString("aparatId", ""));
                     if (json.has("biosUrl"))
                         editor.putString(KEY_BIOS_URL, json.optString("biosUrl", ""));
                     editor.putLong(KEY_UPDATED_AT, System.currentTimeMillis());
@@ -186,12 +195,52 @@ public final class SiteConfig {
         return saved == null ? "" : saved.trim();
     }
 
+    public static String instagramId(Context context) {
+        String saved = prefs(context).getString(KEY_INSTAGRAM_ID, "");
+        return saved == null ? "" : saved.trim();
+    }
+
+    public static String youtubeId(Context context) {
+        String saved = prefs(context).getString(KEY_YOUTUBE_ID, "");
+        return saved == null ? "" : saved.trim();
+    }
+
+    public static String aparatId(Context context) {
+        String saved = prefs(context).getString(KEY_APARAT_ID, "");
+        return saved == null ? "" : saved.trim();
+    }
+
     public static String telegramUrl(Context context) {
         return messengerUrl("https://t.me/", telegramId(context));
     }
 
     public static String baleUrl(Context context) {
         return messengerUrl("https://ble.ir/", baleId(context));
+    }
+
+    public static String instagramUrl(Context context) {
+        return socialUrl("https://instagram.com/", instagramId(context),
+                "instagram.com/", "www.instagram.com/");
+    }
+
+    public static String aparatUrl(Context context) {
+        return socialUrl("https://www.aparat.com/", aparatId(context),
+                "aparat.com/", "www.aparat.com/");
+    }
+
+    /**
+     * یوتیوب هم هندل (@name) را می‌پذیرد و هم لینک کانال/channel/c/user را.
+     */
+    public static String youtubeUrl(Context context) {
+        String value = socialValue(youtubeId(context),
+                "youtube.com/", "www.youtube.com/", "m.youtube.com/");
+        if (value.isEmpty()) return "";
+        String lower = value.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return value;
+        if (lower.startsWith("channel/") || lower.startsWith("c/")
+                || lower.startsWith("user/") || lower.startsWith("playlist/"))
+            return "https://www.youtube.com/" + value;
+        return "https://www.youtube.com/@" + value;
     }
 
     /** لینک جایگزین بایوس که از پنل ادمین سایت تنظیم می‌شود. */
@@ -206,17 +255,41 @@ public final class SiteConfig {
      * به یک لینک قابل باز کردن تبدیل می‌شوند.
      */
     private static String messengerUrl(String base, String raw) {
+        String value = socialValue(raw, "t.me/", "telegram.me/", "ble.ir/");
+        if (value.isEmpty()) return "";
+        String lower = value.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return value;
+        return base + value;
+    }
+
+    /**
+     * آیدی/هندل یا لینک کامل را به یک مقدار یکسان تبدیل می‌کند. اگر لینک کامل
+     * باشد دست‌نخورده برمی‌گردد، وگرنه پیشوند دامنه و @ حذف می‌شود.
+     */
+    private static String socialValue(String raw, String... hosts) {
         String value = raw == null ? "" : raw.trim();
         if (value.isEmpty()) return "";
         String lower = value.toLowerCase();
         if (lower.startsWith("http://") || lower.startsWith("https://")) return value;
         while (value.startsWith("@")) value = value.substring(1).trim();
         lower = value.toLowerCase();
-        if (lower.startsWith("t.me/")) value = value.substring(5);
-        else if (lower.startsWith("telegram.me/")) value = value.substring(12);
-        else if (lower.startsWith("ble.ir/")) value = value.substring(7);
-        value = value.trim();
-        return value.isEmpty() ? "" : base + value;
+        for (String host : hosts) {
+            if (lower.startsWith(host)) {
+                value = value.substring(host.length());
+                break;
+            }
+        }
+        while (value.startsWith("@") || value.startsWith("/"))
+            value = value.substring(1).trim();
+        return value.trim();
+    }
+
+    private static String socialUrl(String base, String raw, String... hosts) {
+        String value = socialValue(raw, hosts);
+        if (value.isEmpty()) return "";
+        String lower = value.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return value;
+        return base + value;
     }
 
     private static final String KEY_DATA_URL = "ps1_data_url_dynamic";

@@ -207,6 +207,15 @@ export function renderIndex(jobs, config) {
         <label>آیدی بله
           <input id="site-bale" dir="ltr" value="${esc(config.site?.baleId || '')}" placeholder="@username یا لینک کامل">
         </label>
+        <label>آیدی اینستاگرام
+          <input id="site-instagram" dir="ltr" value="${esc(config.site?.instagramId || '')}" placeholder="@username یا لینک کامل">
+        </label>
+        <label>آیدی یوتیوب
+          <input id="site-youtube" dir="ltr" value="${esc(config.site?.youtubeId || '')}" placeholder="@channel یا لینک کانال">
+        </label>
+        <label>آیدی آپارات
+          <input id="site-aparat" dir="ltr" value="${esc(config.site?.aparatId || '')}" placeholder="@username یا لینک کامل">
+        </label>
         <label>لینک جایگزین بایوس
           <input id="site-bios" dir="ltr" value="${esc(config.site?.biosUrl || '')}" placeholder="https://.../bios-pack.zip">
         </label>

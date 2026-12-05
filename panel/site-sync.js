@@ -27,11 +27,17 @@ function siteFields(settings) {
     siteTitle: settings.siteTitle || '',
     telegramId: settings.telegramId || '',
     baleId: settings.baleId || '',
+    instagramId: settings.instagramId || '',
+    youtubeId: settings.youtubeId || '',
+    aparatId: settings.aparatId || '',
     biosUrl: settings.biosUrl || '',
   };
   // اگر پنل محلی این آیدی‌ها را نداشته باشد، نباید مقدار تنظیم‌شده در پنل سایت را پاک کند.
   if (!fields.telegramId) delete fields.telegramId;
   if (!fields.baleId) delete fields.baleId;
+  if (!fields.instagramId) delete fields.instagramId;
+  if (!fields.youtubeId) delete fields.youtubeId;
+  if (!fields.aparatId) delete fields.aparatId;
   if (!fields.biosUrl) delete fields.biosUrl;
   return fields;
 }

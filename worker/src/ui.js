@@ -2,18 +2,42 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const messengerUrl = (base, raw) => {
+const profileValue = (raw, hosts) => {
   let value = String(raw ?? '').trim();
   if (!value) return '';
   const lower = value.toLowerCase();
   if (lower.startsWith('http://') || lower.startsWith('https://')) return value;
   value = value.replace(/^@+/, '').trim();
   const normalized = value.toLowerCase();
-  if (normalized.startsWith('t.me/')) value = value.slice(5);
-  else if (normalized.startsWith('telegram.me/')) value = value.slice(12);
-  else if (normalized.startsWith('ble.ir/')) value = value.slice(7);
-  value = value.trim();
-  return value ? base + value : '';
+  for (const host of hosts || []) {
+    if (normalized.startsWith(host)) { value = value.slice(host.length); break; }
+  }
+  return value.replace(/^[/@]+/, '').trim();
+};
+
+const messengerUrl = (base, raw) => {
+  const value = profileValue(raw, ['t.me/', 'telegram.me/', 'ble.ir/']);
+  if (!value) return '';
+  const lower = value.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://')) return value;
+  return base + value;
+};
+
+const profileUrl = (base, raw, hosts) => {
+  const value = profileValue(raw, hosts);
+  if (!value) return '';
+  const lower = value.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://')) return value;
+  return base + value;
+};
+
+const youtubeUrl = (raw) => {
+  const value = profileValue(raw, ['youtube.com/', 'www.youtube.com/', 'm.youtube.com/']);
+  if (!value) return '';
+  const lower = value.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://')) return value;
+  if (/^(channel|c|user|playlist)\//i.test(value)) return 'https://www.youtube.com/' + value;
+  return 'https://www.youtube.com/@' + value;
 };
 
 const sharedCss = `
@@ -108,6 +132,11 @@ export function renderSite(settings) {
   const title = escapeHtml(settings.siteTitle || 'farsipsx');
   const telegramUrl = messengerUrl('https://t.me/', settings.telegramId);
   const baleUrl = messengerUrl('https://ble.ir/', settings.baleId);
+  const instagramUrl = profileUrl('https://instagram.com/', settings.instagramId,
+    ['instagram.com/', 'www.instagram.com/']);
+  const youtubeUrlValue = youtubeUrl(settings.youtubeId);
+  const aparatUrl = profileUrl('https://www.aparat.com/', settings.aparatId,
+    ['aparat.com/', 'www.aparat.com/']);
   return `<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -180,6 +209,15 @@ export function renderSite(settings) {
   ${baleUrl
     ? `<a class="btn" href="${escapeHtml(baleUrl)}" target="_blank" rel="noopener" style="margin-top:10px">بله</a>`
     : '<p style="color:var(--muted)">آیدی بله در پنل ادمین تنظیم نشده است.</p>'}
+  ${instagramUrl
+    ? `<a class="btn" href="${escapeHtml(instagramUrl)}" target="_blank" rel="noopener" style="margin-top:10px">اینستاگرام</a>`
+    : '<p style="color:var(--muted)">آیدی اینستاگرام در پنل ادمین تنظیم نشده است.</p>'}
+  ${youtubeUrlValue
+    ? `<a class="btn" href="${escapeHtml(youtubeUrlValue)}" target="_blank" rel="noopener" style="margin-top:10px">یوتیوب</a>`
+    : '<p style="color:var(--muted)">آیدی یوتیوب در پنل ادمین تنظیم نشده است.</p>'}
+  ${aparatUrl
+    ? `<a class="btn" href="${escapeHtml(aparatUrl)}" target="_blank" rel="noopener" style="margin-top:10px">آپارات</a>`
+    : '<p style="color:var(--muted)">آیدی آپارات در پنل ادمین تنظیم نشده است.</p>'}
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -353,6 +391,9 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
       <label>لینک پیشفرض کافه بازار<input id="set-bazaar" dir="ltr" placeholder="https://cafebazaar.ir/"></label>
       <label>آیدی تلگرام<input id="set-telegram" dir="ltr" placeholder="@username یا لینک کامل"></label>
       <label>آیدی بله<input id="set-bale" dir="ltr" placeholder="@username یا لینک کامل"></label>
+      <label>آیدی اینستاگرام<input id="set-instagram" dir="ltr" placeholder="@username یا لینک کامل"></label>
+      <label>آیدی یوتیوب<input id="set-youtube" dir="ltr" placeholder="@channel یا لینک کانال"></label>
+      <label>آیدی آپارات<input id="set-aparat" dir="ltr" placeholder="@username یا لینک کامل"></label>
       <label>عنوان سایت<input id="set-title" placeholder="farsipsx | بازیهای پلیاستیشن"></label>
     </div>
     <div class="actions"><button class="btn" id="save-settings">ذخیره تنظیمات</button><button class="ghost" id="sync-all">تازهسازی لیست</button></div>
@@ -419,6 +460,8 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
       $('set-bootstrap').value=s.bootstrapUrl||''; $('set-site').value=s.siteUrl||'';
       $('set-bazaar').value=s.defaultBazaarUrl||''; $('set-title').value=s.siteTitle||'';
       $('set-telegram').value=s.telegramId||''; $('set-bale').value=s.baleId||'';
+      $('set-instagram').value=s.instagramId||''; $('set-youtube').value=s.youtubeId||'';
+      $('set-aparat').value=s.aparatId||'';
       $('set-bios').value=s.biosUrl||'';
       lists.platform = Array.isArray(s.platforms) ? s.platforms : ['پلیاستیشن ۱'];
       lists.genre = Array.isArray(s.genres) ? s.genres : [];
@@ -512,7 +555,8 @@ pre{white-space:pre-wrap;word-break:break-all;color:var(--muted);font-size:12px;
   $('save-settings').addEventListener('click', function(){
     var payload={bootstrapUrl:$('set-bootstrap').value,siteUrl:$('set-site').value,
       defaultBazaarUrl:$('set-bazaar').value,siteTitle:$('set-title').value,
-      telegramId:$('set-telegram').value,baleId:$('set-bale').value};
+      telegramId:$('set-telegram').value,baleId:$('set-bale').value,
+      instagramId:$('set-instagram').value,youtubeId:$('set-youtube').value,aparatId:$('set-aparat').value};
     api('/admin/api/settings',{method:'POST',body:JSON.stringify(payload)}).then(function(){
       $('settings-msg').style.color='var(--green)';$('settings-msg').textContent='ذخیره شد.';
       setTimeout(function(){$('settings-msg').textContent=''},2200);

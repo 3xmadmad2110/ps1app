@@ -13,6 +13,9 @@ function envDefaults() {
     siteTitle: process.env.SITE_TITLE || 'farsipsx | بازیهای پلیاستیشن به زبان فارسی',
     telegramId: process.env.SITE_TELEGRAM_ID || '',
     baleId: process.env.SITE_BALE_ID || '',
+    instagramId: process.env.SITE_INSTAGRAM_ID || '',
+    youtubeId: process.env.SITE_YOUTUBE_ID || '',
+    aparatId: process.env.SITE_APARAT_ID || '',
     biosUrl: process.env.SITE_BIOS_URL || '',
     token: process.env.SITE_SYNC_TOKEN || '',
   };
@@ -33,7 +36,7 @@ export function getSiteSettings() {
 }
 
 export function updateSiteSettings(patch) {
-  const allowed = ['syncUrl', 'bootstrapUrl', 'siteUrl', 'defaultBazaarUrl', 'siteTitle', 'telegramId', 'baleId', 'biosUrl', 'token'];
+  const allowed = ['syncUrl', 'bootstrapUrl', 'siteUrl', 'defaultBazaarUrl', 'siteTitle', 'telegramId', 'baleId', 'instagramId', 'youtubeId', 'aparatId', 'biosUrl', 'token'];
   const stored = readStored();
   for (const key of allowed) {
     if (key in patch) stored[key] = String(patch[key] ?? '').trim();

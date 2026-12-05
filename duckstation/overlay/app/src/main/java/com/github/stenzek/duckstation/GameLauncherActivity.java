@@ -730,12 +730,33 @@ public class GameLauncherActivity extends AppCompatActivity {
                 openMessenger(SiteConfig.baleUrl(GameLauncherActivity.this));
             }
         });
+        findViewById(R.id.ps1_contact_instagram).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openMessenger(SiteConfig.instagramUrl(GameLauncherActivity.this));
+            }
+        });
+        findViewById(R.id.ps1_contact_youtube).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openMessenger(SiteConfig.youtubeUrl(GameLauncherActivity.this));
+            }
+        });
+        findViewById(R.id.ps1_contact_aparat).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openMessenger(SiteConfig.aparatUrl(GameLauncherActivity.this));
+            }
+        });
         updateContactLinks();
     }
 
     private void updateContactLinks() {
         updateContactLabel(R.id.ps1_contact_tg_id, SiteConfig.telegramId(this));
         updateContactLabel(R.id.ps1_contact_bale_id, SiteConfig.baleId(this));
+        updateContactLabel(R.id.ps1_contact_instagram_id, SiteConfig.instagramId(this));
+        updateContactLabel(R.id.ps1_contact_youtube_id, SiteConfig.youtubeId(this));
+        updateContactLabel(R.id.ps1_contact_aparat_id, SiteConfig.aparatId(this));
         updateContactLabel(R.id.ps1_req_tg_id, SiteConfig.telegramId(this));
         updateContactLabel(R.id.ps1_req_bale_id, SiteConfig.baleId(this));
     }

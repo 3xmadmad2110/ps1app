@@ -83,6 +83,12 @@
     <string name="ps1_telegram_sub">پیام سریع و مستقیم</string>
     <string name="ps1_bale">بله</string>
     <string name="ps1_bale_sub">ارتباط آنلاین با پشتیبانی</string>
+    <string name="ps1_instagram">اینستاگرام</string>
+    <string name="ps1_instagram_sub">صفحهٔ رسمی و اخبار</string>
+    <string name="ps1_youtube">یوتیوب</string>
+    <string name="ps1_youtube_sub">ویدیوهای معرفی بازی‌ها</string>
+    <string name="ps1_aparat">آپارات</string>
+    <string name="ps1_aparat_sub">ویدیوهای فارسی</string>
     <string name="ps1_contact_not_set">آیدی در پنل سایت تنظیم نشده است.</string>
 
     <!-- تنظیمات گرافیک -->

@@ -477,6 +477,9 @@ siteSave?.addEventListener('click', async () => {
         defaultBazaarUrl: value('site-bazaar'),
         telegramId: value('site-telegram'),
         baleId: value('site-bale'),
+        instagramId: value('site-instagram'),
+        youtubeId: value('site-youtube'),
+        aparatId: value('site-aparat'),
         biosUrl: value('site-bios'),
       }),
     });
