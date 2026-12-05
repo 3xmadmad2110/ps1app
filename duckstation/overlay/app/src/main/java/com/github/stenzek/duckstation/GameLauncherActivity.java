@@ -1017,13 +1017,15 @@ public class GameLauncherActivity extends AppCompatActivity {
             }
         });
 
-        ImageView image = new ImageView(this);
-        image.setAdjustViewBounds(true);
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        CoverImageView image = new CoverImageView(this);
+        image.setAdjustViewBounds(false);
+        // Square thumbnail, centre-cropped and rounded so covers of any aspect
+        // ratio stay inside the card frame.
+        image.setCornerRadiusDp(10f);
         image.setImageResource(R.drawable.ps1_cover);
         CoverLoader.load(image, game.coverUrl);
         LinearLayout.LayoutParams imageLp = new LinearLayout.LayoutParams(
-                width, LinearLayout.LayoutParams.WRAP_CONTENT);
+                width, width);
         image.setLayoutParams(imageLp);
 
         TextView label = new TextView(this);

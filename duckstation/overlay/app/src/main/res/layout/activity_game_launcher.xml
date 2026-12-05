@@ -78,12 +78,12 @@
                 android:clickable="true"
                 android:padding="3dp">
 
-                <ImageView
+                <com.github.stenzek.duckstation.CoverImageView
                     android:id="@+id/ps1_cover"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@string/ps1_cover_description"
-                    android:scaleType="fitXY"
+                    android:scaleType="centerCrop"
                     android:src="@drawable/ps1_cover" />
             </FrameLayout>
 
@@ -558,17 +558,23 @@
                 android:paddingStart="18dp"
                 android:paddingEnd="18dp">
 
-                <ImageView
-                    android:id="@+id/ps1_detail_cover"
+                <FrameLayout
+                    android:id="@+id/ps1_detail_cover_frame"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="42dp"
                     android:layout_marginEnd="42dp"
-                    android:adjustViewBounds="true"
                     android:background="@drawable/ps1_cover_frame"
-                    android:contentDescription="@string/ps1_cover_description"
-                    android:padding="3dp"
-                    android:src="@drawable/ps1_cover" />
+                    android:padding="3dp">
+
+                    <com.github.stenzek.duckstation.CoverImageView
+                        android:id="@+id/ps1_detail_cover"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="@string/ps1_cover_description"
+                        android:src="@drawable/ps1_cover" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/ps1_detail_title"
