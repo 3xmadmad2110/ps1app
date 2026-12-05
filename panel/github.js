@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { Transform } from 'node:stream';
 import { config } from './config.js';
 
-const API = 'https://api.github.com';
+const API = process.env.GITHUB_API_URL || 'https://api.github.com';
 const repoPath = () => `/repos/${config.github.owner}/${config.github.repo}`;
 
 async function request(urlPath, options = {}) {
@@ -82,6 +82,17 @@ export async function deleteAsset(assetId) {
   await request(`${repoPath()}/releases/assets/${assetId}`, { method: 'DELETE' });
 }
 
+export async function deleteTag(tag) {
+  if (!tag) return false;
+  try {
+    await request(`${repoPath()}/git/refs/tags/${encodeURIComponent(tag)}`, { method: 'DELETE' });
+    return true;
+  } catch (error) {
+    if (error.status === 404 || error.status === 422) return false;
+    throw error;
+  }
+}
+
 export async function uploadAsset(release, filePath, name, contentType, onProgress) {
   const stat = await fs.promises.stat(filePath);
   const url = release.upload_url.replace(/\{\?[^}]*\}/, `?name=${encodeURIComponent(name)}`);
@@ -112,11 +123,28 @@ export async function uploadAsset(release, filePath, name, contentType, onProgre
 }
 
 export async function dispatchWorkflow(inputs) {
-  await request(`${repoPath()}/actions/workflows/${encodeURIComponent(config.github.workflow)}/dispatches`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: config.github.ref, inputs }),
-  });
+  const target = `${repoPath()}/actions/workflows/${encodeURIComponent(config.github.workflow)}/dispatches`;
+  try {
+    await request(target, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: config.github.ref, inputs }),
+    });
+  } catch (error) {
+    // اگر workflow روی GitHub هنوز آپدیت/push نشده و optional inputs ندارد،
+    // 422 Unexpected inputs → فقط required inputs بفرست (OBB chunked release از قبل آپلود شده).
+    if (error.status === 422 && /Unexpected inputs provided/i.test(error.message || '')) {
+      const minimal = {};
+      for (const k of ['slug', 'game_name', 'game_name_fa', 'package_suffix', 'version_code', 'release_tag']) if (k in inputs) minimal[k] = inputs[k];
+      await request(target, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: config.github.ref, inputs: minimal }),
+      });
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function listWorkflowRuns() {
