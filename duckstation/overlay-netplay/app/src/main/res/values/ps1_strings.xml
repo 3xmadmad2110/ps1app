@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- هویت (مقدار واقعی ps1_game_name_fa هنگام اجرا از BuildConfig.GAME_NAME می‌آید) -->
+    <string name="ps1_game_name_fa">PS1App</string>
+    <string name="ps1_brand">farsipsx</string>
+    <string name="ps1_brand_word_1">لذت</string>
+    <string name="ps1_brand_word_2">بازی</string>
+    <string name="ps1_brand_word_3">با</string>
+    <string name="ps1_brand_word_4">زبان</string>
+    <string name="ps1_brand_word_5">فارسی</string>
+
+    <!-- دکمهها و وضعیت -->
+    <string name="ps1_download">دریافت دیتا</string>
+    <string name="ps1_play">اجرای بازی</string>
+    <string name="ps1_pause">مکث</string>
+    <string name="ps1_resume">ادامه</string>
+    <string name="ps1_cancel">لغو</string>
+    <string name="ps1_settings">تنظیمات</string>
+    <string name="ps1_close">بستن</string>
+    <string name="ps1_status_ready">همه چیز آماده است. بازی را اجرا کنید.</string>
+    <string name="ps1_status_need_data">برای اجرای بازی، دیتا و بایوس را دریافت کنید.</string>
+    <string name="ps1_status_resume_partial">دانلود نیمه‌تمام است؛ برای ادامه دکمهٔ دریافت دیتا را بزنید.</string>
+    <string name="ps1_status_downloading_obb">در حال دریافت بستهٔ بازی…</string>
+    <string name="ps1_status_downloading_bios">در حال دریافت بستهٔ بایوس…</string>
+    <string name="ps1_status_extracting">در حال آمادهسازی بازی…</string>
+    <string name="ps1_status_importing_bios">در حال نصب بایوس…</string>
+    <string name="ps1_download_paused">دانلود متوقف شد.</string>
+    <string name="ps1_download_cancelled">دانلود لغو شد.</string>
+    <string name="ps1_download_retry">تلاش مجدد %d</string>
+    <string name="ps1_download_done">دریافت دیتا تمام شد.</string>
+    <string name="ps1_error_prefix">خطا: </string>
+    <string name="ps1_detail_format">%1$s از %2$s  •  %3$s در ثانیه</string>
+    <string name="ps1_detail_unknown">در حال محاسبه…</string>
+    <string name="ps1_cover_description">کاور بازی</string>
+    <string name="ps1_tap_hint">برای جزئیات بزنید</string>
+    <string name="ps1_download_dialog_title">دریافت دیتا</string>
+    <string name="ps1_dlg_phase_unknown">مرحله: نامشخص</string>
+    <string name="ps1_dlg_phase_format">مرحله: %1$s</string>
+    <string name="ps1_dlg_file_unknown">فایل: نامشخص</string>
+    <string name="ps1_dlg_file_format">فایل: %1$s</string>
+    <string name="ps1_dlg_phase_obb">فایل دیتای بازی</string>
+    <string name="ps1_dlg_phase_bios">بستهٔ بایوس</string>
+    <string name="ps1_dlg_phase_import">نصب بایوس</string>
+    <string name="ps1_dlg_phase_extract">آمادهسازی بازی</string>
+    <string name="ps1_dlg_phase_done">اتمام</string>
+    <string name="ps1_dlg_close">بستن</string>
+    <string name="ps1_dlg_percent">٪۰</string>
+    <string name="ps1_dlg_status_idle">در انتظار</string>
+    <string name="ps1_dlg_row_game">فایل دیتای بازی</string>
+    <string name="ps1_dlg_row_bios">بستهٔ بایوس</string>
+    <string name="ps1_dlg_waiting">در انتظار</string>
+
+    <!-- منو -->
+    <string name="ps1_menu">منو</string>
+    <string name="ps1_store">فروشگاه</string>
+    <string name="ps1_store_sub">بازیهای آمادهٔ پلیاستیشن</string>
+    <string name="ps1_request">درخواست فارسی سازی بازی دلخواه</string>
+    <string name="ps1_request_short">درخواست فارسی سازی</string>
+    <string name="ps1_request_sub">ثبت درخواست از طریق تلگرام یا بله</string>
+    <string name="ps1_contact">ارتباط با ما</string>
+    <string name="ps1_contact_sub">پشتیبانی و پیشنهادها</string>
+    <string name="ps1_site">سایت farsipsx</string>
+    <string name="ps1_site_sub">همه بازیها در یکجا</string>
+    <string name="ps1_exit">خروج از برنامه</string>
+    <string name="ps1_exit_sub">پیش از رفتن، نظرتان را بگویید</string>
+    <string name="ps1_suggested">بازیهای پیشنهادی</string>
+
+    <!-- جزئیات بازی -->
+    <string name="ps1_detail_platform">پلتفرم: پلیاستیشن</string>
+    <string name="ps1_detail_disc">دیسک ۱ از ۲</string>
+    <string name="ps1_detail_year">سال ۱۹۹۸</string>
+    <string name="ps1_detail_translated">ترجمه: فارسی</string>
+    <!-- مقدار واقعی هنگام اجرا از BuildConfig.GAME_DESCRIPTION می‌آید. -->
+    <string name="ps1_detail_desc">دربارهٔ این بازی به‌زودی اضافه می‌شود.</string>
+    <string name="ps1_bazaar">دانلود از کافه بازار</string>
+
+    <!-- درخواست فارسیسازی -->
+    <string name="ps1_req_lead">درخواست فارسی‌سازی بازی موردنظرتان را از طریق یکی از پیام‌رسان‌های زیر برای ما بفرستید.</string>
+
+    <!-- ارتباط -->
+    <string name="ps1_contact_lead">از طریق پیام‌رسان‌های زیر با پشتیبانی در ارتباط باشید.</string>
+    <string name="ps1_telegram">تلگرام</string>
+    <string name="ps1_telegram_sub">پیام سریع و مستقیم</string>
+    <string name="ps1_bale">بله</string>
+    <string name="ps1_bale_sub">ارتباط آنلاین با پشتیبانی</string>
+    <string name="ps1_instagram">اینستاگرام</string>
+    <string name="ps1_instagram_sub">صفحهٔ رسمی و اخبار</string>
+    <string name="ps1_youtube">یوتیوب</string>
+    <string name="ps1_youtube_sub">ویدیوهای معرفی بازی‌ها</string>
+    <string name="ps1_aparat">آپارات</string>
+    <string name="ps1_aparat_sub">ویدیوهای فارسی</string>
+    <string name="ps1_contact_not_set">آیدی در پنل سایت تنظیم نشده است.</string>
+
+    <!-- تنظیمات گرافیک -->
+    <string name="ps1_graphics">گرافیک بازی</string>
+    <string name="ps1_gfx_1">بهینه</string>
+    <string name="ps1_gfx_2">معمولی</string>
+    <string name="ps1_gfx_3">بالا</string>
+
+    <!-- امتیاز و خروج -->
+    <string name="ps1_rate_title">نظرتان برای ما مهم است</string>
+    <string name="ps1_rate_text">اگر از تجربهٔ بازی راضی بودید، لطفاً یک ستاره انتخاب کنید و سپس در کافه بازار ثبت نمایید. حمایت شما ما را قویتر میکند.</string>
+    <string name="ps1_rate_hint">ستارهای که میخواهید بدهید را انتخاب کنید</string>
+    <string name="ps1_rate_selected">شما %1$s ستاره انتخاب کردید — ممنونیم!</string>
+    <string name="ps1_rate_go">ثبت امتیاز در کافه بازار</string>
+    <string name="ps1_rate_later">بعداً، ممنون</string>
+    <string name="ps1_exit_title">از وقتی که گذاشتید ممنونیم</string>
+    <string name="ps1_exit_text">تا دیداری دیگر... چند لحظهٔ دیگر برنامه بسته میشود.</string>
+    <!-- فروشگاه پویا -->
+    <string name="ps1_store_loading">در حال دریافت فهرست بازی‌ها…</string>
+    <string name="ps1_store_empty">هنوز بازی منتشرشده‌ای ثبت نشده است. بازی‌های جدید به‌زودی اینجا نمایش داده می‌شوند.</string>
+    <string name="ps1_store_error">دریافت فهرست بازی‌ها ممکن نشد.</string>
+    <string name="ps1_store_search_hint">جستجوی نام بازی...</string>
+    <string name="ps1_store_all_platforms">همه</string>
+    <string name="ps1_store_retry">تلاش دوباره</string>
+    <string name="ps1_detail_no_desc">توضیحی برای این بازی ثبت نشده است.</string>
+</resources>

@@ -1,0 +1,137 @@
+apply plugin: 'com.android.application'
+
+import java.util.Properties
+
+def gameSlug = project.findProperty('gameSlug') ?: 'base'
+def gameName = project.findProperty('gameName') ?: 'PS1App'
+def gameNameFa = (project.findProperty('gameNameFa') ?: '').toString().trim()
+def gameDescription = (project.findProperty('gameDescription') ?: '').toString().trim()
+if (gameDescription.isEmpty()) {
+    gameDescription = 'دربارهٔ این بازی به‌زودی اضافه می‌شود.'
+}
+def packageSuffix = project.findProperty('packageSuffix') ?: ''
+def gameVersionCode = (project.findProperty('versionCode') ?: '1').toInteger()
+def dataDownloadUrl = project.findProperty('dataDownloadUrl') ?: ''
+def biosDownloadUrl = project.findProperty('biosDownloadUrl') ?: 'https://github.com/3xmadmad2110/ps1app/releases/download/share-bios/bios-pack.zip'
+def bootstrapUrl = project.findProperty('bootstrapUrl') ?: 'https://ps1app-site.networkplus.workers.dev/api/bootstrap'
+def siteUrl = project.findProperty('siteUrl') ?: 'https://farsipsx.newmshop.ir'
+def defaultBazaarUrl = project.findProperty('defaultBazaarUrl') ?: 'https://cafebazaar.ir/'
+// Per-game Café Bazaar page set in the admin panel. It powers the download
+// button, the rating screen and the app-lock dialog; when empty the app falls
+// back to the site-wide default and finally to the package page.
+def gameBazaarUrl = (project.findProperty('gameBazaarUrl') ?: '').toString().trim()
+def appLock = (project.findProperty('appLock') ?: 'true').toString().toBoolean()
+
+def basePackage = 'com.farsipsx.ps1app'
+def finalPackage = packageSuffix?.trim() ? "${basePackage}.${packageSuffix}" : basePackage
+
+// Game name/description are injected as Java string constants instead of
+// Android string resources, so values containing % or apostrophes are safe.
+def escapeJavaString = { String value ->
+    if (value == null) return ''
+    return value.replace('\\', '\\\\')
+            .replace('"', '\\"')
+            .replace('\r\n', '\\n')
+            .replace('\n', '\\n')
+            .replace('\r', '\\n')
+            .replace('\t', '\\t')
+}
+
+def keystoreFile = rootProject.file('release.jks')
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    // Play Protect blocks APKs with an old targetSdk ("built for an older
+    // version of Android"). Target 35 clears that check. The build itself
+    // still compiles against API 31 because AGP 4.2.1's D8 cannot read the
+    // API 35 android.jar; targetSdk is taken from the merged manifest.
+    compileSdkVersion 31
+    buildToolsVersion "30.0.3"
+
+    defaultConfig {
+        applicationId finalPackage
+        minSdkVersion 23
+        targetSdkVersion 35
+        versionCode gameVersionCode
+        // PS1App netplay builds carry a -netplay suffix so they can be
+        // installed alongside (and distinguished from) offline builds.
+        versionName "2-netplay"
+
+        manifestPlaceholders = [appName: gameName]
+        // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.
+        buildConfigField("String", "GAME_NAME", "\"${escapeJavaString(gameName)}\"")
+        buildConfigField("String", "GAME_NAME_FA", "\"${escapeJavaString(gameNameFa)}\"")
+        buildConfigField("String", "GAME_DESCRIPTION", "\"${escapeJavaString(gameDescription)}\"")
+        buildConfigField("String", "GAME_BAZAAR_URL", "\"${escapeJavaString(gameBazaarUrl)}\"")
+        resValue("string", "ps1_data_url", dataDownloadUrl)
+        resValue("string", "ps1_bios_url", biosDownloadUrl)
+        resValue("string", "ps1_game_slug", gameSlug)
+        resValue("string", "ps1_bootstrap_url", bootstrapUrl)
+        resValue("string", "ps1_site_url", siteUrl)
+        resValue("string", "ps1_bazaar_url_fallback", defaultBazaarUrl)
+resValue("bool", "ps1_app_lock", appLock ? "true" : "false")
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreFile.exists()) {
+                storeFile keystoreFile
+                storePassword keystoreProps.getProperty('storePassword') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''
+                keyAlias keystoreProps.getProperty('keyAlias') ?: System.getenv('KEY_ALIAS') ?: 'ps1app'
+                keyPassword keystoreProps.getProperty('keyPassword') ?: System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD') ?: ''
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "../../CMakeLists.txt"
+            version "3.22.1" // LOCAL TEST ONLY: CI pins 3.10.2
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_BUILD_TYPE=Release", "-DUSE_AAUDIO=OFF" // LOCAL TEST ONLY: CI (NDK 21) does not need the AAudio flag
+                abiFilters "arm64-v8a", "armeabi-v7a" // universal for real-device tests
+            }
+        }
+    }
+
+    sourceSets {
+        main.assets.srcDirs += "../../data"
+    }
+
+    ndkVersion '25.2.9519653' // LOCAL TEST ONLY: CI pins 21.4.7075529
+}
+
+dependencies {
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    implementation 'androidx.appcompat:appcompat:1.3.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.0.4'
+    implementation 'com.google.android.material:material:1.3.0'
+    implementation 'androidx.preference:preference:1.1.1'
+    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    implementation "androidx.viewpager2:viewpager2:1.0.0"
+
+    // ZXing core for QR code generation (netplay invite)
+    implementation 'com.google.zxing:core:3.5.3'
+}

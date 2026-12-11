@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS1App — طراحی آنلاین مولتی‌پلیر</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg1:#0B1020; --bg2:#141B2E;
+  --glass:rgba(255,255,255,.085); --glass2:rgba(255,255,255,.045);
+  --stroke:rgba(255,255,255,.16); --stroke-soft:rgba(255,255,255,.09);
+  --txt:#F3F6FB; --txt2:rgba(243,246,251,.62); --txt3:rgba(243,246,251,.38);
+  --acc1:#2DD4BF; --acc2:#38BDF8;
+  --green1:#34D399; --green2:#0EA968;
+  --red:#F87171;
+  --r:22px;
+}
+/* ---- accent colors ---- */
+body[data-accent="violet"]{ --acc1:#A78BFA; --acc2:#6366F1; }
+body[data-accent="amber"]{ --acc1:#FBBF24; --acc2:#F97316; }
+body[data-accent="rose"]{ --acc1:#FB7185; --acc2:#E11D48; }
+/* ---- base modes ---- */
+body[data-mode="oled"]{
+  --bg1:#000000; --bg2:#070B14;
+  --glass:rgba(255,255,255,.06); --glass2:rgba(255,255,255,.03);
+  --stroke:rgba(255,255,255,.13); --stroke-soft:rgba(255,255,255,.07);
+  --txt:#EDF1F9; --txt2:rgba(237,241,249,.58); --txt3:rgba(237,241,249,.34);
+}
+body[data-mode="light"]{
+  --bg1:#F2F5FC; --bg2:#DEE7F6;
+  --glass:rgba(255,255,255,.60); --glass2:rgba(255,255,255,.38);
+  --stroke:rgba(15,23,42,.16); --stroke-soft:rgba(15,23,42,.09);
+  --txt:#101828; --txt2:rgba(16,24,40,.64); --txt3:rgba(16,24,40,.42);
+}
+*{box-sizing:border-box; margin:0; font-family:'Vazirmatn',Tahoma,sans-serif;}
+body{background:linear-gradient(180deg,#070B16,#0D1322); color:var(--txt); padding:26px 20px 60px;}
+h1{font-size:22px; font-weight:800; text-align:center; margin-bottom:4px;}
+.sub{color:var(--txt2); text-align:center; font-size:13px; margin-bottom:18px;}
+.bar{display:flex; gap:10px; justify-content:center; margin-bottom:26px; flex-wrap:wrap;}
+.bar button{background:var(--glass); color:var(--txt); border:1px solid var(--stroke); border-radius:999px; padding:8px 18px; font-size:13px; cursor:pointer; backdrop-filter:blur(8px);}
+.bar button.on{background:linear-gradient(135deg,var(--acc1),var(--acc2)); border-color:transparent; font-weight:700;}
+.row{display:flex; gap:26px; flex-wrap:wrap; justify-content:center; align-items:flex-start;}
+
+.phone{width:330px; border-radius:40px; padding:10px; background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.03)); border:1px solid var(--stroke); box-shadow:0 34px 90px rgba(0,0,0,.6);}
+.screen{position:relative; border-radius:31px; overflow:hidden; height:648px; padding:16px 14px; display:flex; flex-direction:column; gap:10px;
+  background:
+   radial-gradient(480px 260px at 88% -8%, rgba(56,189,248,.17), transparent 60%),
+   radial-gradient(420px 260px at -12% 108%, rgba(167,139,250,.13), transparent 60%),
+   linear-gradient(180deg,var(--bg1),var(--bg2));}
+.screen::before{content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),transparent 12%);}
+body[data-mode="light"] .screen{
+  background:
+   radial-gradient(480px 260px at 88% -8%, rgba(56,189,248,.14), transparent 60%),
+   radial-gradient(420px 260px at -12% 108%, rgba(167,139,250,.10), transparent 60%),
+   linear-gradient(180deg,var(--bg1),var(--bg2));}
+body[data-mode="light"] .btn, body[data-mode="light"] .join, body[data-mode="light"] .capb.sel, body[data-mode="light"] .seg .sel, body[data-mode="light"] .hostb{
+  color:#06231E;}
+.cap{width:330px; text-align:center; color:var(--txt2); font-size:12.5px; margin-top:10px;}
+.cap b{color:var(--txt); font-size:13.5px; display:block; margin-bottom:2px;}
+
+.glass{background:linear-gradient(165deg,var(--glass),var(--glass2)); border:1px solid var(--stroke);
+  border-radius:var(--r); box-shadow:0 18px 46px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.10); backdrop-filter:blur(22px) saturate(150%);}
+.h-title{font-size:19px; font-weight:800; margin-top:14px;}
+.h-sub{font-size:12.5px; color:var(--txt2); margin-bottom:8px;}
+
+.btn{position:relative; border:none; border-radius:17px; padding:14px 16px; font-size:14.5px; font-weight:700; color:#06231E;
+  background:linear-gradient(135deg,var(--acc1),var(--acc2)); cursor:pointer;
+  box-shadow:0 10px 26px rgba(45,212,191,.28), inset 0 1px 0 rgba(255,255,255,.35);}
+.btn.green{background:linear-gradient(135deg,var(--green1),var(--green2)); color:#04241A; box-shadow:0 10px 26px rgba(52,211,153,.25), inset 0 1px 0 rgba(255,255,255,.35);}
+.btn.ghost{background:var(--glass); color:var(--txt); border:1px solid var(--stroke); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); font-weight:500;}
+.btn.danger{background:rgba(248,113,113,.12); color:#FCA5A5; border:1px solid rgba(248,113,113,.35); font-weight:600;}
+.btn:active{transform:scale(.97);}
+.btn .ic{font-size:17px; margin-left:8px;}
+
+.fld{display:flex; flex-direction:column; gap:6px;}
+.fld label{font-size:12px; color:var(--txt2);}
+.inp{background:rgba(255,255,255,.06); border:1px solid var(--stroke-soft); border-radius:14px; padding:11px 14px; font-size:13.5px; color:var(--txt); outline:none;}
+.inp::placeholder{color:var(--txt3);}
+
+.chip{display:inline-flex; align-items:center; gap:5px; font-size:11px; padding:3px 9px; border-radius:999px; background:rgba(255,255,255,.07); border:1px solid var(--stroke-soft); color:var(--txt2);}
+.dot{width:7px; height:7px; border-radius:50%; background:var(--green1); box-shadow:0 0 8px var(--green1);}
+.dot.y{background:#FBBF24; box-shadow:0 0 8px #FBBF24;} .dot.r{background:#F87171; box-shadow:0 0 8px #F87171;}
+.dot.c{background:var(--acc2); box-shadow:0 0 8px var(--acc2);}
+
+.room{display:flex; align-items:center; gap:10px; padding:11px 12px;}
+.avatar{width:40px; height:40px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px; color:#08131F; flex-shrink:0;}
+.rmain{flex:1; min-width:0;}
+.rname{font-size:13.5px; font-weight:700; display:flex; align-items:center; gap:6px;}
+.rmeta{font-size:11px; color:var(--txt2); margin-top:2px;}
+.join{border:none; border-radius:12px; padding:8px 14px; font-size:12px; font-weight:700; color:#06231E; background:linear-gradient(135deg,var(--acc1),var(--acc2)); cursor:pointer; flex-shrink:0;}
+.join.full{background:rgba(255,255,255,.08); color:var(--txt3); border:1px solid var(--stroke-soft);}
+
+.seg{display:flex; background:rgba(255,255,255,.055); border:1px solid var(--stroke-soft); border-radius:14px; padding:4px; gap:4px;}
+.seg div{flex:1; text-align:center; font-size:12.5px; padding:8px; border-radius:11px; color:var(--txt2); cursor:pointer;}
+.seg .sel{background:linear-gradient(135deg,var(--acc1),var(--acc2)); color:#06231E; font-weight:700; box-shadow:0 4px 14px rgba(45,212,191,.3);}
+.caps{display:flex; gap:8px;}
+.capb{flex:1; text-align:center; padding:10px; border-radius:14px; font-size:13px; font-weight:700; background:rgba(255,255,255,.055); border:1px solid var(--stroke-soft); color:var(--txt2); cursor:pointer;}
+.capb.sel{background:linear-gradient(135deg,var(--acc1),var(--acc2)); color:#06231E; border-color:transparent;}
+
+.player{display:flex; align-items:center; gap:9px; padding:9px 11px; border-radius:15px; background:rgba(255,255,255,.05); border:1px solid var(--stroke-soft);}
+.pdot{width:10px; height:10px; border-radius:50%; flex-shrink:0;}
+.pname{flex:1; font-size:13px; font-weight:600;}
+.hostb{font-size:10px; background:linear-gradient(135deg,var(--acc1),var(--acc2)); color:#06231E; border-radius:999px; padding:2px 8px; font-weight:800;}
+.readyb{font-size:10px; border-radius:999px; padding:2px 9px; font-weight:700; background:rgba(52,211,153,.15); color:#6EE7B7; border:1px solid rgba(52,211,153,.35);}
+.readyb.no{background:rgba(255,255,255,.06); color:var(--txt3); border-color:var(--stroke-soft);}
+.kick{width:26px; height:26px; border-radius:9px; display:flex; align-items:center; justify-content:center; background:rgba(248,113,113,.12); color:#FCA5A5; font-size:13px; border:1px solid rgba(248,113,113,.3); cursor:pointer;}
+
+.chat{flex:1; display:flex; flex-direction:column; gap:7px; overflow:hidden; padding:2px 2px 6px;}
+.sysm{text-align:center; font-size:10.5px; color:var(--txt3); padding:3px 0;}
+.msg{max-width:82%; padding:8px 12px; border-radius:16px; font-size:12.5px; line-height:1.55;}
+.msg .who{font-size:10.5px; font-weight:700; margin-bottom:2px;}
+.msg.other{align-self:flex-end; background:var(--glass); border:1px solid var(--stroke-soft); border-top-right-radius:6px;}
+.msg.me{align-self:flex-start; background:linear-gradient(135deg,rgba(45,212,191,.20),rgba(56,189,248,.16)); border:1px solid rgba(45,212,191,.35); border-top-left-radius:6px;}
+.chatbar{display:flex; gap:8px; align-items:center;}
+.chatbar .inp{flex:1;}
+.mic{width:42px; height:42px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:17px; background:rgba(255,255,255,.06); border:1px solid var(--stroke-soft); color:var(--txt3); flex-shrink:0;}
+
+.codechip{display:inline-flex; align-items:center; gap:7px; background:rgba(255,255,255,.07); border:1px dashed rgba(255,255,255,.25); border-radius:12px; padding:6px 12px; font-weight:800; letter-spacing:2px; font-size:14px;}
+.note{font-size:10.5px; color:var(--txt3); text-align:center;}
+.guestbar{display:flex; align-items:center; justify-content:space-between; background:rgba(255,255,255,.05); border:1px solid var(--stroke-soft); border-radius:16px; padding:10px 12px;}
+.switch{width:44px; height:25px; border-radius:999px; background:linear-gradient(135deg,var(--green1),var(--green2)); position:relative; flex-shrink:0;}
+.switch::after{content:""; position:absolute; top:3px; right:3px; width:19px; height:19px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.35);}
+.switch.off{background:rgba(255,255,255,.12);}
+.switch.off::after{right:22px;}
+.foot{margin-top:26px; text-align:center; color:var(--txt3); font-size:12px; line-height:2;}
+</style>
+</head>
+<body>
+<h1>PS1App — مولتی‌پلیر آنلاین (طرح ظاهری شیشه‌ای)</h1>
+<div class="sub">همین استایل دقیقاً در اپ پیاده می‌شود — روی شبیه‌ساز (اندروید ۷) به‌جای بلور واقعی، شیشه‌ی روشن‌تر استفاده می‌شود</div>
+<div class="bar">
+  <span style="align-self:center; color:var(--txt2); font-size:12px;">حالت:</span>
+  <button class="on" onclick="mode(this,'')">🌙 نیمه‌شب (دارک)</button>
+  <button onclick="mode(this,'oled')">⬛ مشکی OLED</button>
+  <button onclick="mode(this,'light')">☀️ روشن</button>
+</div>
+<div class="bar">
+  <span style="align-self:center; color:var(--txt2); font-size:12px;">رنگ:</span>
+  <button class="on" onclick="accent(this,'')">فیروزه‌ای</button>
+  <button onclick="accent(this,'violet')">بنفش</button>
+  <button onclick="accent(this,'amber')">کهربایی</button>
+  <button onclick="accent(this,'rose')">مرجانی</button>
+</div>
+
+<div class="row">
+
+  <!-- 1: gateway -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div style="height:30px"></div>
+      <div class="h-title">🎮 بازی مولتی‌پلیر</div>
+      <div class="h-sub">همان بازی، همان لحظه — با دوستانت</div>
+      <div style="height:8px"></div>
+      <div class="glass" style="padding:18px 14px; display:flex; flex-direction:column; gap:12px;">
+        <button class="btn green" style="padding:17px"><span class="ic">🏠</span>مولتی‌پلیر آفلاین</button>
+        <div class="note">وای‌فای مشترک یا هات‌اسپات — اتصال با QR</div>
+        <div style="height:2px; background:var(--stroke-soft); border-radius:99px; margin:2px 8px;"></div>
+        <button class="btn" style="padding:17px"><span class="ic">🌍</span>مولتی‌پلیر آنلاین</button>
+        <div class="note">از هر جای ایران — با کد اتاق و رله</div>
+      </div>
+      <div style="flex:1"></div>
+      <div class="note">نسخه نت‌پلی ۱.۲ — PS1App</div>
+    </div></div>
+    <div class="cap"><b>۱ — گیت‌وی</b>انتخاب حالت بازی</div>
+  </div>
+
+  <!-- 2: auth -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div style="height:26px"></div>
+      <div class="h-title">🌍 ورود آنلاین</div>
+      <div class="h-sub">یک‌بار ثبت‌نام؛ دفعات بعد خودکار وارد می‌شوی</div>
+      <div class="glass" style="padding:16px 14px; display:flex; flex-direction:column; gap:12px; margin-top:4px;">
+        <div class="fld"><label>یوزرنیم (انگلیسی، یکتا)</label><div class="inp">ali_pro</div></div>
+        <div class="fld"><label>اسم نمایشی</label><div class="inp">علی</div></div>
+        <div class="fld"><label>رمز (حداقل ۴ کاراکتر)</label><div class="inp">••••••</div></div>
+        <button class="btn">ساخت حساب و ورود</button>
+      </div>
+      <div class="glass" style="padding:12px 14px; display:flex; align-items:center; gap:10px; margin-top:2px;">
+        <div class="avatar" style="background:linear-gradient(135deg,#2DD4BF,#38BDF8)">ع</div>
+        <div class="rmain"><div class="rname">ali_pro <span class="chip">ورود خودکار ✓</span></div>
+        <div class="rmeta">حساب قبلی روی این دستگاه پیدا شد</div></div>
+        <button class="join" style="background:rgba(255,255,255,.08); color:var(--txt2); border:1px solid var(--stroke-soft)">خروج</button>
+      </div>
+      <div style="flex:1"></div>
+      <div class="note">رمزها روی سرور هش می‌شوند و هرگز ذخیره‌ی خام نمی‌مانند 🔒</div>
+    </div></div>
+    <div class="cap"><b>۲ — حساب</b>ثبت‌نام / ورود خودکار</div>
+  </div>
+
+  <!-- 3: room browser -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div style="height:20px"></div>
+      <div class="h-title">اتاق‌های بازی</div>
+      <div class="inp" style="display:flex; align-items:center; gap:8px">🔍 <span style="color:var(--txt3)">جستجوی کد اتاق یا یوزرنیم…</span></div>
+      <div class="glass room">
+        <div class="avatar" style="background:linear-gradient(135deg,#2DD4BF,#38BDF8)">ع</div>
+        <div class="rmain"><div class="rname">اتاق علی <span class="chip"><span class="dot"></span>۳۸ms</span></div>
+        <div class="rmeta">ali_pro • ۱ از ۲ بازیکن</div></div>
+        <button class="join">ورود</button>
+      </div>
+      <div class="glass room">
+        <div class="avatar" style="background:linear-gradient(135deg,#FBBF24,#F97316)">ر</div>
+        <div class="rmain"><div class="rname">🔒 اتاق رضا <span class="chip"><span class="dot y"></span>۹۲ms</span></div>
+        <div class="rmeta">reza_gamer • ۱ از ۴ بازیکن • خصوصی</div></div>
+        <button class="join">ورود</button>
+      </div>
+      <div class="glass room">
+        <div class="avatar" style="background:linear-gradient(135deg,#F472B6,#A78BFA)">س</div>
+        <div class="rmain"><div class="rname">اتاق سارا <span class="chip"><span class="dot r"></span>۱۴۰ms</span></div>
+        <div class="rmeta">sara play • ۴ از ۴ بازیکن</div></div>
+        <button class="join full">پر است</button>
+      </div>
+      <div class="glass room" style="opacity:.55">
+        <div class="avatar" style="background:rgba(255,255,255,.12); color:var(--txt3)">ب</div>
+        <div class="rmain"><div class="rname">اتاق بازی‌بازها <span class="chip"><span class="dot"></span>۵۱ms</span></div>
+        <div class="rmeta">bazibaz • در حال بازی…</div></div>
+        <button class="join full">شروع شده</button>
+      </div>
+      <div style="flex:1"></div>
+      <button class="btn" style="margin:0 26px">＋ ساخت اتاق جدید</button>
+    </div></div>
+    <div class="cap"><b>۳ — مرورگر اتاق‌ها</b>جستجو + کارت اتاق + پینگ زنده</div>
+  </div>
+
+  <!-- 4: create room -->
+  <div>
+    <div class="phone"><div class="screen">
+      <div style="height:26px"></div>
+      <div class="h-title">ساخت اتاق</div>
+      <div class="h-sub">تنظیمات اتاق را انتخاب کن</div>
+      <div class="glass" style="padding:16px 14px; display:flex; flex-direction:column; gap:14px; margin-top:4px;">
+        <div class="fld"><label>نوع اتاق</label>
+          <div class="seg"><div class="sel">عمومی 🌍</div><div>خصوصی 🔒</div></div>
+        </div>
+        <div class="fld" style="opacity:.45"><label>رمز اتاق (فقط خصوصی)</label><div class="inp">در حالت خصوصی فعال می‌شود</div></div>
+        <div class="fld"><label>ظرفیت بازیکنان</label>
+          <div class="caps"><div class="capb">۲</div><div class="capb sel">۳</div><div class="capb">۴</div></div>
+        </div>
+        <button class="btn">ساخت اتاق ✨</button>
+      </div>
+      <div class="glass" style="padding:12px 14px; font-size:11.5px; color:var(--txt2); line-height:1.9; margin-top:2px;">
+        💡 بعد از ساخت، <b style="color:var(--txt)">کد ۵ حرفی</b> اتاق را می‌بینی؛ برای دوستت بفرست تا مستقیم وارد شود — یا او از لیست اتاق‌ها پیدایت می‌کند.
+      </div>
+      <div style="flex:1"></div>
+    </div></div>
+    <div class="cap"><b>۴ — ساخت اتاق</b>عمومی/خصوصی + ظرفیت</div>
+  </div>
+
+  <!-- 5: room (host view) -->
+  <div>
+    <div class="phone" id="roomPhone"><div class="screen">
+      <div style="height:14px"></div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <div class="codechip">RH9DN 📋</div>
+        <div class="chip"><span class="dot"></span>پینگ تو ۳۸ms</div>
+        <div style="flex:1"></div>
+        <div class="chip">۱/۲</div>
+      </div>
+      <div class="glass" style="padding:10px; display:flex; flex-direction:column; gap:7px;">
+        <div class="player">
+          <div class="pdot" style="background:#2DD4BF; box-shadow:0 0 9px #2DD4BF"></div>
+          <div class="pname">علی</div><span class="hostb">میزبان</span>
+          <span class="readyb">آماده ✓</span><span class="chip"><span class="dot"></span>۳۸</span>
+        </div>
+        <div class="player">
+          <div class="pdot" style="background:#FBBF24; box-shadow:0 0 9px #FBBF24"></div>
+          <div class="pname">رضا</div>
+          <span class="readyb">آماده ✓</span><span class="chip"><span class="dot y"></span>۶۲</span>
+          <div class="kick" title="کیک">✕</div>
+        </div>
+        <div class="player" style="opacity:.45; border-style:dashed; justify-content:center; color:var(--txt3); font-size:11.5px;">جای بازیکن بعدی خالی است…</div>
+      </div>
+      <div class="chat glass" style="padding:10px;">
+        <div class="sysm">— رضا به اتاق پیوست —</div>
+        <div class="msg other"><div class="who" style="color:#FBBF24">رضا</div>سلام! همین الان می‌آم سراغ میکرو 🙂</div>
+        <div class="msg me"><div class="who" style="color:#2DD4BF">علی</div>باشه، هر وقت آماده بودی دکمه سبز رو بزن</div>
+        <div class="msg other"><div class="who" style="color:#FBBF24">رضا</div>آماده‌ام! 🎮</div>
+      </div>
+      <div class="chatbar">
+        <div class="inp" style="flex:1; color:var(--txt3)">پیامت را بنویس…</div>
+        <div class="mic" title="میکروفون — به‌زودی">🎙️</div>
+        <div class="mic" style="background:linear-gradient(135deg,var(--acc1),var(--acc2)); color:#06231E; border:none;">➤</div>
+      </div>
+      <div id="hostBar" style="display:flex; gap:8px;">
+        <button class="btn green" style="flex:1">▶ شروع بازی</button>
+        <button class="btn danger" style="padding:12px 16px">حذف اتاق</button>
+      </div>
+      <div id="guestBar" style="display:none;">
+        <div class="guestbar">
+          <div><div style="font-size:13px; font-weight:700">آماده‌ام</div><div style="font-size:10.5px; color:var(--txt2)">میزبان با آماده شدن تو بازی را شروع می‌کند</div></div>
+          <div class="switch" onclick="this.classList.toggle('off')"></div>
+        </div>
+      </div>
+      <div class="note" style="cursor:pointer" onclick="toggleRole()">⇄ تغییر نمای میزبان/مهمان</div>
+    </div></div>
+    <div class="cap"><b>۵ — داخل اتاق</b>بازیکنان + چت + میکروفون</div>
+  </div>
+
+</div>
+
+<div class="foot">
+  زبان طراحی: شیشه‌ای مدرن (Fluent-like) — سطوح نیمه‌شفاف با بلور، گوشه‌های ۲۲px، استروک ۱px سفیدِ کم‌رنگ،<br>
+  گرادیان تأکیدی، سایه‌ی نرم لایه‌لایه، انیمیشن ورود (مقیاس + محو) و موج لمس (ripple) روی همه‌ی دکمه‌ها.<br>
+  در اپ: فونت <b>وزیرمتن</b> داخل APK باندل می‌شود • بلور واقعی فقط اندروید ۱۲+ (در BlueStacks جبران با شیشه روشن‌تر) • رنگ هر کاربر از هش یوزرنیم.
+</div>
+
+<script>
+function mode(btn, m){ document.body.dataset.mode = m; sel(btn); }
+function accent(btn, a){ document.body.dataset.accent = a; sel(btn); }
+function sel(btn){
+  btn.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+}
+function toggleRole(){
+  const h=document.getElementById('hostBar'), g=document.getElementById('guestBar');
+  const hostOn = h.style.display!=='none';
+  h.style.display = hostOn?'none':'flex';
+  g.style.display = hostOn?'block':'none';
+}
+</script>
+</body>
+</html>

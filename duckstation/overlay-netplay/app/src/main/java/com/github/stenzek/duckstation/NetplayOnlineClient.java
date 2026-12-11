@@ -1,0 +1,796 @@
+package com.github.stenzek.duckstation;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+
+import android.os.SystemClock;
+
+/**
+ * PS1App online lobby client — TCP JSON lines to the netlobby server.
+ *
+ * Handles: register/login/token-resume (with protocol version), room ops,
+ * chat, ping measurement (report_ping), single-session takeovers and the
+ * client-side heartbeat (server drops silent clients after 35s, so we ping
+ * every 5s). Also sends UDP "announce" datagrams to the room relay port so
+ * the relay learns our NAT endpoint before the game session starts.
+ *
+ * All listener callbacks arrive on the main thread. Reconnects automatically
+ * every 5s while connected-ness is wanted.
+ */
+public final class NetplayOnlineClient {
+
+    public static final int PROTO_VER = 1;
+
+    public interface Listener {
+        default void onAuthOk(String token, String username, String display) {
+        }
+
+        default void onAuthExpired() {
+        }
+
+        default void onNeedUpdate() {
+        }
+
+        default void onSessionKicked() {
+        }
+
+        default void onError(String msg) {
+        }
+
+        default void onRoomList(org.json.JSONArray rooms) {
+        }
+
+        default void onRoomState(org.json.JSONObject st) {
+        }
+
+        default void onChat(org.json.JSONObject msg) {
+        }
+
+        default void onChatHistory(org.json.JSONArray msgs) {
+        }
+
+        default void onGameStart(String ip, int port, String role) {
+        }
+
+        default void onKicked() {
+        }
+
+        default void onRoomClosed() {
+        }
+
+        default void onLeftRoom() {
+        }
+
+        default void onSecQuestion(String question) {
+        }
+
+        default void onServerState(boolean connected) {
+        }
+
+        // ------------------------------------------------------------ friends
+
+        /** Full friends snapshot: {friends, incoming, outgoing, blocked}. */
+        default void onFriends(JSONObject data) {
+        }
+
+        /** Incoming friend request (push). */
+        default void onFriendReq(String from, String display) {
+        }
+
+        /** A pending request was accepted (by either side). */
+        default void onFriendAdded(String username, String display) {
+        }
+
+        /** Private message (live or offline replay, offline=true). */
+        default void onDm(JSONObject msg) {
+        }
+
+        /** A friend invited us to their room. */
+        default void onRoomInvite(JSONObject inv) {
+        }
+
+        /** join_friend result: friend's room info for the normal join flow. */
+        default void onJoinOk(JSONObject jo) {
+        }
+    }
+
+    private static final String PREFS = "NetplayOnline";
+    private static final String DEFAULT_SERVER = "188.213.196.103";
+    private static final int DEFAULT_PORT = 8100;
+
+    private static NetplayOnlineClient sInstance;
+
+    public static synchronized NetplayOnlineClient get(Context ctx) {
+        if (sInstance == null)
+            sInstance = new NetplayOnlineClient(ctx.getApplicationContext());
+        return sInstance;
+    }
+
+    private final Context mCtx;
+    private final Handler mMain = new Handler(Looper.getMainLooper());
+
+    private Socket mSocket;
+    private BufferedWriter mWriter;
+    private final Object mWriteLock = new Object();
+    private final java.util.List<JSONObject> mPendingSends = new java.util.ArrayList<>();
+    private volatile Listener mListener;
+    private volatile boolean mWantConnected = false;
+    private volatile boolean mAuthed = false;
+    private volatile int mRtt = -1;
+    private volatile org.json.JSONObject mCurrentRoom;
+    private volatile long mLastPong = 0;
+    /** Bumped on every startReader(); stale threads' reconnects are ignored. */
+    private volatile int mReaderGen = 0;
+    private Thread mReaderThread;
+    private Thread mHeartThread;
+
+    private NetplayOnlineClient(Context ctx) {
+        mCtx = ctx;
+    }
+
+    // ------------------------------------------------------------------ prefs
+
+    private SharedPreferences prefs() {
+        return mCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    public String server() {
+        return prefs().getString("server", DEFAULT_SERVER);
+    }
+
+    public int serverPort() {
+        return prefs().getInt("server_port", DEFAULT_PORT);
+    }
+
+    public void setServer(String ip, int port) {
+        prefs().edit().putString("server", ip).putInt("server_port", port).apply();
+    }
+
+    public String token() {
+        return prefs().getString("token", "");
+    }
+
+    public String savedUsername() {
+        return prefs().getString("username", "");
+    }
+
+    public String savedDisplay() {
+        return prefs().getString("display", "");
+    }
+
+    public void logout() {
+        prefs().edit().remove("token").remove("username").remove("display").apply();
+    }
+
+    public void setListener(Listener l) {
+        mListener = l;
+    }
+
+    public boolean isAuthed() {
+        return mAuthed;
+    }
+
+    public int lastRtt() {
+        return mRtt;
+    }
+
+    /** Last room_state we received, or null when not in a room. */
+    public org.json.JSONObject currentRoomState() {
+        return mCurrentRoom;
+    }
+
+    // last game_start (kept so the room screen can re-enter a running game)
+    private volatile String mGsIp;
+    private volatile int mGsPort;
+    private volatile String mGsRole;
+    private volatile String mLastRoomPassword = "";
+
+    public void setLastRoomPassword(String pass) {
+        mLastRoomPassword = pass == null ? "" : pass;
+    }
+
+    public String lastRoomPassword() {
+        return mLastRoomPassword;
+    }
+
+    public String lastGameStartIp() {
+        return mGsIp;
+    }
+
+    public int lastGameStartPort() {
+        return mGsPort;
+    }
+
+    public String lastGameStartRole() {
+        return mGsRole;
+    }
+
+    // ------------------------------------------------------------------ connect
+
+    public synchronized void connect() {
+        if (mWantConnected)
+            return;
+        mWantConnected = true;
+        mAuthed = false;
+        startReader();
+        startHeartbeat();
+    }
+
+    public synchronized void shutdown() {
+        mWantConnected = false;
+        mAuthed = false;
+        mCurrentRoom = null;
+        mGsIp = null;
+        mGsPort = 0;
+        mGsRole = null;
+        mReaderGen++;              // orphan any live reader thread
+        mHeartThread = null;       // let the next connect() start a fresh heartbeat
+        closeSocket();
+    }
+
+    private void closeSocket() {
+        try {
+            Socket s = mSocket;
+            mSocket = null;
+            if (s != null)
+                s.close();
+        } catch (Exception ignored) {
+        }
+        mWriter = null;
+    }
+
+    private void startReader() {
+        final String host = server();
+        final int port = serverPort();
+        final int gen = ++mReaderGen;
+        mReaderThread = new Thread(() -> {
+            boolean ok = false;
+            try {
+                Socket s = new Socket();
+                s.connect(new InetSocketAddress(host, port), 6000);
+                s.setSoTimeout(20000);
+                mSocket = s;
+                synchronized (mWriteLock) {
+                    mWriter = new BufferedWriter(new OutputStreamWriter(s.getOutputStream()));
+                    flushPendingLocked();
+                }
+                ok = true;
+                Log.i("NPOnline", "connected to " + host + ":" + port);
+
+                // resume stored token (server falls back to auth_expired)
+                String tk = token();
+                if (!tk.isEmpty()) {
+                    JSONObject o = new JSONObject();
+                    o.put("op", "resume");
+                    o.put("ver", PROTO_VER);
+                    o.put("token", tk);
+                    send(o);
+                }
+                mMain.post(() -> {
+                    Listener l = mListener;
+                    if (l != null)
+                        l.onServerState(true);
+                });
+
+                BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream()));
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (line.trim().isEmpty())
+                        continue;
+                    try {
+                        handle(new JSONObject(line));
+                    } catch (Exception e) {
+                        Log.w("NPOnline", "bad line: " + e);
+                    }
+                }
+            } catch (Exception e) {
+                Log.w("NPOnline", "reader: " + e);
+            }
+            if (ok) {
+                mAuthed = false;
+                closeSocket();
+                mMain.post(() -> {
+                    Listener l = mListener;
+                    if (l != null)
+                        l.onServerState(false);
+                });
+            }
+            // auto-reconnect while wanted — but only if we are still the
+            // current reader generation (avoids duplicate sockets after a
+            // shutdown()+connect() race, which the server punishes with
+            // session_kicked single-session enforcement)
+            mLastPong = 0;
+            if (mWantConnected && gen == mReaderGen) {
+                mMain.postDelayed(() -> {
+                    if (mWantConnected && mSocket == null && gen == mReaderGen)
+                        startReader();
+                }, 5000);
+            }
+        }, "np-online-reader");
+        mReaderThread.start();
+    }
+
+    private void startHeartbeat() {
+        if (mHeartThread != null)
+            return;
+        mHeartThread = new Thread(() -> {
+            while (mWantConnected) {
+                SystemClock.sleep(5000);
+                if (mSocket == null)
+                    continue;
+                // pong watchdog: server must answer within ~15s
+                if (mLastPong != 0 && SystemClock.elapsedRealtime() - mLastPong > 15000) {
+                    Log.w("NPOnline", "pong watchdog fired, forcing reconnect");
+                    mLastPong = 0;
+                    closeSocket();
+                    continue;
+                }
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("op", "ping");
+                    o.put("t", SystemClock.elapsedRealtime());
+                    send(o);
+                } catch (Exception ignored) {
+                }
+            }
+        }, "np-online-heart");
+        mHeartThread.start();
+    }
+
+    public void send(JSONObject o) {
+        synchronized (mWriteLock) {
+            try {
+                if (mWriter != null) {
+                    mWriter.write(o.toString());
+                    mWriter.write("\n");
+                    mWriter.flush();
+                } else if (mWantConnected) {
+                    // socket still dialing — queue and flush once connected
+                    if (mPendingSends.size() < 32)
+                        mPendingSends.add(o);
+                }
+            } catch (Exception e) {
+                Log.w("NPOnline", "send: " + e);
+            }
+        }
+    }
+
+    /** Caller must hold mWriteLock. */
+    private void flushPendingLocked() {
+        if (mWriter == null || mPendingSends.isEmpty()) {
+            mPendingSends.clear();
+            return;
+        }
+        try {
+            for (JSONObject o : mPendingSends) {
+                mWriter.write(o.toString());
+                mWriter.write("\n");
+            }
+            mWriter.flush();
+        } catch (Exception ignored) {
+        }
+        mPendingSends.clear();
+    }
+
+    // ------------------------------------------------------------------ ops
+
+    public void register(String username, String display, String password, String secq, String seca) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "register");
+            o.put("ver", PROTO_VER);
+            o.put("username", username);
+            o.put("display", display);
+            o.put("password", password);
+            o.put("secq", secq);
+            o.put("seca", seca);
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void login(String username, String password) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "login");
+            o.put("ver", PROTO_VER);
+            o.put("username", username);
+            o.put("password", password);
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void getSecQuestion(String username) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "secq_get");
+            o.put("username", username);
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void resetPassword(String username, String answer, String newpass) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "reset_pass");
+            o.put("username", username);
+            o.put("answer", answer);
+            o.put("newpass", newpass);
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void listRooms(String search) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "list");
+            if (search != null && !search.trim().isEmpty())
+                o.put("search", search.trim());
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void createRoom(boolean priv, String password, int capacity, String game) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "create");
+            o.put("priv", priv);
+            if (priv && password != null && !password.isEmpty())
+                o.put("password", password);
+            o.put("capacity", capacity);
+            o.put("game", game);
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void joinRoom(String code, String password, String role) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("op", "join");
+            o.put("code", code);
+            if (password != null && !password.isEmpty())
+                o.put("password", password);
+            if (role != null)
+                o.put("role", role);
+            send(o);
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void leaveRoom() {
+        try {
+            send(new JSONObject().put("op", "leave"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void setReady(boolean v) {
+        try {
+            send(new JSONObject().put("op", "ready").put("v", v));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void chat(String text) {
+        try {
+            send(new JSONObject().put("op", "chat").put("text", text));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void kick(String username) {
+        try {
+            send(new JSONObject().put("op", "kick").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void promote(String username) {
+        try {
+            send(new JSONObject().put("op", "promote").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void closeRoom() {
+        try {
+            send(new JSONObject().put("op", "close"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void startGame() {
+        try {
+            send(new JSONObject().put("op", "start"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void reportPing(int ms) {
+        try {
+            send(new JSONObject().put("op", "report_ping").put("ms", ms));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** UDP announce to the room relay so the fan-out learns our NAT endpoint.
+     *  NOTE: the game core now announces from its own real ENet socket (the
+     *  mapping Java creates here is a different NAT slot, so this would be
+     *  useless); kept as a no-op stub for API stability. */
+    @SuppressWarnings("unused")
+    public void announceToRelay(String ip, int port) {
+    }
+
+    // ------------------------------------------------------------------ friends
+
+    /** Last friends snapshot from the server (op:"friends" response). */
+    private volatile JSONObject mFriends;
+
+    public JSONObject lastFriends() {
+        return mFriends;
+    }
+
+    public void friendsList() {
+        try {
+            send(new JSONObject().put("op", "friends"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendAdd(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_add").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendAccept(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_accept").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendDeny(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_deny").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendCancel(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_cancel").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendRemove(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_remove").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendBlock(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_block").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public void friendUnblock(String username) {
+        try {
+            send(new JSONObject().put("op", "friend_unblock").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Private message to a friend (server delivers live or stores offline). */
+    public void dm(String to, String text) {
+        try {
+            send(new JSONObject().put("op", "msg").put("to", to).put("text", text));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Ask for a friend's room so we can join/watch their game. */
+    public void joinFriend(String username) {
+        try {
+            send(new JSONObject().put("op", "join_friend").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Invite a friend to the room I am in. */
+    public void inviteFriend(String username) {
+        try {
+            send(new JSONObject().put("op", "invite").put("to", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ------------------------------------------------------------------ dispatch
+
+    private void handle(JSONObject m) {
+        String op = m.optString("op", "");
+        mMain.post(() -> {
+            Listener l = mListener;
+            switch (op) {
+                case "pong": {
+                    long t = m.optLong("t", 0);
+                    if (t > 0) {
+                        mRtt = (int) (SystemClock.elapsedRealtime() - t);
+                        if (mRtt < 0 || mRtt > 10000)
+                            mRtt = -1;
+                    }
+                    mLastPong = SystemClock.elapsedRealtime();
+                    // share the measured latency so other members see our ping
+                    if (mAuthed && mRtt >= 0) {
+                        try {
+                            send(new JSONObject().put("op", "report_ping").put("ms", mRtt));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    break;
+                }
+                case "auth_ok": {
+                    mAuthed = true;
+                    String tk = m.optString("token", "");
+                    String un = m.optString("username", "");
+                    String dp = m.optString("display", "");
+                    prefs().edit().putString("token", tk).putString("username", un)
+                            .putString("display", dp).apply();
+                    if (l != null)
+                        l.onAuthOk(tk, un, dp);
+                    break;
+                }
+                case "auth_expired":
+                    logout();
+                    if (l != null)
+                        l.onAuthExpired();
+                    break;
+                case "need_update":
+                    if (l != null)
+                        l.onNeedUpdate();
+                    break;
+                case "session_kicked":
+                    mAuthed = false;
+                    logout();
+                    if (l != null)
+                        l.onSessionKicked();
+                    break;
+                case "error":
+                    if (l != null)
+                        l.onError(m.optString("msg", "خطای ناشناخته"));
+                    break;
+                case "room_list":
+                    if (l != null)
+                        l.onRoomList(m.optJSONArray("rooms"));
+                    break;
+                case "room_state":
+                    mCurrentRoom = m;
+                    if (l != null)
+                        l.onRoomState(m);
+                    break;
+                case "chat_history":
+                    if (l != null)
+                        l.onChatHistory(m.optJSONArray("msgs"));
+                    break;
+                case "chat":
+                    if (l != null)
+                        l.onChat(m);
+                    break;
+                case "game_start":
+                    mGsIp = m.optString("ip", "");
+                    mGsPort = m.optInt("port", 0);
+                    mGsRole = m.optString("role", "player");
+                    if (l != null)
+                        l.onGameStart(mGsIp, mGsPort, mGsRole);
+                    break;
+                case "kicked":
+                case "room_closed":
+                case "left_room":
+                    mCurrentRoom = null;
+                    mGsIp = null;
+                    mGsPort = 0;
+                    mGsRole = null;
+                    if (l != null) {
+                        if (op.equals("kicked"))
+                            l.onKicked();
+                        else if (op.equals("room_closed"))
+                            l.onRoomClosed();
+                        else
+                            l.onLeftRoom();
+                    }
+                    break;
+                case "secq_ok":
+                    if (l != null)
+                        l.onSecQuestion(m.optString("question", ""));
+                    break;
+                case "friends":
+                    mFriends = m;
+                    if (l != null)
+                        l.onFriends(m);
+                    break;
+                case "friend_req":
+                    if (l != null)
+                        l.onFriendReq(m.optString("from", ""), m.optString("display", ""));
+                    friendsList(); // refresh badge/lists
+                    break;
+                case "friend_added":
+                    if (l != null)
+                        l.onFriendAdded(m.optString("username", ""), m.optString("display", ""));
+                    friendsList();
+                    break;
+                case "friend_update": {
+                    // merge the fresh presence into the cached snapshot
+                    JSONObject snap = mFriends;
+                    if (snap != null) {
+                        try {
+                            JSONArray fl = snap.optJSONArray("friends");
+                            String un = m.optString("username", "");
+                            if (fl != null) {
+                                for (int i = 0; i < fl.length(); i++) {
+                                    JSONObject fr = fl.optJSONObject(i);
+                                    if (fr != null && un.equals(fr.optString("username"))) {
+                                        JSONObject pr = m.optJSONObject("presence");
+                                        if (pr != null) {
+                                            // replace presence keys in place
+                                            java.util.Iterator<String> it = pr.keys();
+                                            while (it.hasNext()) {
+                                                String k = it.next();
+                                                fr.put(k, pr.opt(k));
+                                            }
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    if (l != null)
+                        l.onFriends(mFriends);
+                    break;
+                }
+                case "dm":
+                    if (l != null)
+                        l.onDm(m);
+                    break;
+                case "dm_sent":
+                    break; // optimistic UI already shows the bubble
+                case "room_invite":
+                    if (l != null)
+                        l.onRoomInvite(m);
+                    break;
+                case "join_ok":
+                    if (l != null)
+                        l.onJoinOk(m);
+                    break;
+                case "invite_sent":
+                    break;
+                default:
+                    break;
+            }
+        });
+    }
+}
