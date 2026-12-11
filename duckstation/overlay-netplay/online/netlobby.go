@@ -50,6 +50,13 @@ var palette = []string{
 	"#FFF176", "#4DB6AC", "#F06292", "#AED581", "#FF8A65",
 }
 
+// Pre-defined security questions (index 0, 1, 2).
+var secQuestions = []string{
+	"نام اولین حیوان خانگی شما چه بود؟",
+	"نام مدرسه ابتدایی شما چیست؟",
+	"نام شهر متولد شما کجاست؟",
+}
+
 // ---------------------------------------------------------------- users
 
 type User struct {
@@ -519,8 +526,7 @@ func opRegister(c *Client, m map[string]interface{}) {
 	d, _ := m["display"].(string)
 	d = strings.TrimSpace(d)
 	p, _ := m["password"].(string)
-	sq, _ := m["secq"].(string)
-	sq = strings.TrimSpace(sq)
+	sqIdx, _ := m["secq_index"].(float64)
 	sa, _ := m["seca"].(string)
 	if len(u) < 3 || len(u) > 16 || !validUsername(u) {
 		c.sendError("یوزرنیم: ۳ تا ۱۶ کاراکتر انگلیسی/عدد/زیرخط")
@@ -534,7 +540,7 @@ func opRegister(c *Client, m map[string]interface{}) {
 		c.sendError("رمز باید حداقل ۴ کاراکتر باشد")
 		return
 	}
-	if len(sq) < 3 || len(sq) > 80 {
+	if sqIdx < 0 || sqIdx >= float64(len(secQuestions)) {
 		c.sendError("سؤال امنیتی نامعتبر است")
 		return
 	}
@@ -547,6 +553,7 @@ func opRegister(c *Client, m map[string]interface{}) {
 		return
 	}
 	salt := randomHex(8)
+	sq := secQuestions[int(sqIdx)]
 	usr := &User{Username: u, Display: d, Salt: salt, Hash: hashPass(salt, p),
 		SecQ: sq, SecA: hashPass(salt, normAnswer(sa)), Token: randomHex(24)}
 	gUsers[u] = usr
@@ -1361,6 +1368,7 @@ func opSecQGet(c *Client, m map[string]interface{}) {
 func opResetPass(c *Client, m map[string]interface{}) {
 	u, _ := m["username"].(string)
 	u = strings.ToLower(strings.TrimSpace(u))
+	sqIdx, _ := m["secq_index"].(float64)
 	a, _ := m["answer"].(string)
 	np, _ := m["newpass"].(string)
 	if len(np) < 4 {
@@ -1371,6 +1379,13 @@ func opResetPass(c *Client, m map[string]interface{}) {
 	if !ok || usr.SecQ == "" {
 		c.sendError("حساب یا سؤال امنیتی پیدا نشد")
 		return
+	}
+	// Validate secq_index matches stored question (for new users with predefined questions)
+	if sqIdx >= 0 && int(sqIdx) < len(secQuestions) {
+		if usr.SecQ != secQuestions[int(sqIdx)] {
+			c.sendError("سؤال امنیتی با ثبت‌نام مطابقت ندارد")
+			return
+		}
 	}
 	if usr.SecA != hashPass(usr.Salt, normAnswer(a)) {
 		c.sendError("پاسخ سؤال امنیتی اشتباه است")

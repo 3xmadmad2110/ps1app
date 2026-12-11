@@ -420,7 +420,7 @@ public final class NetplayOnlineClient {
 
     // ------------------------------------------------------------------ ops
 
-    public void register(String username, String display, String password, String secq, String seca) {
+    public void register(String username, String display, String password, int secqIndex, String seca) {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "register");
@@ -428,7 +428,7 @@ public final class NetplayOnlineClient {
             o.put("username", username);
             o.put("display", display);
             o.put("password", password);
-            o.put("secq", secq);
+            o.put("secq_index", secqIndex);
             o.put("seca", seca);
             send(o);
         } catch (Exception ignored) {
@@ -457,11 +457,12 @@ public final class NetplayOnlineClient {
         }
     }
 
-    public void resetPassword(String username, String answer, String newpass) {
+    public void resetPassword(String username, int secqIndex, String answer, String newpass) {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "reset_pass");
             o.put("username", username);
+            o.put("secq_index", secqIndex);
             o.put("answer", answer);
             o.put("newpass", newpass);
             send(o);

@@ -285,8 +285,24 @@ final class NetplayFlowPanels {
         inner.addView(disp, marginTop(c, 8));
         final EditText pass = NetplayUiKit.input(c, "رمز (حداقل ۴ کاراکتر)", true);
         inner.addView(pass, marginTop(c, 8));
-        final EditText secq = NetplayUiKit.input(c, "سؤال امنیتی (مثلاً: نام اولین مدرسه؟)", false);
-        inner.addView(secq, marginTop(c, 8));
+
+        // Security question spinner (pre-defined 3 questions)
+        final String[] secQuestions = {
+                "نام اولین حیوان خانگی شما چه بود؟",
+                "نام مدرسه ابتدایی شما چیست؟",
+                "نام شهر متولد شما کجاست؟"
+        };
+        android.widget.Spinner sp = new android.widget.Spinner(c);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                c, android.R.layout.simple_spinner_dropdown_item, secQuestions);
+        sp.setAdapter(adapter);
+        sp.setBackground(NetplayUiKit.inputBg(c));
+        LinearLayout.LayoutParams spLp = marginTop(c, 8);
+        spLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        sp.setPadding(NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 10),
+                NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 10));
+        inner.addView(sp, spLp);
+
         final EditText seca = NetplayUiKit.input(c, "پاسخ سؤال (برای بازیابی رمز)", false);
         inner.addView(seca, marginTop(c, 8));
 
@@ -299,14 +315,14 @@ final class NetplayFlowPanels {
             String u = user.getText().toString().trim();
             String d = disp.getText().toString().trim();
             String pw = pass.getText().toString();
-            String q = secq.getText().toString().trim();
+            int qIdx = sp.getSelectedItemPosition();
             String a = seca.getText().toString().trim();
-            if (u.isEmpty() || d.isEmpty() || pw.isEmpty() || q.isEmpty() || a.isEmpty()) {
+            if (u.isEmpty() || d.isEmpty() || pw.isEmpty() || a.isEmpty()) {
                 f.toast("همه‌ی فیلدها را پر کن");
                 return;
             }
             f.client().connect();
-            f.client().register(u, d, pw, q, a);
+            f.client().register(u, d, pw, qIdx, a);
         });
         inner.addView(go, marginTop(c, 14));
 
@@ -344,6 +360,18 @@ final class NetplayFlowPanels {
         p.addView(getq, marginTop(c, 8));
 
         if (!f.mRecoverQuestion.isEmpty()) {
+            // Find the index of the question in our predefined list
+            final String[] secQuestions = {
+                    "نام اولین حیوان خانگی شما چه بود؟",
+                    "نام مدرسه ابتدایی شما چیست؟",
+                    "نام شهر متولد شما کجاست؟"
+            };
+            final int qIdx;
+            if (f.mRecoverQuestion.equals(secQuestions[0])) qIdx = 0;
+            else if (f.mRecoverQuestion.equals(secQuestions[1])) qIdx = 1;
+            else if (f.mRecoverQuestion.equals(secQuestions[2])) qIdx = 2;
+            else qIdx = -1;
+
             TextView q = NetplayUiKit.label(c, f.mRecoverQuestion, 13, NetplayUiKit.T.acc1, "Medium");
             p.addView(q, marginTop(c, 12));
             final EditText a = NetplayUiKit.input(c, "پاسخ سؤال", false);
@@ -357,7 +385,11 @@ final class NetplayFlowPanels {
                     f.toast("پاسخ و رمز جدید (۴+ کاراکتر) را وارد کن");
                     return;
                 }
-                f.client().resetPassword(f.mRecoverUser, ans, pw);
+                if (qIdx >= 0) {
+                    f.client().resetPassword(f.mRecoverUser, qIdx, ans, pw);
+                } else {
+                    f.toast("سؤال امنیتی نامعتبر");
+                }
             });
             p.addView(go, marginTop(c, 14));
         }
