@@ -471,7 +471,12 @@ public final class NetplayUiKit {
         try {
             if (Build.VERSION.SDK_INT >= 31) {
                 lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                lp.blurBehindRadius = dpI(d.getContext(), 36);
+                // Use reflection for blurBehindRadius (added in API 31)
+                try {
+                    java.lang.reflect.Field f = WindowManager.LayoutParams.class.getField("blurBehindRadius");
+                    f.setInt(lp, dpI(d.getContext(), 36));
+                } catch (Throwable ignored) {
+                }
                 lp.dimAmount = 0.35f;
             } else {
                 lp.dimAmount = 0.62f;

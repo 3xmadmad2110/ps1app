@@ -2,6 +2,7 @@ package com.github.stenzek.duckstation;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -146,7 +147,7 @@ final class NetplayFlowPanels {
         col.addView(NetplayUiKit.label(c, "لیست دوستان، پیام خصوصی، دعوت به بازی", 11, NetplayUiKit.T.txt2, "Regular"));
         l.addView(col, cl);
         if (f.mIncomingCount > 0) {
-            TextView badge = NetplayUiKit.chip(c, "🔔 " + f.mIncomingCount + " درخواست", NetplayUiKit.T.acc1);
+            LinearLayout badge = NetplayUiKit.chip(c, "🔔 " + f.mIncomingCount + " درخواست", NetplayUiKit.T.acc1);
             LinearLayout.LayoutParams bl = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             bl.gravity = Gravity.CENTER_VERTICAL;
             bl.setMarginStart(NetplayUiKit.dpI(c, 8));
