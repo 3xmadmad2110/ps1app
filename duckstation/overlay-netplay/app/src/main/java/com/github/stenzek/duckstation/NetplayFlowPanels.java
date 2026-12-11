@@ -296,7 +296,7 @@ final class NetplayFlowPanels {
         android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
                 c, android.R.layout.simple_spinner_dropdown_item, secQuestions);
         sp.setAdapter(adapter);
-        sp.setBackground(NetplayUiKit.inputBg(c));
+        sp.setBackground(NetplayUiKit.inputBg(c, false));
         LinearLayout.LayoutParams spLp = marginTop(c, 8);
         spLp.width = ViewGroup.LayoutParams.MATCH_PARENT;
         sp.setPadding(NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 10),
