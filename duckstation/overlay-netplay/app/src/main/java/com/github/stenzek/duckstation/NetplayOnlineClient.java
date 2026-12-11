@@ -136,6 +136,9 @@ public final class NetplayOnlineClient {
     private volatile int mReaderGen = 0;
     private Thread mReaderThread;
     private Thread mHeartThread;
+    private Thread mSenderThread;
+    private final java.util.concurrent.BlockingQueue<JSONObject> mSendQueue = new java.util.concurrent.LinkedBlockingQueue<>();
+    private volatile boolean mSenderRunning = false;
 
     private NetplayOnlineClient(Context ctx) {
         mCtx = ctx;
@@ -285,6 +288,9 @@ public final class NetplayOnlineClient {
                         l.onServerState(true);
                 });
 
+                // Start sender thread for this connection
+                startSender();
+
                 BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream()));
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -308,6 +314,8 @@ public final class NetplayOnlineClient {
                         l.onServerState(false);
                 });
             }
+            // Stop sender thread
+            stopSender();
             // auto-reconnect while wanted — but only if we are still the
             // current reader generation (avoids duplicate sockets after a
             // shutdown()+connect() race, which the server punishes with
@@ -321,6 +329,38 @@ public final class NetplayOnlineClient {
             }
         }, "np-online-reader");
         mReaderThread.start();
+    }
+
+    private void startSender() {
+        mSenderRunning = true;
+        mSenderThread = new Thread(() -> {
+            while (mSenderRunning && mWantConnected) {
+                try {
+                    JSONObject o = mSendQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    if (o == null) continue;
+                    synchronized (mWriteLock) {
+                        if (mWriter != null) {
+                            mWriter.write(o.toString());
+                            mWriter.write("\n");
+                            mWriter.flush();
+                        }
+                    }
+                } catch (InterruptedException ignored) {
+                    break;
+                } catch (Exception e) {
+                    Log.w("NPOnline", "sender: " + e);
+                }
+            }
+        }, "np-online-sender");
+        mSenderThread.start();
+    }
+
+    private void stopSender() {
+        mSenderRunning = false;
+        if (mSenderThread != null) {
+            mSenderThread.interrupt();
+            mSenderThread = null;
+        }
     }
 
     private void startHeartbeat() {
@@ -351,24 +391,19 @@ public final class NetplayOnlineClient {
     }
 
     public void send(JSONObject o) {
-        synchronized (mWriteLock) {
+        // Always queue; sender thread handles actual I/O
+        if (mWantConnected) {
             try {
-                if (mWriter != null) {
-                    mWriter.write(o.toString());
-                    mWriter.write("\n");
-                    mWriter.flush();
-                } else if (mWantConnected) {
-                    // socket still dialing — queue and flush once connected
-                    if (mPendingSends.size() < 32)
-                        mPendingSends.add(o);
-                }
-            } catch (Exception e) {
-                Log.w("NPOnline", "send: " + e);
+                if (mSendQueue.size() < 64)
+                    mSendQueue.put(o);
+            } catch (InterruptedException ignored) {
             }
+        } else if (mPendingSends.size() < 32) {
+            mPendingSends.add(o);
         }
     }
 
-    /** Caller must hold mWriteLock. */
+    /** Called by reader thread after writer is ready. */
     private void flushPendingLocked() {
         if (mWriter == null || mPendingSends.isEmpty()) {
             mPendingSends.clear();
@@ -376,11 +411,9 @@ public final class NetplayOnlineClient {
         }
         try {
             for (JSONObject o : mPendingSends) {
-                mWriter.write(o.toString());
-                mWriter.write("\n");
+                mSendQueue.put(o);
             }
-            mWriter.flush();
-        } catch (Exception ignored) {
+        } catch (InterruptedException ignored) {
         }
         mPendingSends.clear();
     }
