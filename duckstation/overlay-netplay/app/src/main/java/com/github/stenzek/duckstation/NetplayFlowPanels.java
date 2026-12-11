@@ -101,6 +101,7 @@ final class NetplayFlowPanels {
     // ------------------------------------------------------------------ gateway
 
     static void buildGateway(NetplayOnlineFlowDialogFragment f, Context c) {
+        android.util.Log.i("NPOnline", "buildGateway called, screen=" + f.mScreen);
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 20);
         p.setPadding(pad, pad + NetplayUiKit.dpI(c, 6), pad, pad);

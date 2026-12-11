@@ -301,6 +301,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        android.util.Log.i("NPOnline", "onViewCreated, mCard=" + mCard);
         super.onViewCreated(view, savedInstanceState);
         client().setListener(mListener);
         showScreen(Screen.GATEWAY);
@@ -340,6 +341,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen called: " + s + ", mCard=" + mCard);
         mScreen = s;
         stopPollers();
         if (s != Screen.ROOM) {
