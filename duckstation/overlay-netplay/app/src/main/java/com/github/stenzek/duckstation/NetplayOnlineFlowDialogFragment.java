@@ -284,18 +284,63 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mRoot.setBackground(NetplayUiKit.scrimBg(c));
         mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
+        // Full-screen card with hamburger menu
+        LinearLayout cardContainer = new LinearLayout(c);
+        cardContainer.setOrientation(LinearLayout.VERTICAL);
+        cardContainer.setBackground(NetplayUiKit.glassBg(c, 24));
+        cardContainer.setElevation(NetplayUiKit.dp(c, 14));
+
+        // Top bar with hamburger menu
+        LinearLayout topBar = new LinearLayout(c);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 8),
+                NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 8));
+
+        // Hamburger menu button
+        TextView hamburgerBtn = NetplayUiKit.button(c, "☰", NetplayUiKit.BTN_GHOST, v -> showHamburgerMenu());
+        hamburgerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        LinearLayout.LayoutParams hbLp = new LinearLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 44));
+        hbLp.gravity = Gravity.CENTER_VERTICAL;
+        topBar.addView(hamburgerBtn, hbLp);
+
+        // Title
+        TextView title = NetplayUiKit.label(c, "بازی مولتی‌پلیر", 18, NetplayUiKit.T.txt, "Bold");
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleLp.gravity = Gravity.CENTER_VERTICAL;
+        title.setGravity(Gravity.CENTER);
+        topBar.addView(title, titleLp);
+
+        // Spacer for symmetry
+        View spacer = new View(c);
+        LinearLayout.LayoutParams spacerLp = new LinearLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 44));
+        topBar.addView(spacer, spacerLp);
+
+        NetplayUiKit.initDpScale(c);
         mCard = new LinearLayout(c);
         mCard.setOrientation(LinearLayout.VERTICAL);
-        NetplayUiKit.initDpScale(c);
-        mCard.setBackground(NetplayUiKit.glassBg(c, 24));
-        mCard.setElevation(NetplayUiKit.dp(c, 14));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        mCard.setBackgroundResource(0); // transparent, container has glassBg
 
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 336), ViewGroup.LayoutParams.WRAP_CONTENT);
-        cl.gravity = Gravity.CENTER;
-        int m = NetplayUiKit.dpI(c, 10);
-        cl.setMargins(m, m, m, m);
-        mRoot.addView(mCard, cl);
+        // Full-screen dialog
+        FrameLayout.LayoutParams containerLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        int margin = NetplayUiKit.dpI(c, 12);
+        containerLp.setMargins(margin, margin, margin, margin);
+
+        LinearLayout.LayoutParams containerInnerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        cardContainer.addView(topBar);
+        cardContainer.addView(mCard, containerInnerLp);
+
+        mRoot = new FrameLayout(c);
+        mRoot.setBackground(NetplayUiKit.scrimBg(c));
+        mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        mRoot.addView(cardContainer, containerLp);
         return mRoot;
     }
 
@@ -340,8 +385,27 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         return NetplayOnlineClient.get(requireContext());
     }
 
+    // Navigation history for back button
+    final java.util.Stack<Screen> mNavStack = new java.util.Stack<>();
+
     void showScreen(Screen s) {
         android.util.Log.i("NPOnline", "showScreen called: " + s + ", mCard=" + mCard);
+        // Don't push to stack if same screen or going back
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) {
+            return;
+        }
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                // Going back - pop current
+                mNavStack.pop();
+            } else {
+                mNavStack.push(s);
+            }
+        } else {
+            mNavStack.push(s);
+        }
+
         mScreen = s;
         stopPollers();
         if (s != Screen.ROOM) {
@@ -393,6 +457,63 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 NetplayFlowPanels.buildDm(this, c);
                 break;
         }
+    }
+
+    void goBack() {
+        if (mNavStack.size() <= 1) {
+            dismiss(); // at root, dismiss dialog
+            return;
+        }
+        mNavStack.pop(); // remove current
+        Screen prev = mNavStack.peek();
+        showScreen(prev); // this will not push to stack again
+    }
+
+    /** Show hamburger menu with Friends and Theme options. */
+    void showHamburgerMenu() {
+        final Context c = requireContext();
+        dismissMini();
+
+        mMiniOverlay = new FrameLayout(c);
+        mMiniOverlay.setBackgroundColor(0x88060B18);
+        mMiniOverlay.setOnClickListener(v -> dismissMini());
+
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(NetplayUiKit.glassBg(c, 20));
+        int pad = NetplayUiKit.dpI(c, 16);
+        box.setPadding(pad, pad, pad, pad);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        box.addView(NetplayUiKit.label(c, "منو", 16, NetplayUiKit.T.txt, "Bold"), 
+                lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Friends option
+        TextView friendsBtn = NetplayUiKit.button(c, "👥 دوستان", NetplayUiKit.BTN_GHOST, v -> {
+            dismissMini();
+            goFriends(mScreen);
+        });
+        box.addView(friendsBtn, marginTop(c, 8));
+
+        // Theme option
+        TextView themeBtn = NetplayUiKit.button(c, "🎨 تم رابط", NetplayUiKit.BTN_GHOST, v -> {
+            dismissMini();
+            showThemePanel();
+        });
+        box.addView(themeBtn, marginTop(c, 8));
+
+        // Close option
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> dismissMini());
+        box.addView(closeBtn, marginTop(c, 8));
+
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 280), ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.gravity = Gravity.END | Gravity.TOP;
+        bl.setMargins(0, NetplayUiKit.dpI(c, 56), NetplayUiKit.dpI(c, 12), 0);
+        mMiniOverlay.addView(box, bl);
+        mRoot.addView(mMiniOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        NetplayUiKit.animateIn(box);
     }
 
     /** Where "بازگشت" in the friends panel goes. */

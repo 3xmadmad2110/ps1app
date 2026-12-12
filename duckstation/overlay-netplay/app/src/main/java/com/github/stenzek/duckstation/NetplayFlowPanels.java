@@ -117,17 +117,11 @@ final class NetplayFlowPanels {
         sl.topMargin = NetplayUiKit.dpI(c, 3);
         p.addView(sub, sl);
 
-        p.addView(gwCard(f, c, "🌐", "بازی آنلاین", "اتاق‌های سرور، چت، تماشاگر", true),
+        // Only two options: Online multiplayer and LAN/Hotspot
+        p.addView(gwCard(f, c, "🌐", "بازی چند نفره آنلاین", "اتاق‌های سرور، چت، تماشاگر", true),
                 marginTop(c, 16));
-        p.addView(friendsCard(f, c), marginTop(c, 10));
-        p.addView(gwCard(f, c, "📶", "بازی محلی (LAN)", "هات‌اسپات یا وای‌فای، بدون سرور", false),
+        p.addView(gwCard(f, c, "📶", "بازی آنلاین با هاست‌اسپت", "هات‌اسپات یا وای‌فای، بدون سرور", false),
                 marginTop(c, 10));
-
-        TextView themeBtn = NetplayUiKit.button(c, "🎨 تم رابط", NetplayUiKit.BTN_GHOST,
-                v -> f.showThemePanel());
-        LinearLayout.LayoutParams tl = lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tl.topMargin = NetplayUiKit.dpI(c, 16);
-        p.addView(themeBtn, tl);
 
         f.mCard.addView(p);
     }
@@ -409,6 +403,7 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 18);
         p.setPadding(pad, pad, pad, pad);
+        p.addView(header(f, c, "اتاق‌های آنلاین", NetplayOnlineFlowDialogFragment.Screen.GATEWAY));
 
         // profile row
         LinearLayout top = row(c);
@@ -665,6 +660,7 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 18);
         p.setPadding(pad, pad, pad, pad);
+        p.addView(header(f, c, "اتاق بازی", NetplayOnlineFlowDialogFragment.Screen.BROWSER));
 
         // header: code + copy + game + status
         LinearLayout head = row(c);
