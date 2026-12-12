@@ -182,6 +182,17 @@ public final class NetplayUiKit {
         return Math.round(dp(c, v));
     }
 
+    public static int dpToPx(Context c, int dp) {
+        return dpI(c, dp);
+    }
+
+    public static int shade(int color, float k) {
+        int r = Math.round(Color.red(color) * k);
+        int g = Math.round(Color.green(color) * k);
+        int b = Math.round(Color.blue(color) * k);
+        return Color.argb(255, r, g, b);
+    }
+
     public static String msFa(int ms) {
         if (ms < 0)
             return "—";
@@ -369,20 +380,27 @@ public final class NetplayUiKit {
         return v;
     }
 
-    /** Small pill chip with a colored status dot and text (ping, capacity...). */
-    public static LinearLayout chip(Context c, String text, int dotColor) {
-        LinearLayout l = new LinearLayout(c);
-        l.setOrientation(LinearLayout.HORIZONTAL);
-        l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setBackground(pillBg(c));
-        l.setPadding(dpI(c, 9), dpI(c, 3), dpI(c, 9), dpI(c, 3));
+    /** Small pill chip with a colored status dot and text (ping, capacity...). Returns TextView for simple chips. */
+    public static TextView chip(Context c, String text, int dotColor) {
+        // For simple text chips used in room list (privacy, live status)
+        // Return a TextView with background for better compatibility
+        TextView tv = new TextView(c);
+        tv.setText(text);
+        tv.setTextColor(T.txt);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tv.setTypeface(font(c, "Medium"));
+        tv.setTag("npFont");
+        tv.setBackground(pillBg(c));
+        tv.setPadding(dpI(c, 9), dpI(c, 3), dpI(c, 9), dpI(c, 3));
+        tv.setGravity(Gravity.CENTER_VERTICAL);
         if (dotColor != 0) {
-            l.addView(dot(c, dotColor, 7));
-            ((LinearLayout.LayoutParams) l.getChildAt(0).getLayoutParams()).setMarginEnd(dpI(c, 5));
+            // Add dot as compound drawable
+            GradientDrawable dotDrawable = ovalDot(dotColor);
+            dotDrawable.setBounds(0, 0, dpI(c, 7), dpI(c, 7));
+            tv.setCompoundDrawables(dotDrawable, null, null, null);
+            tv.setCompoundDrawablePadding(dpI(c, 5));
         }
-        TextView t = label(c, text, 11, T.txt2, "Medium");
-        l.addView(t);
-        return l;
+        return tv;
     }
 
     public static LinearLayout avatar(Context c, String letter, int c1, int c2) {
