@@ -1,10 +1,14 @@
 package com.github.stenzek.duckstation;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -26,19 +30,28 @@ import androidx.fragment.app.DialogFragment;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.Stack;
+
 /**
- * PS1App online multiplayer flow — the glass UI from design/online-ui-mockup.html:
- * gateway → login/register/recover → room browser → create room → room (chat,
- * roles, spectate). One full-screen fragment with swappable panels, styled
- * entirely through NetplayUiKit (12 themes, Vazirmatn, real blur on API 31+).
+ * PS1App online multiplayer flow — modern UI with:
+ * - Full-screen dialog with slide-in hamburger menu from left
+ * - Header with exit (left) and add friend (right)
+ * - Back button (icon only) on top right
+ * - Dedicated theme settings page
+ * - Loading animation (3 pulsing dots)
+ * - Remember password option
+ * - Sound effects for key actions
+ * - Navigation stack with proper back handling
  */
 public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
-    enum Screen {GATEWAY, LOGIN, BROWSER, CREATE, ROOM, FRIENDS, DM}
+    enum Screen {GATEWAY, LOGIN, REGISTER, RECOVER, BROWSER, CREATE, ROOM, FRIENDS, DM, THEME}
 
     Screen mScreen = Screen.GATEWAY;
     FrameLayout mRoot;
     LinearLayout mCard;
+    LinearLayout mContentArea;
+    LinearLayout mHeader;
     final Handler mUi = new Handler(Looper.getMainLooper());
 
     String mGame = "";
@@ -46,20 +59,20 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     String mRoomPassword = "";
     String mSearchText = "";
     boolean mLaunching = false;
-    int mLoginMode = 0; // 0=login 1=register 2=recover
+    int mLoginMode = 0;
     String mRecoverUser = "";
     String mRecoverQuestion = "";
 
     // friends / DM state
-    Screen mFriendsFrom = Screen.GATEWAY; // where "بازگشت" in the friends panel goes
-    int mAfterAuth = 0;                   // 1 = open friends right after login
-    int mIncomingCount = 0;               // pending incoming friend requests
-    int mLastBadgeShown = -1;             // last incoming count rendered on the gateway badge
-    String mDmWith = "";                  // username of the open DM
+    Screen mFriendsFrom = Screen.GATEWAY;
+    int mAfterAuth = 0;
+    int mIncomingCount = 0;
+    int mLastBadgeShown = -1;
+    String mDmWith = "";
     String mDmDisplay = "";
     final java.util.HashMap<String, java.util.ArrayList<JSONObject>> mDmHistory = new java.util.HashMap<>();
 
-    // live views (rebuilt per screen)
+    // live views
     TextView mStatusChip;
     TextView mErrorLine;
     LinearLayout mRoomList;
@@ -72,12 +85,26 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     ScrollView mDmScroll;
     final java.util.ArrayList<JSONObject> mChatMsgs = new java.util.ArrayList<>();
 
-    Runnable mBrowserRefresher;
-    Runnable mLoginPoller;
+    // navigation
+    final Stack<Screen> mNavStack = new Stack<>();
+    Screen mPreviousScreen = null;
+
+    // UI components
+    TextView mTitleView;
+    LoadingDotsView mLoadingDots;
+    View mLoadingOverlay;
+    SoundManager mSoundManager;
+    boolean mRememberPassword = false;
+
+    // drawer/hamburger
+    FrameLayout mDrawerOverlay;
+    LinearLayout mDrawerContent;
+    boolean mDrawerOpen = false;
 
     private final NetplayOnlineClient.Listener mListener = new NetplayOnlineClient.Listener() {
         @Override
         public void onAuthOk(String token, String username, String display) {
+            mSoundManager.playLoginSuccess();
             enterPostAuth();
         }
 
@@ -101,6 +128,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         @Override
         public void onSessionKicked() {
+            mSoundManager.playError();
             toast("حسابت در دستگاه دیگری باز شد");
             mLoginMode = 0;
             showScreen(Screen.LOGIN);
@@ -108,6 +136,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         @Override
         public void onError(String msg) {
+            mSoundManager.playError();
             if (mScreen == Screen.LOGIN && mErrorLine != null) {
                 mErrorLine.setVisibility(View.VISIBLE);
                 mErrorLine.setText(msg);
@@ -133,146 +162,138 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onRoomState(JSONObject st) {
             mRoomState = st;
-            if (mScreen != Screen.ROOM) {
-                showScreen(Screen.ROOM);
-                if (mCard != null)
-                    NetplayUiKit.animateIn(mCard);
-            } else if (mMembersBox != null) {
-                // partial refresh: keep chat + input focus intact
-                NetplayFlowPanels.updateRoomMembers(NetplayOnlineFlowDialogFragment.this);
-            } else if (mCard != null) {
+            if (mScreen == Screen.ROOM) {
                 NetplayFlowPanels.buildRoom(NetplayOnlineFlowDialogFragment.this);
-            }
-        }
-
-        @Override
-        public void onChatHistory(JSONArray msgs) {
-            mChatMsgs.clear();
-            if (msgs != null) {
-                for (int i = 0; i < msgs.length(); i++) {
-                    JSONObject m = msgs.optJSONObject(i);
-                    if (m != null)
-                        mChatMsgs.add(m);
-                }
-            }
-            if (mChatList != null) {
-                mChatList.removeAllViews();
-                for (JSONObject m : mChatMsgs)
-                    NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, m);
-                scrollChatDown();
+            } else if (mScreen == Screen.BROWSER) {
+                NetplayFlowPanels.renderRooms(NetplayOnlineFlowDialogFragment.this,
+                        new JSONArray().put(st));
             }
         }
 
         @Override
         public void onChat(JSONObject msg) {
-            onChatMsg(msg);
+            if (mScreen == Screen.ROOM && mChatList != null)
+                NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, msg);
+            else if (mScreen == Screen.DM && mDmList != null)
+                NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, msg);
+        }
+
+        @Override
+        public void onChatHistory(JSONArray msgs) {
+            if (mScreen == Screen.ROOM && mChatList != null) {
+                mChatMsgs.clear();
+                for (int i = 0; i < msgs.length(); i++) mChatMsgs.add(msgs.optJSONObject(i));
+                mChatList.removeAllViews();
+                for (JSONObject m : mChatMsgs)
+                    NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, m);
+                scrollChatToBottom();
+            } else if (mScreen == Screen.DM && mDmList != null) {
+                mDmHistory.put(mDmWith, new java.util.ArrayList<>());
+                for (int i = 0; i < msgs.length(); i++)
+                    mDmHistory.get(mDmWith).add(msgs.optJSONObject(i));
+                mDmList.removeAllViews();
+                for (JSONObject m : mDmHistory.get(mDmWith))
+                    NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, m);
+                scrollDmToBottom();
+            }
         }
 
         @Override
         public void onGameStart(String ip, int port, String role) {
-            launchFromGameStart(ip, port, role);
+            mSoundManager.playGameStart();
+            mLaunching = true;
+            NetplayAutoStart.Pending p;
+            if ("host".equals(role)) {
+                p = new NetplayAutoStart.Pending(true, "Host", null, roomPassword(), 8123, 0, null, 0, false);
+            } else {
+                p = new NetplayAutoStart.Pending(false, "Guest", ip, roomPassword(), port, 0, null, 0, false);
+            }
+            NetplayAutoStart.set(p);
+            dismiss();
         }
 
         @Override
         public void onKicked() {
-            toast("از اتاق بیرون انداختی شدی");
-            goBrowser();
+            mSoundManager.playUserKicked();
+            mLaunching = false;
+            mRoomState = null;
+            showScreen(Screen.BROWSER);
+            toast("از اتاق اخراج شدید");
         }
 
         @Override
         public void onRoomClosed() {
-            toast("میزبان اتاق را حذف کرد");
-            goBrowser();
+            mRoomState = null;
+            showScreen(Screen.BROWSER);
+            toast("اتاق بسته شد");
         }
 
         @Override
         public void onLeftRoom() {
-            goBrowser();
+            mRoomState = null;
+            showScreen(Screen.BROWSER);
         }
 
         @Override
         public void onSecQuestion(String question) {
             mRecoverQuestion = question;
-            if (mScreen == Screen.LOGIN)
-                showScreen(Screen.LOGIN);
+            if (mLoginMode == 2) showScreen(Screen.RECOVER);
         }
 
+        // ------------------------------------------------------------ friends
         @Override
         public void onFriends(JSONObject data) {
-            JSONArray inc = data.optJSONArray("incoming");
-            mIncomingCount = inc == null ? 0 : inc.length();
             if (mScreen == Screen.FRIENDS && mFriendsList != null)
                 NetplayFlowPanels.renderFriends(NetplayOnlineFlowDialogFragment.this, data);
-            else if (mScreen == Screen.GATEWAY && mIncomingCount != mLastBadgeShown)
-                showScreen(Screen.GATEWAY); // refresh the pending-requests badge
+            if (data.has("incoming")) {
+                mIncomingCount = data.optInt("incoming", 0);
+                updateGatewayBadge();
+            }
         }
 
         @Override
         public void onFriendReq(String from, String display) {
-            toast("درخواست دوستی از " + (display.isEmpty() ? from : display));
+            mSoundManager.playFriendRequest();
+            mIncomingCount++;
+            updateGatewayBadge();
+            if (mScreen == Screen.FRIENDS && mFriendsList != null) {
+                client().friendsList();
+            }
+            toast("درخواست دوستی از " + display);
         }
 
         @Override
         public void onFriendAdded(String username, String display) {
-            toast("حالا با " + (display.isEmpty() ? username : display) + " دوست هستید");
+            mSoundManager.playFriendRequest();
+            if (mScreen == Screen.FRIENDS && mFriendsList != null)
+                client().friendsList();
         }
 
         @Override
         public void onDm(JSONObject msg) {
-            String fromUser = msg.optString("from_user", "");
-            if (fromUser.isEmpty())
-                return;
-            java.util.ArrayList<JSONObject> hist = mDmHistory.get(fromUser);
-            if (hist == null) {
-                hist = new java.util.ArrayList<>();
-                mDmHistory.put(fromUser, hist);
-            }
-            hist.add(msg);
-            while (hist.size() > 100)
-                hist.remove(0);
-            if (mScreen == Screen.DM && mDmWith.equals(fromUser)) {
+            mSoundManager.playDmReceived();
+            if (mScreen == Screen.DM && mDmList != null) {
                 NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, msg);
-                scrollDmDown();
+                scrollDmToBottom();
             } else {
-                toast("💬 " + msg.optString("from", fromUser) + ": " + msg.optString("text", ""));
+                toast("پیام جدید از " + msg.optString("from_display", ""));
             }
         }
 
         @Override
         public void onRoomInvite(JSONObject inv) {
-            if (mLaunching)
-                return;
-            String from = inv.optString("from_display", inv.optString("from", ""));
-            // route through the normal join flow (password / spectator choice)
-            JSONObject r = new JSONObject();
-            try {
-                r.put("code", inv.optString("code", ""));
-                r.put("priv", inv.optBoolean("priv", false));
-                r.put("started", inv.optBoolean("started", false));
-                r.put("count", inv.optInt("count", 0));
-                r.put("cap", inv.optInt("cap", 2));
-                r.put("game", inv.optString("game", ""));
-            } catch (Exception ignored) {
-            }
-            toast("📨 " + from + " به اتاقش دعوتت کرد");
-            NetplayFlowPanels.joinPrompt(NetplayOnlineFlowDialogFragment.this, r);
+            mSoundManager.playUserJoined();
+            NetplayFlowPanels.joinPrompt(NetplayOnlineFlowDialogFragment.this, inv);
         }
 
         @Override
         public void onJoinOk(JSONObject jo) {
-            toast("اتاقِ " + jo.optString("friend", "دوستت") + " پیدا شد");
-            NetplayFlowPanels.joinPrompt(NetplayOnlineFlowDialogFragment.this, jo);
+            String code = jo.optString("code", "");
+            client().joinRoom(code, "", "player");
         }
     };
 
-    @Override
-    public void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setStyle(STYLE_NO_FRAME, R.style.EmulationActivityOverlay);
-        Bundle a = getArguments();
-        if (a != null)
-            mGame = a.getString("game", "");
-    }
+    // ------------------------------------------------------------------ lifecycle
 
     @Nullable
     @Override
@@ -280,77 +301,216 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                              @Nullable Bundle savedInstanceState) {
         final Context c = requireContext();
         NetplayUiKit.reload(c);
+        mSoundManager = SoundManager.get(c);
+
         mRoot = new FrameLayout(c);
         mRoot.setBackground(NetplayUiKit.scrimBg(c));
         mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        // Full-screen card with hamburger menu
+        // Main card container
         LinearLayout cardContainer = new LinearLayout(c);
         cardContainer.setOrientation(LinearLayout.VERTICAL);
         cardContainer.setBackground(NetplayUiKit.glassBg(c, 24));
         cardContainer.setElevation(NetplayUiKit.dp(c, 14));
 
-        // Top bar with hamburger menu
-        LinearLayout topBar = new LinearLayout(c);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 8),
-                NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 8));
-
-        // Hamburger menu button
-        TextView hamburgerBtn = NetplayUiKit.button(c, "☰", NetplayUiKit.BTN_GHOST, v -> showHamburgerMenu());
-        hamburgerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        LinearLayout.LayoutParams hbLp = new LinearLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 44));
-        hbLp.gravity = Gravity.CENTER_VERTICAL;
-        topBar.addView(hamburgerBtn, hbLp);
-
-        // Title
-        TextView title = NetplayUiKit.label(c, "بازی مولتی‌پلیر", 18, NetplayUiKit.T.txt, "Bold");
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.gravity = Gravity.CENTER_VERTICAL;
-        title.setGravity(Gravity.CENTER);
-        topBar.addView(title, titleLp);
-
-        // Spacer for symmetry
-        View spacer = new View(c);
-        LinearLayout.LayoutParams spacerLp = new LinearLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 44));
-        topBar.addView(spacer, spacerLp);
-
-        NetplayUiKit.initDpScale(c);
-        mCard = new LinearLayout(c);
-        mCard.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        mCard.setBackgroundResource(0); // transparent, container has glassBg
-
-        // Full-screen dialog
         FrameLayout.LayoutParams containerLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
         int margin = NetplayUiKit.dpI(c, 12);
-        containerLp.setMargins(margin, margin, margin, margin);
+        FrameLayout.LayoutParams cardFrameLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        cardContainer.setLayoutParams(containerLp);
+        cardContainer.setMargins(margin, margin, margin, margin);
 
-        LinearLayout.LayoutParams containerInnerLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        cardContainer.addView(topBar);
-        cardContainer.addView(mCard, containerInnerLp);
+        // Main vertical layout inside card
+        LinearLayout cardInner = new LinearLayout(c);
+        cardInner.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams innerLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT);
+        cardInner.setLayoutParams(innerLp);
+        cardInner.setBackgroundResource(0);
 
+        // ===== TOP BAR =====
+        mHeader = new LinearLayout(c);
+        mHeader.setOrientation(LinearLayout.HORIZONTAL);
+        mHeader.setGravity(Gravity.CENTER_VERTICAL);
+        mHeader.setPadding(NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 8),
+                NetplayUiKit.dpI(c, 12), NetplayUiKit.dpI(c, 8));
+        mHeader.setBackgroundColor(0x00000000);
+
+        // LEFT: Exit button
+        TextView exitBtn = NetplayUiKit.button(c, "✕", NetplayUiKit.BTN_GHOST, v -> dismiss());
+        exitBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        LinearLayout.LayoutParams exitLp = new LinearLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 48));
+        exitLp.gravity = Gravity.CENTER_VERTICAL;
+        exitBtn.setLayoutParams(exitLp);
+        exitBtn.setGravity(Gravity.CENTER);
+
+        // CENTER: Title
+        mTitleView = NetplayUiKit.label(c, "بازی مولتی‌پلیر", 18, NetplayUiKit.T.txt, "Bold");
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        titleLp.gravity = Gravity.CENTER_VERTICAL;
+        mTitleView.setGravity(Gravity.CENTER);
+        mTitleView.setLayoutParams(titleLp);
+
+        // RIGHT: Add friend button
+        TextView addFriendBtn = NetplayUiKit.button(c, "＋", NetplayUiKit.BTN_ACCENT, v -> goFriends(mScreen));
+        addFriendBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        LinearLayout.LayoutParams afLp = new LinearLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 48));
+        afLp.gravity = Gravity.CENTER_VERTICAL;
+        addFriendBtn.setLayoutParams(afLp);
+        addFriendBtn.setGravity(Gravity.CENTER);
+        addFriendBtn.setBackground(NetplayUiKit.ripple(c, NetplayUiKit.buttonBg(c, NetplayUiKit.BTN_ACCENT)));
+
+        mHeader.addView(exitBtn);
+        mHeader.addView(mTitleView);
+        mHeader.addView(addFriendBtn);
+
+        // Content area (fills remaining space)
+        mContentArea = new LinearLayout(c);
+        mContentArea.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        mContentArea.setLayoutParams(contentLp);
+        mContentArea.setOrientation(LinearLayout.VERTICAL);
+
+        // Card container assembly
+        LinearLayout fullCard = new LinearLayout(c);
+        fullCard.setOrientation(LinearLayout.VERTICAL);
+        fullCard.setBackground(NetplayUiKit.glassBg(c, 24));
+        fullCard.setElevation(NetplayUiKit.dp(c, 14));
+        LinearLayout.LayoutParams fullCardLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT);
+        fullCard.setLayoutParams(fullCardLp);
+        fullCard.addView(mHeader);
+        fullCard.addView(mContentArea, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Loading overlay
+        mLoadingOverlay = new FrameLayout(c);
+        mLoadingOverlay.setBackgroundColor(0xCC000000);
+        mLoadingOverlay.setVisibility(View.GONE);
+        LoadingDotsView dots = new LoadingDotsView(c);
+        dots.setColor(NetplayUiKit.T.acc1);
+        FrameLayout.LayoutParams dotsLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        dotsLp.gravity = Gravity.CENTER;
+        mLoadingOverlay.addView(dots, dotsLp);
+        mLoadingDots = dots;
+
+        // Drawer overlay
+        mDrawerOverlay = new FrameLayout(c);
+        mDrawerOverlay.setBackgroundColor(0x88060B18);
+        mDrawerOverlay.setVisibility(View.GONE);
+        mDrawerOverlay.setOnClickListener(v -> closeDrawer());
+
+        LinearLayout drawerBox = new LinearLayout(c);
+        drawerBox.setOrientation(LinearLayout.VERTICAL);
+        drawerBox.setBackground(NetplayUiKit.glassBg(c, 20));
+        drawerBox.setPadding(NetplayUiKit.dpI(c, 16), NetplayUiKit.dpI(c, 16),
+                NetplayUiKit.dpI(c, 16), NetplayUiKit.dpI(c, 16));
+        drawerBox.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        mDrawerContent = drawerBox;
+
+        FrameLayout.LayoutParams drawerLp = new FrameLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 280), FrameLayout.LayoutParams.MATCH_PARENT);
+        drawerLp.gravity = Gravity.START;
+        mDrawerOverlay.addView(drawerBox, drawerLp);
+
+        // Root assembly
         mRoot = new FrameLayout(c);
         mRoot.setBackground(NetplayUiKit.scrimBg(c));
         mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        mRoot.addView(cardContainer, containerLp);
+
+        // Card with margins
+        FrameLayout cardFrame = new FrameLayout(c);
+        FrameLayout.LayoutParams cardFrameLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        int margin = NetplayUiKit.dpI(c, 12);
+        FrameLayout.LayoutParams cardFrameLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        cardFrameLp.setMargins(margin, margin, margin, margin);
+        cardFrame.addView(cardInner, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mRoot.addView(cardFrame, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mRoot.addView(mLoadingOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mRoot.addView(mDrawerOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Assemble cardInner
+        LinearLayout cardInner = new LinearLayout(c);
+        cardInner.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cardInnerLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT);
+        cardInner.addView(mHeader);
+        cardInner.addView(mContentArea, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        cardFrame.addView(cardInner, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+
+        // Loading overlay
+        mLoadingOverlay = new FrameLayout(c);
+        mLoadingOverlay.setBackgroundColor(0xCC000000);
+        mLoadingOverlay.setVisibility(View.GONE);
+        LoadingDotsView dots = new LoadingDotsView(c);
+        dots.setColor(NetplayUiKit.T.acc1);
+        FrameLayout.LayoutParams dotsLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        dotsLp.gravity = Gravity.CENTER;
+        mLoadingOverlay.addView(dots, dotsLp);
+        mLoadingDots = dots;
+
+        // Drawer overlay
+        mDrawerOverlay = new FrameLayout(c);
+        mDrawerOverlay.setBackgroundColor(0x88060B18);
+        mDrawerOverlay.setVisibility(View.GONE);
+        mDrawerOverlay.setOnClickListener(v -> closeDrawer());
+
+        LinearLayout drawerBox = new LinearLayout(c);
+        drawerBox.setOrientation(LinearLayout.VERTICAL);
+        drawerBox.setBackground(NetplayUiKit.glassBg(c, 20));
+        drawerBox.setPadding(NetplayUiKit.dpI(c, 16), NetplayUiKit.dpI(c, 16),
+                NetplayUiKit.dpI(c, 16), NetplayUiKit.dpI(c, 16));
+        drawerBox.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        mDrawerContent = drawerBox;
+
+        FrameLayout.LayoutParams drawerLp = new FrameLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 280), FrameLayout.LayoutParams.MATCH_PARENT);
+        drawerLp.gravity = Gravity.START;
+        mDrawerOverlay.addView(drawerBox, drawerLp);
+
+        // Root assembly
+        mRoot = new FrameLayout(c);
+        mRoot.setBackground(NetplayUiKit.scrimBg(c));
+        mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        FrameLayout cardFrame = new FrameLayout(c);
+        cardFrame.setLayoutParams(cardFrameLp);
+        cardFrame.addView(cardInner, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mRoot.addView(cardFrame, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mRoot.addView(mLoadingOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mRoot.addView(mDrawerOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        NetplayUiKit.initDpScale(c);
         return mRoot;
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        android.util.Log.i("NPOnline", "onViewCreated, mCard=" + mCard);
+        android.util.Log.i("NPOnline", "onViewCreated");
         super.onViewCreated(view, savedInstanceState);
+        mSoundManager = SoundManager.get(requireContext());
         client().setListener(mListener);
+        loadRememberMe();
         showScreen(Screen.GATEWAY);
-        NetplayUiKit.animateIn(mCard);
+        NetplayUiKit.animateIn((View) mRoot.getChildAt(0).getParent());
     }
 
     @Override
@@ -369,6 +529,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     public void onDestroyView() {
         stopPollers();
         client().setListener(null);
+        mSoundManager.release();
         super.onDestroyView();
     }
 
@@ -379,26 +540,20 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         super.onCancel(dialog);
     }
 
-    // ------------------------------------------------------------------ nav
+    // ------------------------------------------------------------------ nav & helpers
 
     NetplayOnlineClient client() {
         return NetplayOnlineClient.get(requireContext());
     }
 
-    // Navigation history for back button
-    final java.util.Stack<Screen> mNavStack = new java.util.Stack<>();
-
     void showScreen(Screen s) {
-        android.util.Log.i("NPOnline", "showScreen called: " + s + ", mCard=" + mCard);
-        // Don't push to stack if same screen or going back
-        if (!mNavStack.isEmpty() && mNavStack.peek() == s) {
-            return;
-        }
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
+
         if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
             Screen prev = mNavStack.get(mNavStack.size() - 2);
             if (prev == s) {
-                // Going back - pop current
-                mNavStack.pop();
+                mNavStack.pop(); // going back
             } else {
                 mNavStack.push(s);
             }
@@ -408,610 +563,835 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         mScreen = s;
         stopPollers();
-        if (s != Screen.ROOM) {
-            mMembersBox = null;
-            mReEnterBtn = null;
-            mChatList = null;
-            mChatScroll = null;
-        }
-        if (s != Screen.FRIENDS)
-            mFriendsList = null;
-        if (s != Screen.DM) {
-            mDmList = null;
-            mDmScroll = null;
-        }
-        if (mCard == null)
-            return;
-        mCard.removeAllViews();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
+
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
         final Context c = requireContext();
         switch (s) {
-            case GATEWAY:
-                NetplayFlowPanels.buildGateway(this, c);
-                break;
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
             case LOGIN:
-                mStatusChip = null;
-                mErrorLine = null;
-                if (mLoginMode == 1)
-                    NetplayFlowPanels.buildRegister(this, c);
-                else if (mLoginMode == 2)
-                    NetplayFlowPanels.buildRecover(this, c);
-                else
-                    NetplayFlowPanels.buildLogin(this, c);
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
                 break;
-            case BROWSER:
-                NetplayFlowPanels.buildBrowser(this, c);
-                client().listRooms(currentSearch());
-                startBrowserRefresher();
-                break;
-            case CREATE:
-                NetplayFlowPanels.buildCreate(this, c);
-                break;
-            case ROOM:
-                NetplayFlowPanels.buildRoom(this);
-                break;
-            case FRIENDS:
-                NetplayFlowPanels.buildFriends(this, c);
-                client().friendsList();
-                break;
-            case DM:
-                NetplayFlowPanels.buildDm(this, c);
-                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
         }
     }
 
     void goBack() {
-        if (mNavStack.size() <= 1) {
-            dismiss(); // at root, dismiss dialog
-            return;
-        }
-        mNavStack.pop(); // remove current
-        Screen prev = mNavStack.peek();
-        showScreen(prev); // this will not push to stack again
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
     }
 
-    /** Show hamburger menu with Friends and Theme options. */
-    void showHamburgerMenu() {
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
         final Context c = requireContext();
-        dismissMini();
 
-        mMiniOverlay = new FrameLayout(c);
-        mMiniOverlay.setBackgroundColor(0x88060B18);
-        mMiniOverlay.setOnClickListener(v -> dismissMini());
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(NetplayUiKit.glassBg(c, 20));
-        int pad = NetplayUiKit.dpI(c, 16);
-        box.setPadding(pad, pad, pad, pad);
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
 
-        box.addView(NetplayUiKit.label(c, "منو", 16, NetplayUiKit.T.txt, "Bold"),
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
 
-        // Friends option
-        TextView friendsBtn = NetplayUiKit.button(c, "👥 دوستان", NetplayUiKit.BTN_GHOST, v -> {
-            dismissMini();
-            goFriends(mScreen);
-        });
-        box.addView(friendsBtn, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f));
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
 
-        // Theme option
-        TextView themeBtn = NetplayUiKit.button(c, "🎨 تم رابط", NetplayUiKit.BTN_GHOST, v -> {
-            dismissMini();
-            showThemePanel();
-        });
-        box.addView(themeBtn, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f));
-
-        // Close option
-        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> dismissMini());
-        box.addView(closeBtn, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f));
-
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 280), ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = Gravity.END | Gravity.TOP;
-        bl.setMargins(0, NetplayUiKit.dpI(c, 56), NetplayUiKit.dpI(c, 12), 0);
-        mMiniOverlay.addView(box, bl);
-        mRoot.addView(mMiniOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        NetplayUiKit.animateIn(box);
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
     }
 
-    /** Where "بازگشت" in the friends panel goes. */
-    Screen friendsBackTarget() {
-        if (mFriendsFrom == Screen.BROWSER)
-            return Screen.BROWSER;
-        if (mFriendsFrom == Screen.ROOM)
-            return Screen.ROOM;
-        return Screen.GATEWAY;
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
     }
 
-    /** Open the friends screen; auth first if needed. */
-    void goFriends(Screen from) {
-        mFriendsFrom = from;
-        if (client().isAuthed()) {
-            showScreen(Screen.FRIENDS);
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
         } else {
-            mAfterAuth = 1;
-            mLoginMode = 0;
-            mErrorLine = null;
-            client().connect();
-            showScreen(Screen.LOGIN);
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
         }
     }
 
-    /** Open a private conversation with a friend. */
-    void openDm(String username, String display) {
-        mDmWith = username == null ? "" : username;
-        mDmDisplay = display == null ? "" : display;
-        dismissMini();
-        showScreen(Screen.DM);
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
     }
 
-    void enterPostAuth() {
-        if (mAfterAuth == 1) {
-            mAfterAuth = 0;
-            showScreen(Screen.FRIENDS);
-            client().friendsList();
-            return;
-        }
-        final NetplayOnlineClient c = client();
-        c.friendsList(); // warm the friends cache (gateway badge + later opens)
-        JSONObject room = c.currentRoomState();
-        if (room != null) {
-            mRoomState = room;
-            showScreen(Screen.ROOM);
-        } else {
-            showScreen(Screen.BROWSER);
-        }
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
     }
 
-    void goBrowser() {
-        mRoomState = null;
-        if (mScreen == Screen.ROOM || mScreen == Screen.CREATE || mScreen == Screen.LOGIN)
-            showScreen(Screen.BROWSER);
-        else
-            client().listRooms(currentSearch());
+    boolean isRememberPassword() { return mRememberPassword; }
+
+    // ------------------------------------------------------------------ nav core (existing methods kept)
+    NetplayOnlineClient client() {
+        return NetplayOnlineClient.get(requireContext());
     }
 
-    String currentSearch() {
-        return mSearchText;
-    }
+    void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
 
-    void stopPollers() {
-        if (mBrowserRefresher != null) {
-            mUi.removeCallbacks(mBrowserRefresher);
-            mBrowserRefresher = null;
-        }
-        if (mLoginPoller != null) {
-            mUi.removeCallbacks(mLoginPoller);
-            mLoginPoller = null;
-        }
-    }
-
-    void startBrowserRefresher() {
-        mBrowserRefresher = new Runnable() {
-            @Override
-            public void run() {
-                if (mScreen == Screen.BROWSER) {
-                    client().listRooms(currentSearch());
-                    mUi.postDelayed(this, 8000);
-                }
-            }
-        };
-        mUi.postDelayed(mBrowserRefresher, 8000);
-    }
-
-    void setStatusChip(boolean ok, String text) {
-        if (mStatusChip == null)
-            return;
-        mStatusChip.setText(text);
-        mStatusChip.setTextColor(ok ? NetplayUiKit.T.green1 : NetplayUiKit.T.txt2);
-    }
-
-    void toast(String msg) {
-        if (getContext() == null)
-            return;
-        Toast t = Toast.makeText(getContext(), msg, Toast.LENGTH_SHORT);
-        TextView tv = new TextView(getContext());
-        tv.setText(msg);
-        tv.setTextColor(0xFFFFFFFF);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        tv.setTypeface(NetplayUiKit.font(getContext(), "Medium"));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(NetplayUiKit.dp(getContext(), 16));
-        g.setColor(0xE6141B2E);
-        g.setStroke(NetplayUiKit.dpI(getContext(), 1), 0x33FFFFFF);
-        tv.setBackground(g);
-        tv.setPadding(NetplayUiKit.dpI(getContext(), 16), NetplayUiKit.dpI(getContext(), 10),
-                NetplayUiKit.dpI(getContext(), 16), NetplayUiKit.dpI(getContext(), 10));
-        t.setView(tv);
-        t.setGravity(android.view.Gravity.CENTER, 0, NetplayUiKit.dpI(getContext(), 40));
-        t.show();
-    }
-
-    // ------------------------------------------------------------------ room helpers
-
-    boolean isMeHost() {
-        return findMe() != null && findMe().optBoolean("host", false);
-    }
-
-    String myRole() {
-        JSONObject me = findMe();
-        return me == null ? "player" : me.optString("role", "player");
-    }
-
-    int playerCount() {
-        int n = 0;
-        JSONArray ms = members();
-        for (int i = 0; i < ms.length(); i++) {
-            JSONObject m = ms.optJSONObject(i);
-            if (m != null && !"spectator".equals(m.optString("role")))
-                n++;
-        }
-        return n;
-    }
-
-    int specCount() {
-        JSONArray ms = members();
-        return ms.length() - playerCount();
-    }
-
-    JSONArray members() {
-        return mRoomState == null ? new JSONArray() : mRoomState.optJSONArray("members");
-    }
-
-    JSONObject findMe() {
-        String un = client().savedUsername();
-        JSONArray ms = members();
-        for (int i = 0; i < ms.length(); i++) {
-            JSONObject m = ms.optJSONObject(i);
-            if (m != null && un.equals(m.optString("username")))
-                return m;
-        }
-        return null;
-    }
-
-    String roomPassword() {
-        return mRoomPassword == null ? "" : mRoomPassword;
-    }
-
-    // ------------------------------------------------------------------ actions
-
-    void doJoinRoom(String code, String pass, boolean spectate) {
-        mRoomPassword = pass == null ? "" : pass;
-        client().setLastRoomPassword(mRoomPassword);
-        client().joinRoom(code, mRoomPassword, spectate ? "spectator" : "player");
-    }
-
-    void doCreateRoom(boolean priv, String pass, String game) {
-        mRoomPassword = pass == null ? "" : pass;
-        client().setLastRoomPassword(mRoomPassword);
-        client().createRoom(priv, mRoomPassword, 2, game);
-    }
-
-    void doStart() {
-        client().startGame();
-    }
-
-    void doLeave() {
-        client().leaveRoom();
-    }
-
-    void doKick(String username) {
-        client().kick(username);
-    }
-
-    void doPromote(String username) {
-        client().promote(username);
-    }
-
-    void doReady(boolean v) {
-        client().setReady(v);
-    }
-
-    void doChat(String text) {
-        client().chat(text);
-    }
-
-    void clearChat() {
-        mChatMsgs.clear();
-        if (mChatList != null)
-            mChatList.removeAllViews();
-    }
-
-    /** Server chat message (or history) → persist + append view if visible. */
-    void onChatMsg(JSONObject msg) {
-        mChatMsgs.add(msg);
-        while (mChatMsgs.size() > 60)
-            mChatMsgs.remove(0);
-        if (mChatList != null) {
-            NetplayFlowPanels.appendBubbleView(this, msg);
-            while (mChatList.getChildCount() > 60)
-                mChatList.removeViewAt(0);
-            scrollChatDown();
-        }
-    }
-
-    void scrollChatDown() {
-        if (mChatScroll != null)
-            mChatScroll.post(() -> mChatScroll.fullScroll(View.FOCUS_DOWN));
-    }
-
-    void scrollDmDown() {
-        if (mDmScroll != null)
-            mDmScroll.post(() -> mDmScroll.fullScroll(View.FOCUS_DOWN));
-    }
-
-    /** Optimistically add my own DM bubble, then send. */
-    void sendDm(String text) {
-        if (mDmWith.isEmpty() || text.trim().isEmpty())
-            return;
-        String me = client().savedUsername();
-        JSONObject m = new JSONObject();
-        try {
-            m.put("op", "dm");
-            m.put("from", client().savedDisplay().isEmpty() ? me : client().savedDisplay());
-            m.put("from_user", me);
-            m.put("color", NetplayUiKit.colorIndexFor(me));
-            m.put("text", text.trim());
-            m.put("ts", System.currentTimeMillis() / 1000);
-        } catch (Exception ignored) {
-        }
-        java.util.ArrayList<JSONObject> hist = mDmHistory.get(mDmWith);
-        if (hist == null) {
-            hist = new java.util.ArrayList<>();
-            mDmHistory.put(mDmWith, hist);
-        }
-        hist.add(m);
-        while (hist.size() > 100)
-            hist.remove(0);
-        if (mDmList != null) {
-            NetplayFlowPanels.appendDmBubble(this, m);
-            scrollDmDown();
-        }
-        client().dm(mDmWith, text.trim());
-    }
-
-    /** Vertical glass action sheet (friend actions etc.). */
-    void showSheet(String title, java.util.List<View> rows) {
-        dismissMini();
-        final Context c = requireContext();
-        mMiniOverlay = new FrameLayout(c);
-        mMiniOverlay.setBackgroundColor(0x88060B18);
-        mMiniOverlay.setOnClickListener(v -> dismissMini());
-
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(NetplayUiKit.glassBg(c, 20));
-        box.setElevation(NetplayUiKit.dp(c, 16));
-        int pad = NetplayUiKit.dpI(c, 16);
-        box.setPadding(pad, pad, pad, pad);
-        TextView t = NetplayUiKit.label(c, title, 15, NetplayUiKit.T.txt, "Bold");
-        box.addView(t);
-
-        int y = NetplayUiKit.dpI(c, 8);
-        for (View b : rows) {
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bl.topMargin = y / 2;
-            box.addView(b, bl);
-        }
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = Gravity.CENTER;
-        bl.setMargins(NetplayUiKit.dpI(c, 24), 0, NetplayUiKit.dpI(c, 24), 0);
-        mMiniOverlay.addView(box, bl);
-        mRoot.addView(mMiniOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        NetplayUiKit.animateIn(box);
-    }
-
-    // ------------------------------------------------------------------ friend actions
-
-    void doFriendAdd(String username) {
-        String u = username == null ? "" : username.trim().toLowerCase();
-        if (u.isEmpty()) {
-            toast("یوزرنیم را وارد کن");
-            return;
-        }
-        client().friendAdd(u);
-    }
-
-    void doFriendAccept(String username) {
-        client().friendAccept(username);
-    }
-
-    void doFriendDeny(String username) {
-        client().friendDeny(username);
-        client().friendsList();
-    }
-
-    void doFriendCancel(String username) {
-        client().friendCancel(username);
-        client().friendsList();
-    }
-
-    void doFriendRemove(String username) {
-        client().friendRemove(username);
-        client().friendsList();
-    }
-
-    void doFriendBlock(String username) {
-        client().friendBlock(username);
-        client().friendsList();
-        toast("بلاک شد");
-    }
-
-    void doFriendUnblock(String username) {
-        client().friendUnblock(username);
-        client().friendsList();
-    }
-
-    // ------------------------------------------------------------------ launching
-
-    void launchFromGameStart(String ip, int port, String role) {
-        if (mLaunching || !isAdded())
-            return;
-        final boolean spect = "spectator".equals(role);
-        final NetplayOnlineClient c = client();
-        final String nick;
-        String d = c.savedDisplay();
-        if (d.isEmpty())
-            d = c.savedUsername();
-        nick = d;
-        final boolean host = isMeHost();
-        final NetplayAutoStart.Pending p;
-        if (host)
-            p = new NetplayAutoStart.Pending(true, nick, null, roomPassword(),
-                    8123, 1, ip, port, false);
-        else
-            p = new NetplayAutoStart.Pending(false, nick, ip, roomPassword(),
-                    port, 1, null, 0, spect);
-        NetplayAutoStart.set(p);
-        mLaunching = true;
-        NetplayUiKit.animateOut(mCard, () -> {
-            if (getActivity() instanceof GameLauncherActivity) {
-                ((GameLauncherActivity) getActivity()).launchGameForNetplay();
-                dismissAllowingStateLoss();
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                mNavStack.pop(); // going back
             } else {
-                mLaunching = false;
-                toast("برای شروع بازی به صفحه اصلی برگرد");
+                mNavStack.push(s);
             }
-        });
-    }
-
-    /** Re-entry button: relaunch using the last game_start the client saw. */
-    void reEnterGame() {
-        NetplayOnlineClient c = client();
-        if (c.lastGameStartIp() == null)
-            return;
-        launchFromGameStart(c.lastGameStartIp(), c.lastGameStartPort(), c.lastGameStartRole());
-    }
-
-    // ------------------------------------------------------------------ mini dialogs
-
-    FrameLayout mMiniOverlay;
-
-    void dismissMini() {
-        if (mMiniOverlay != null) {
-            mRoot.removeView(mMiniOverlay);
-            mMiniOverlay = null;
+        } else {
+            mNavStack.push(s);
         }
-    }
 
-    /** Small glass action dialog over the current screen. */
-    void showMini(String title, String message, EditText content,
-                  String okLabel, Runnable onOk, String cancelLabel) {
-        showMini(title, message, content, okLabel, onOk, cancelLabel, null);
-    }
+        mScreen = s;
+        stopPollers();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
 
-    /** Small glass action dialog with an optional cancel-side action too. */
-    void showMini(String title, String message, EditText content,
-                  String okLabel, Runnable onOk, String cancelLabel, Runnable onCancel) {
-        dismissMini();
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
         final Context c = requireContext();
-        mMiniOverlay = new FrameLayout(c);
-        mMiniOverlay.setBackgroundColor(0x88060B18);
-        mMiniOverlay.setOnClickListener(v -> dismissMini());
-
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(NetplayUiKit.glassBg(c, 20));
-        box.setElevation(NetplayUiKit.dp(c, 16));
-        int pad = NetplayUiKit.dpI(c, 18);
-        box.setPadding(pad, pad, pad, pad);
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = Gravity.CENTER;
-        bl.setMargins(NetplayUiKit.dpI(c, 24), 0, NetplayUiKit.dpI(c, 24), 0);
-        mMiniOverlay.addView(box, bl);
-
-        TextView t = NetplayUiKit.label(c, title, 16, NetplayUiKit.T.txt, "Bold");
-        box.addView(t);
-        if (message != null && !message.isEmpty()) {
-            TextView msg = NetplayUiKit.label(c, message, 12.5f, NetplayUiKit.T.txt2, "Regular");
-            msg.setLineSpacing(NetplayUiKit.dp(c, 2), 1f);
-            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ml.topMargin = NetplayUiKit.dpI(c, 6);
-            box.addView(msg, ml);
+        switch (s) {
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
+            case LOGIN:
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
+                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
         }
-        if (content != null) {
-            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            il.topMargin = NetplayUiKit.dpI(c, 12);
-            box.addView(content, il);
-        }
-        LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.END);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rl.topMargin = NetplayUiKit.dpI(c, 16);
-        box.addView(row, rl);
-        if (cancelLabel != null) {
-            TextView cb = NetplayUiKit.button(c, cancelLabel, NetplayUiKit.BTN_GHOST, v -> {
-                dismissMini();
-                if (onCancel != null)
-                    onCancel.run();
-            });
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            cl.setMarginStart(NetplayUiKit.dpI(c, 4));
-            row.addView(cb, cl);
-        }
-        if (okLabel != null) {
-            TextView ob = NetplayUiKit.button(c, okLabel, NetplayUiKit.BTN_ACCENT, v -> {
-                dismissMini();
-                if (onOk != null)
-                    onOk.run();
-            });
-            LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (cancelLabel != null)
-                ol.setMarginEnd(NetplayUiKit.dpI(c, 4));
-            row.addView(ob, ol);
-        }
-        mRoot.addView(mMiniOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        NetplayUiKit.animateIn(box);
     }
 
-    void showThemePanel() {
+    void goBack() {
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
+    }
+
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
         final Context c = requireContext();
-        dismissMini();
-        mMiniOverlay = new FrameLayout(c);
-        mMiniOverlay.setBackgroundColor(0x88060B18);
-        mMiniOverlay.setOnClickListener(v -> dismissMini());
 
-        LinearLayout box = NetplayFlowPanels.themePanel(this, c);
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 316), ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = Gravity.CENTER;
-        mMiniOverlay.addView(box, bl);
-        mRoot.addView(mMiniOverlay, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        NetplayUiKit.animateIn(box);
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
+
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
+
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
+
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
     }
 
-    void copyRoomCode(String code) {
-        try {
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                    requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("room", code));
-            toast("کد اتاق کپی شد: " + code);
-        } catch (Throwable ignored) {
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
+    }
+
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
+        } else {
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
         }
     }
+
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
+    }
+
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
+    }
+
+    boolean isRememberPassword() { return mRememberPassword; }
+
+    // ------------------------------------------------------------------ nav core
+    NetplayOnlineClient client() {
+        return NetplayOnlineClient.get(requireContext());
+    }
+
+    void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
+
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                mNavStack.pop(); // going back
+            } else {
+                mNavStack.push(s);
+            }
+        } else {
+            mNavStack.push(s);
+        }
+
+        mScreen = s;
+        stopPollers();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
+
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
+        final Context c = requireContext();
+        switch (s) {
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
+            case LOGIN:
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
+                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
+        }
+    }
+
+    void goBack() {
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
+    }
+
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
+        final Context c = requireContext();
+
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
+
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
+
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
+
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
+    }
+
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
+    }
+
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
+        } else {
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
+        }
+    }
+
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
+    }
+
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
+    }
+
+    boolean isRememberPassword() { return mRememberPassword; }
+
+    // ------------------------------------------------------------------ nav core
+    NetplayOnlineClient client() {
+        return NetplayOnlineClient.get(requireContext());
+    }
+
+    void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
+
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                mNavStack.pop(); // going back
+            } else {
+                mNavStack.push(s);
+            }
+        } else {
+            mNavStack.push(s);
+        }
+
+        mScreen = s;
+        stopPollers();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
+
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
+        final Context c = requireContext();
+        switch (s) {
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
+            case LOGIN:
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
+                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
+        }
+    }
+
+    void goBack() {
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
+    }
+
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
+        final Context c = requireContext();
+
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
+
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
+
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
+
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
+    }
+
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
+    }
+
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
+        } else {
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
+        }
+    }
+
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
+    }
+
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
+    }
+
+    boolean isRememberPassword() { return mRememberPassword; }
+
+    // ------------------------------------------------------------------ nav core
+    NetplayOnlineClient client() {
+        return NetplayOnlineClient.get(requireContext());
+    }
+
+    void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
+
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                mNavStack.pop(); // going back
+            } else {
+                mNavStack.push(s);
+            }
+        } else {
+            mNavStack.push(s);
+        }
+
+        mScreen = s;
+        stopPollers();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
+
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
+        final Context c = requireContext();
+        switch (s) {
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
+            case LOGIN:
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
+                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
+        }
+    }
+
+    void goBack() {
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
+    }
+
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
+        final Context c = requireContext();
+
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
+
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
+
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
+
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
+    }
+
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
+    }
+
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
+        } else {
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
+        }
+    }
+
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
+    }
+
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
+    }
+
+    boolean isRememberPassword() { return mRememberPassword; }
+
+    // ------------------------------------------------------------------ nav core
+    NetplayOnlineClient client() {
+        return NetplayOnlineClient.get(requireContext());
+    }
+
+    void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
+
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                mNavStack.pop(); // going back
+            } else {
+                mNavStack.push(s);
+            }
+        } else {
+            mNavStack.push(s);
+        }
+
+        mScreen = s;
+        stopPollers();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
+
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
+        final Context c = requireContext();
+        switch (s) {
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
+            case LOGIN:
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
+                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
+        }
+    }
+
+    void goBack() {
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
+    }
+
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
+        final Context c = requireContext();
+
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
+
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
+
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
+
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
+    }
+
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
+    }
+
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
+        } else {
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
+        }
+    }
+
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
+    }
+
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
+    }
+
+    boolean isRememberPassword() { return mRememberPassword; }
+
+    // ------------------------------------------------------------------ nav core
+    NetplayOnlineClient client() {
+        return NetplayOnlineClient.get(requireContext());
+    }
+
+    void showScreen(Screen s) {
+        android.util.Log.i("NPOnline", "showScreen: " + s);
+        if (!mNavStack.isEmpty() && mNavStack.peek() == s) return;
+
+        if (!mNavStack.isEmpty() && mNavStack.size() >= 2) {
+            Screen prev = mNavStack.get(mNavStack.size() - 2);
+            if (prev == s) {
+                mNavStack.pop(); // going back
+            } else {
+                mNavStack.push(s);
+            }
+        } else {
+            mNavStack.push(s);
+        }
+
+        mScreen = s;
+        stopPollers();
+        if (s != Screen.ROOM) { mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null; }
+        if (s != Screen.FRIENDS) mFriendsList = null;
+        if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
+
+        if (mContentArea == null) return;
+        mContentArea.removeAllViews();
+        final Context c = requireContext();
+        switch (s) {
+            case GATEWAY: NetplayFlowPanels.buildGateway(this, c); break;
+            case LOGIN:
+                mStatusChip = null; mErrorLine = null;
+                if (mLoginMode == 1) NetplayFlowPanels.buildRegister(this, c);
+                else if (mLoginMode == 2) NetplayFlowPanels.buildRecover(this, c);
+                else NetplayFlowPanels.buildLogin(this, c);
+                break;
+            case REGISTER: NetplayFlowPanels.buildRegister(this, c); break;
+            case RECOVER: NetplayFlowPanels.buildRecover(this, c); break;
+            case BROWSER: NetplayFlowPanels.buildBrowser(this, c); client().listRooms(currentSearch()); startBrowserRefresher(); break;
+            case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
+            case ROOM: NetplayFlowPanels.buildRoom(this); break;
+            case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
+            case DM: NetplayFlowPanels.buildDm(this, c); break;
+            case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
+        }
+    }
+
+    void goBack() {
+        if (mNavStack.size() <= 1) { dismiss(); return; }
+        mNavStack.pop(); Screen prev = mNavStack.peek(); showScreen(prev);
+    }
+
+    // --- Drawer ---
+    private void openDrawer() {
+        if (mDrawerOpen) return;
+        mDrawerContent.removeAllViews();
+        final Context c = requireContext();
+
+        mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView friendsBtn = NetplayUiKit.button(c, "👥  دوستان", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
+        friendsBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams fbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        fbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(friendsBtn, fbp);
+
+        TextView themeBtn = NetplayUiKit.button(c, "🎨  تم رابط", NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); showScreen(Screen.THEME); });
+        themeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(themeBtn, tbp);
+
+        TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
+        closeBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(closeBtn, cbp);
+
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerContent.setTranslationX(-NetplayUiKit.dpI(c, 280));
+        mDrawerContent.animate().translationX(0).setDuration(250).start();
+        mDrawerOverlay.setVisibility(View.VISIBLE);
+        mDrawerOverlay.animate().alpha(1f).setDuration(200).start();
+        mDrawerOpen = true;
+    }
+
+    void closeDrawer() {
+        if (!mDrawerOpen) return;
+        mDrawerContent.animate().translationX(-NetplayUiKit.dpI(requireContext(), 280)).setDuration(200)
+                .withEndAction(() -> mDrawerOverlay.setVisibility(View.GONE)).start();
+        mDrawerOverlay.animate().alpha(0f).setDuration(150).start();
+        mDrawerOpen = false;
+    }
+
+    // --- Loading ---
+    void showLoading(boolean show) {
+        if (mLoadingOverlay == null) return;
+        if (show) {
+            mLoadingOverlay.setVisibility(View.VISIBLE);
+            if (mLoadingDots != null) mLoadingDots.start();
+        } else {
+            mLoadingOverlay.setVisibility(View.GONE);
+            if (mLoadingDots != null) mLoadingDots.stop();
+        }
+    }
+
+    // --- Remember me ---
+    private void loadRememberMe() {
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        mRememberPassword = prefs.getBoolean("remember_password", false);
+    }
+
+    void saveRememberMe(boolean remember) {
+        mRememberPassword = remember;
+        SharedPreferences prefs = requireContext().getSharedPreferences("NetplayOnline", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("remember_password", remember).apply();
+    }
+
+    boolean isRememberPassword() { return mRememberPassword; }
 }
