@@ -309,11 +309,12 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         NetplayUiKit.reload(c);
         mSoundManager = SoundManager.get(c);
 
+        // Root FrameLayout with scrim background
         mRoot = new FrameLayout(c);
         mRoot.setBackground(NetplayUiKit.scrimBg(c));
         mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        // Card with margins
+        // Card with margins (the main glass panel)
         FrameLayout cardFrame = new FrameLayout(c);
         FrameLayout.LayoutParams cardFrameLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
@@ -326,6 +327,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         LinearLayout.LayoutParams cardInnerLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT);
         cardInner.setLayoutParams(cardInnerLp);
+        cardInner.setBackground(NetplayUiKit.glassBg(c, 24));
+        cardInner.setElevation(NetplayUiKit.dp(c, 14));
 
         // ===== TOP BAR =====
         mHeader = new LinearLayout(c);
@@ -371,7 +374,6 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         mContentArea.setLayoutParams(contentLp);
-        mContentArea.setOrientation(LinearLayout.VERTICAL);
 
         // Card container assembly
         cardInner.addView(mHeader);
@@ -409,19 +411,16 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         drawerLp.gravity = Gravity.START;
         mDrawerOverlay.addView(drawerBox, drawerLp);
 
-        // Root assembly
-        mRoot = new FrameLayout(c);
-        mRoot.setBackground(NetplayUiKit.scrimBg(c));
-        mRoot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        // Root assembly: cardFrame -> cardInner, then mRoot has cardFrame + overlays
+        cardFrame.addView(cardInner, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         mRoot.addView(cardFrame, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         mRoot.addView(mLoadingOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         mRoot.addView(mDrawerOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        cardFrame.addView(cardInner, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
         NetplayUiKit.initDpScale(c);
         return mRoot;
@@ -435,7 +434,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         client().setListener(mListener);
         loadRememberMe();
         showScreen(Screen.GATEWAY);
-        NetplayUiKit.animateIn((View) mRoot.getChildAt(0).getParent());
+        // Animate the card (first child of mRoot is cardFrame)
+        if (mRoot.getChildCount() > 0) {
+            NetplayUiKit.animateIn(mRoot.getChildAt(0));
+        }
     }
 
     @Override
