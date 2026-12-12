@@ -92,7 +92,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     // UI components
     TextView mTitleView;
     LoadingDotsView mLoadingDots;
-    View mLoadingOverlay;
+    FrameLayout mLoadingOverlay;
     SoundManager mSoundManager;
     boolean mRememberPassword = false;
 
@@ -360,7 +360,6 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         afLp.gravity = Gravity.CENTER_VERTICAL;
         addFriendBtn.setLayoutParams(afLp);
         addFriendBtn.setGravity(Gravity.CENTER);
-        addFriendBtn.setBackground(NetplayUiKit.ripple(c, NetplayUiKit.buttonBg(c, NetplayUiKit.BTN_ACCENT)));
 
         mHeader.addView(exitBtn);
         mHeader.addView(mTitleView);

@@ -163,7 +163,7 @@ final class NetplayFlowPanels {
         col.addView(NetplayUiKit.label(c, "لیست دوستان، پیام خصوصی، دعوت به بازی", 12, NetplayUiKit.T.txt2, "Regular"));
         l.addView(col, cl);
         if (f.mIncomingCount > 0) {
-            LinearLayout badge = NetplayUiKit.chip(c, "🔔 " + f.mIncomingCount + " درخواست", NetplayUiKit.T.acc1);
+            TextView badge = NetplayUiKit.chip(c, "🔔 " + f.mIncomingCount + " درخواست", NetplayUiKit.T.acc1);
             LinearLayout.LayoutParams bl = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             bl.gravity = Gravity.CENTER_VERTICAL;
             bl.setMarginStart(NetplayUiKit.dpI(c, 8));
@@ -408,8 +408,21 @@ final class NetplayFlowPanels {
                     f.toast("پاسخ و رمز جدید (۴+ کاراکتر) را وارد کن");
                     return;
                 }
+                // Find the security question index
+                final String[] secQuestions = {
+                        "نام اولین حیوان خانگی شما چه بود؟",
+                        "نام مدرسه ابتدایی شما چیست؟",
+                        "نام شهر متولد شما کجاست؟"
+                };
+                int secqIndex = 0;
+                for (int i = 0; i < secQuestions.length; i++) {
+                    if (secQuestions[i].equals(f.mRecoverQuestion)) {
+                        secqIndex = i;
+                        break;
+                    }
+                }
                 f.mSoundManager.playButtonClick();
-                f.client().resetPassword(f.mRecoverUser, a.getText().toString().trim(), pw);
+                f.client().resetPassword(f.mRecoverUser, secqIndex, ans.trim(), pw);
                 f.showLoading(true);
             });
             p.addView(go, marginTop(c, 18));
@@ -1107,7 +1120,7 @@ final class NetplayFlowPanels {
             f.mDmWith = un;
             f.mDmDisplay = disp;
             f.showScreen(NetplayOnlineFlowDialogFragment.Screen.DM);
-            f.client().dmHistory(un);
+            // DM history will be loaded when screen opens (server pushes on dm)
         });
         LinearLayout.LayoutParams dmLp = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dmLp.setMarginStart(NetplayUiKit.dpI(c, 8));
@@ -1160,7 +1173,7 @@ final class NetplayFlowPanels {
         card.addView(accept, al);
 
         TextView decline = NetplayUiKit.button(c, "رد", NetplayUiKit.BTN_DANGER, v -> {
-            f.client().friendDecline(un);
+            f.client().friendDeny(un);
             f.mSoundManager.playButtonClick();
         });
         LinearLayout.LayoutParams dl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1263,7 +1276,7 @@ final class NetplayFlowPanels {
         TextView send = NetplayUiKit.button(c, "➤", NetplayUiKit.BTN_ACCENT, v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
-                f.client().dmSend(f.mDmWith, text);
+                f.client().dm(f.mDmWith, text);
                 input.setText("");
             }
         });
