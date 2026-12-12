@@ -485,26 +485,37 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         box.setPadding(pad, pad, pad, pad);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        box.addView(NetplayUiKit.label(c, "منو", 16, NetplayUiKit.T.txt, "Bold"), 
-                NetplayFlowPanels.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(NetplayUiKit.label(c, "منو", 16, NetplayUiKit.T.txt, "Bold"),
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // Friends option
         TextView friendsBtn = NetplayUiKit.button(c, "👥 دوستان", NetplayUiKit.BTN_GHOST, v -> {
             dismissMini();
             goFriends(mScreen);
         });
-        box.addView(friendsBtn, NetplayFlowPanels.marginTop(c, 8));
+        box.addView(friendsBtn, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f));
 
         // Theme option
         TextView themeBtn = NetplayUiKit.button(c, "🎨 تم رابط", NetplayUiKit.BTN_GHOST, v -> {
             dismissMini();
             showThemePanel();
         });
-        box.addView(themeBtn, NetplayFlowPanels.marginTop(c, 8));
+        box.addView(themeBtn, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f));
 
         // Close option
         TextView closeBtn = NetplayUiKit.button(c, "بستن", NetplayUiKit.BTN_GHOST, v -> dismissMini());
-        box.addView(closeBtn, NetplayFlowPanels.marginTop(c, 8));
+        box.addView(closeBtn, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f));
 
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(
                 NetplayUiKit.dpI(c, 280), ViewGroup.LayoutParams.WRAP_CONTENT);
