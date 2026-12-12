@@ -329,6 +329,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         cardInner.setLayoutParams(cardInnerLp);
         cardInner.setBackground(NetplayUiKit.glassBg(c, 24));
         cardInner.setElevation(NetplayUiKit.dp(c, 14));
+        mCard = cardInner; // assign for panel builders
 
         // ===== TOP BAR =====
         mHeader = new LinearLayout(c);
