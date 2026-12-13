@@ -106,6 +106,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     // drawer/hamburger
     TextView mMenuBtn;
+    TextView mBackBtn;
     FrameLayout mDrawerOverlay;
     LinearLayout mDrawerContent;
     boolean mDrawerOpen = false;
@@ -403,6 +404,16 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mTitleView.setGravity(Gravity.CENTER);
         mTitleView.setLayoutParams(titleLp);
 
+        // RTL row: the first child renders at the RIGHT edge — the back button
+        // sits top-right, exactly across from the hamburger at the top-left.
+        mBackBtn = NetplayUiKit.button(c, "→", NetplayUiKit.BTN_GHOST, v -> goBack());
+        mBackBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
+                NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 48));
+        backLp.gravity = Gravity.CENTER_VERTICAL;
+        mBackBtn.setLayoutParams(backLp);
+        mBackBtn.setGravity(Gravity.CENTER);
+
         // Hamburger menu (friends / theme / sign out) — top-left
         TextView menuBtn = NetplayUiKit.button(c, "☰", NetplayUiKit.BTN_GHOST, v -> openDrawer());
         menuBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
@@ -415,6 +426,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mMenuBtn = menuBtn;
         mMenuBtn.setVisibility(View.GONE); // the gateway and login screens have no menu
 
+        mHeader.addView(mBackBtn);
         mHeader.addView(mTitleView);
         mHeader.addView(menuBtn);
 
@@ -577,7 +589,16 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     void goBack() {
-        if (mNavStack.size() <= 1) { dismiss(); return; }
+        if (mNavStack.size() <= 1) {
+            // From the rooms list, Back goes to the gateway instead of closing;
+            // the gateway (and login) Back closes the whole flow.
+            if (mNavStack.peek() == Screen.BROWSER) {
+                resetTo(Screen.GATEWAY);
+                return;
+            }
+            dismiss();
+            return;
+        }
         // Leaving the room screen via back also leaves the room on the server
         if (mScreen == Screen.ROOM && !mLaunching)
             client().leaveRoom();
@@ -607,6 +628,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         // The hamburger menu only exists once the user is signed in
         if (mMenuBtn != null)
             mMenuBtn.setVisibility(isPostAuth(s) ? View.VISIBLE : View.GONE);
+        // The back arrow lives on every screen, top-right across the hamburger
+        if (mBackBtn != null)
+            mBackBtn.setVisibility(View.VISIBLE);
 
         // Live theme: re-apply card/scrim backgrounds on every render
         if (mRoot != null) mRoot.setBackground(NetplayUiKit.scrimBg(requireContext()));
@@ -917,6 +941,21 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             JSONObject m = members.optJSONObject(i);
             if (m != null && me.equals(m.optString("username", ""))) {
                 return m.optBoolean("ready", false);
+            }
+        }
+        return false;
+    }
+
+    /** Started room: this device dropped and must explicitly rejoin the game. */
+    boolean isMyRejoin() {
+        if (mRoomState == null) return false;
+        String me = client().savedUsername();
+        JSONArray members = mRoomState.optJSONArray("members");
+        if (members == null) return false;
+        for (int i = 0; i < members.length(); i++) {
+            JSONObject m = members.optJSONObject(i);
+            if (m != null && me.equals(m.optString("username", ""))) {
+                return m.optBoolean("rejoin", false);
             }
         }
         return false;

@@ -270,6 +270,14 @@ public class NetplayHudView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getAction() == MotionEvent.ACTION_UP) {
+            // second tap while expanded: hand over to the in-game chat overlay
+            if (mExpanded && mSecondTap != null) {
+                mExpanded = false;
+                requestLayout();
+                invalidate();
+                mSecondTap.run();
+                return true;
+            }
             mExpanded = !mExpanded;
             requestLayout();
             invalidate();
@@ -277,6 +285,13 @@ public class NetplayHudView extends View {
         }
         return super.onTouchEvent(event);
     }
+
+    /** Runnable fired when the (already expanded) pill is tapped again. */
+    public void setSecondTap(Runnable r) {
+        mSecondTap = r;
+    }
+
+    private Runnable mSecondTap;
 
     //////////////////////////////////////////////////////////////////////////
     // Lifecycle

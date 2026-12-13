@@ -116,7 +116,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         TextView title = NetplayUiKit.label(c, "بازی مولتی‌پلیر", 22, NetplayUiKit.T.txt, "Bold");
         title.setGravity(Gravity.CENTER);
@@ -214,7 +213,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         // connection status pill
         LinearLayout pill = new LinearLayout(c);
@@ -306,7 +304,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         ScrollView sc = new ScrollView(c);
         LinearLayout inner = column(c);
@@ -378,7 +375,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         final EditText user = NetplayUiKit.input(c, "یوزرنیم", false);
         user.setText(f.mRecoverUser);
@@ -441,7 +437,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 20);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         // profile row
         LinearLayout top = row(c);
@@ -530,11 +525,12 @@ final class NetplayFlowPanels {
         String code = r.optString("code", "");
         String game = r.optString("game", "");
         boolean priv = r.optBoolean("priv", false);
-        int players = r.optInt("players", 0);
-        int capacity = r.optInt("capacity", 2);
         boolean started = r.optBoolean("started", false);
+        boolean spectOk = r.optBoolean("spect_ok", true);
+        int players = r.optInt("count", 0);
+        int capacity = r.optInt("cap", 2);
         int ping = r.optInt("ping", -1);
-        String host = r.optString("host", "");
+        String host = r.optString("owner", "");
 
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -560,16 +556,27 @@ final class NetplayFlowPanels {
         LinearLayout info = row(c);
         info.addView(NetplayUiKit.label(c, game, 12, NetplayUiKit.T.txt, "Medium"),
                 lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        info.addView(NetplayUiKit.label(c, players + "/" + capacity + " بازیکن", 11, NetplayUiKit.T.txt2, "Regular"));
+        info.addView(NetplayUiKit.label(c, host + " • " + players + "/" + capacity, 11, NetplayUiKit.T.txt2, "Regular"));
         if (ping >= 0) {
             TextView pingView = NetplayUiKit.label(c, ping + " ms", 11, pingDotColor(ping), "Medium");
             info.addView(pingView, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         card.addView(info, marginTop(c, 4));
 
-        TextView join = NetplayUiKit.button(c, "ورود به اتاق", NetplayUiKit.BTN_ACCENT, v -> {
-            joinPrompt(f, r);
-        });
+        TextView join;
+        if (started) {
+            if (spectOk) {
+                // the game is running: latecomers watch instead of joining
+                join = NetplayUiKit.button(c, "👁 تماشا", NetplayUiKit.BTN_GREEN,
+                        v -> joinPrompt(f, r, "spectator"));
+            } else {
+                join = NetplayUiKit.button(c, "تماشا بسته است", NetplayUiKit.BTN_GHOST,
+                        v -> f.toast("این اتاق تماشاگر نمی‌پذیرد"));
+            }
+        } else {
+            join = NetplayUiKit.button(c, "ورود به اباق", NetplayUiKit.BTN_ACCENT,
+                    v -> joinPrompt(f, r, "player"));
+        }
         card.addView(join, marginTop(c, 12));
 
         return card;
@@ -578,23 +585,27 @@ final class NetplayFlowPanels {
     // ------------------------------------------------------------------ join prompt
 
     static void joinPrompt(NetplayOnlineFlowDialogFragment f, JSONObject r) {
+        joinPrompt(f, r, "player");
+    }
+
+    static void joinPrompt(NetplayOnlineFlowDialogFragment f, JSONObject r, String role) {
         String code = r.optString("code", "");
         String game = r.optString("game", "");
         boolean priv = r.optBoolean("priv", false);
         f.mRoomPassword = "";
         if (priv) {
             f.showMini("اتاق خصوصی", "رمز اتاق «" + game + "» را وارد کن:",
-                    null, "ورود", () -> {
+                    null, role.equals("spectator") ? "تماشا" : "ورود", () -> {
                         EditText et = f.mMiniInput;
                         if (et != null) {
                             String pw = et.getText().toString();
                             f.mRoomPassword = pw;
-                            f.client().joinRoom(code, pw, "player");
+                            f.client().joinRoom(code, pw, role);
                             f.showLoading(true);
                         }
                     }, "انصراف", null);
         } else {
-            f.client().joinRoom(code, "", "player");
+            f.client().joinRoom(code, "", role);
             f.showLoading(true);
         }
     }
@@ -605,7 +616,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         final EditText game = NetplayUiKit.input(c, "اسم بازی", false);
         game.setText(f.mGame);
@@ -623,13 +633,22 @@ final class NetplayFlowPanels {
         privSwitch.setListener(() -> pass.setVisibility(privSwitch.isChecked() ? View.VISIBLE : View.GONE));
         p.addView(pass, marginTop(c, 10));
 
+        // room option: may spectators watch this room's games?
+        LinearLayout spectRow = row(c);
+        spectRow.addView(NetplayUiKit.label(c, "اجازه ورود تماشاگر", 14, NetplayUiKit.T.txt, "Medium"),
+                lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final NetplayUiKit.GlassSwitch spectSwitch = new NetplayUiKit.GlassSwitch(c);
+        spectSwitch.setChecked(true, false);
+        spectRow.addView(spectSwitch);
+        p.addView(spectRow, marginTop(c, 14));
+
         TextView go = NetplayUiKit.button(c, "ساخت اتاق", NetplayUiKit.BTN_ACCENT, v -> {
             String g = game.getText().toString().trim();
             if (g.isEmpty()) g = "بازی";
             boolean priv = privSwitch.isChecked();
             String pw = priv ? pass.getText().toString() : "";
             f.mSoundManager.playRoomCreated();
-            f.client().createRoom(priv, pw, 2, g);
+            f.client().createRoom(priv, pw, 2, g, spectSwitch.isChecked());
             f.showLoading(true);
         });
         p.addView(go, marginTop(c, 24));
@@ -656,7 +675,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 20);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         // header: code + copy + game + status
         LinearLayout head = row(c);
@@ -696,6 +714,16 @@ final class NetplayFlowPanels {
         f.mMemberActions.setGravity(Gravity.CENTER_VERTICAL);
         f.mMemberActions.setVisibility(View.GONE);
         p.addView(f.mMemberActions, marginTop(c, 8));
+
+        // rejoin: this device dropped from a running game and came back
+        if (f.isMyRejoin()) {
+            TextView rejoin = NetplayUiKit.button(c, "پیوستن مجدد", NetplayUiKit.BTN_GREEN, v -> {
+                f.client().rejoin();
+                f.showLoading(true);
+            });
+            f.mReEnterBtn = rejoin;
+            p.addView(rejoin, marginTop(c, 10));
+        }
 
         f.updateRoomMembers();
 
@@ -782,6 +810,12 @@ final class NetplayFlowPanels {
         if (f.mRoomStartedChip != null)
             f.mRoomStartedChip.setVisibility(rs.optBoolean("started", false) ? View.VISIBLE : View.GONE);
 
+        // keep the rejoin button in sync with the latest state
+        if (f.mReEnterBtn != null) {
+            f.mReEnterBtn.setVisibility(f.isMyRejoin() ? View.VISIBLE : View.GONE);
+            if (!f.isMyRejoin()) f.showLoading(false);
+        }
+
         // keep the ready toggle in sync with the latest state
         if (f.mReadyBtn != null) {
             boolean ready = f.isMeReady();
@@ -831,13 +865,16 @@ final class NetplayFlowPanels {
         chip.addView(name);
 
         // host is always ready; the host mark already says so
+        boolean offline = m.optBoolean("offline", false);
         boolean spectator = "spectator".equals(m.optString("role", "player"));
-        String mark = m.optBoolean("host", false) ? "👑"
+        String mark = offline ? "  قطع"
+                : m.optBoolean("host", false) ? "👑"
                 : spectator ? "  تماشاگر"
                 : m.optBoolean("ready", false) ? "  آماده" : "";
         if (!mark.isEmpty())
             chip.addView(NetplayUiKit.label(c, mark, 11,
-                    spectator ? NetplayUiKit.T.txt3 : NetplayUiKit.T.green1, "Medium"));
+                    offline ? NetplayUiKit.T.red
+                            : spectator ? NetplayUiKit.T.txt3 : NetplayUiKit.T.green1, "Medium"));
 
         // tap -> info (ping) and, for the host, kick / promote
         chip.setOnClickListener(v -> {
@@ -907,6 +944,26 @@ final class NetplayFlowPanels {
                 box.addView(prom, prl);
             }
         }
+
+        // add friend (anyone except me) and host transfer (host, before start)
+        if (!self) {
+            TextView addFriend = NetplayUiKit.button(c, "👤 دوستی", NetplayUiKit.BTN_GHOST,
+                    v -> {
+                        f.client().friendAdd(username);
+                        f.toast("درخواست دوستی ارسال شد");
+                    });
+            LinearLayout.LayoutParams afl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            afl.setMarginStart(NetplayUiKit.dpI(c, 8));
+            box.addView(addFriend, afl);
+        }
+        boolean startedRoom = f.mRoomState != null && f.mRoomState.optBoolean("started", false);
+        if (f.isMeHost() && !self && !target.optBoolean("host", false) && !startedRoom) {
+            TextView mkHost = NetplayUiKit.button(c, "👑 میزبان", NetplayUiKit.BTN_GREEN,
+                    v -> f.client().makeHost(username));
+            LinearLayout.LayoutParams mhl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mhl.setMarginStart(NetplayUiKit.dpI(c, 8));
+            box.addView(mkHost, mhl);
+        }
         box.setVisibility(View.VISIBLE);
     }
 
@@ -942,7 +999,8 @@ final class NetplayFlowPanels {
 
         LinearLayout bubble = new LinearLayout(c);
         bubble.setOrientation(LinearLayout.VERTICAL);
-        bubble.setGravity(me ? Gravity.END : Gravity.START);
+        // one uniform column: every user's messages fall under each other
+        bubble.setGravity(Gravity.START);
         int mp = NetplayUiKit.dpI(c, 12);
         bubble.setPadding(mp, mp, mp, mp);
 
@@ -955,7 +1013,7 @@ final class NetplayFlowPanels {
         bubble.setBackground(g);
 
         LinearLayout.LayoutParams bl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = me ? Gravity.END : Gravity.START;
+        bl.gravity = Gravity.START;
         bl.setMargins(NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4),
                 NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4));
         list.addView(bubble, bl);
@@ -987,7 +1045,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         p.addView(NetplayUiKit.label(c, "حالت", 12, NetplayUiKit.T.txt2, "Medium"), marginTop(c, 16));
 
@@ -1069,7 +1126,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         // add-friend row
         LinearLayout addRow = row(c);
@@ -1331,7 +1387,6 @@ final class NetplayFlowPanels {
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
-        p.addView(header(f, c));
 
         // messages
         f.mDmScroll = new ScrollView(c);

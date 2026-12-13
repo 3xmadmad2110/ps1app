@@ -127,6 +127,19 @@ public final class NetplayOnlineClient {
     private final Object mWriteLock = new Object();
     private final java.util.List<JSONObject> mPendingSends = new java.util.ArrayList<>();
     private volatile Listener mListener;
+
+    /** In-game chat hook: receives room chat while the netplay dialog is closed. */
+    public interface ChatHook {
+        void onChat(org.json.JSONObject m);
+
+        void onHistory(org.json.JSONArray msgs);
+    }
+
+    private static volatile ChatHook sChatHook;
+
+    public static void setChatHook(ChatHook h) {
+        sChatHook = h;
+    }
     private volatile boolean mWantConnected = false;
     private volatile boolean mAuthed = false;
     private volatile int mRtt = -1;
@@ -502,7 +515,8 @@ public final class NetplayOnlineClient {
         }
     }
 
-    public void createRoom(boolean priv, String password, int capacity, String game) {
+    public void createRoom(boolean priv, String password, int capacity, String game,
+                           boolean spectAllowed) {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "create");
@@ -511,6 +525,7 @@ public final class NetplayOnlineClient {
                 o.put("password", password);
             o.put("capacity", capacity);
             o.put("game", game);
+            o.put("spect", spectAllowed);
             send(o);
         } catch (Exception ignored) {
         }
@@ -540,6 +555,22 @@ public final class NetplayOnlineClient {
     public void setReady(boolean v) {
         try {
             send(new JSONObject().put("op", "ready").put("v", v));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Hands the host role to another member of the room (owner only). */
+    public void makeHost(String username) {
+        try {
+            send(new JSONObject().put("op", "make_host").put("username", username));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Boots back into a running game after a drop (server re-sends game_start). */
+    public void rejoin() {
+        try {
+            send(new JSONObject().put("op", "rejoin"));
         } catch (Exception ignored) {
         }
     }
@@ -749,10 +780,16 @@ public final class NetplayOnlineClient {
                 case "chat_history":
                     if (l != null)
                         l.onChatHistory(m.optJSONArray("msgs"));
+                    ChatHook hh = sChatHook;
+                    if (hh != null)
+                        hh.onHistory(m.optJSONArray("msgs"));
                     break;
                 case "chat":
                     if (l != null)
                         l.onChat(m);
+                    ChatHook hc = sChatHook;
+                    if (hc != null)
+                        hc.onChat(m);
                     break;
                 case "game_start":
                     mGsIp = m.optString("ip", "");

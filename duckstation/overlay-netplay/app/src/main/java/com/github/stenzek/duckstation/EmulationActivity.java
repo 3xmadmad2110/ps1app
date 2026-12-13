@@ -372,6 +372,14 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             hudParams.leftMargin = (int) (12 * density + 0.5f);
             hud.setLayoutParams(hudParams);
             hudRoot.addView(hud);
+
+            // In-game room chat: fading pills + full chat behind the ping icon
+            final NetplayChatHud chatHud = new NetplayChatHud(this);
+            hudRoot.addView(chatHud, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            NetplayOnlineClient.setChatHook(chatHud);
+            hud.setSecondTap(() -> runOnUiThread(chatHud::togglePanel));
         } catch (Throwable ignored) {
         }
     }
@@ -396,6 +404,8 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             mWasDestroyed = true;
             stopEmulationThread();
         }
+        // stop feeding chat/ping into a dead activity
+        NetplayOnlineClient.setChatHook(null);
 
         unregisterInputDeviceListener();
     }

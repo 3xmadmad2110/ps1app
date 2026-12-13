@@ -140,6 +140,10 @@ func colorFor(username string) int {
 
 // ---------------------------------------------------------------- rooms
 
+// rejoinGrace: how long a disconnected member keeps their room seat.
+const rejoinGrace = 2 * time.Minute
+
+
 type Member struct {
 	Username string
 	Display  string
@@ -148,6 +152,11 @@ type Member struct {
 	Ready    bool
 	Ping     int
 	Cl       *Client
+
+	// Rejoin grace window: while the client socket is gone the member stays
+	// in the room so a reconnecting player can land right back in it.
+	OfflineSince time.Time
+	NeedRejoin   bool
 }
 
 func (m *Member) isPlayer() bool { return m.Role != "spectator" }
@@ -160,6 +169,8 @@ type Room struct {
 	Game      string
 	Capacity  int
 	Started   bool
+	// SpectAllowed: whether spectators may watch this room (creation option).
+	SpectAllowed bool
 	Owner     *Member
 	Members   []*Member
 	RelayPort int
@@ -204,6 +215,7 @@ func (r *Room) entry() map[string]interface{} {
 		"spec":     r.spectatorCount(),
 		"ping":     r.hostPing(),
 		"started":  r.Started,
+		"spect_ok": r.SpectAllowed,
 	}
 }
 
@@ -218,6 +230,8 @@ func (r *Room) stateJSON() map[string]interface{} {
 			"ready":    m.Ready,
 			"ping":     m.Ping,
 			"host":     m == r.Owner,
+			"offline":  m.Cl == nil,
+			"rejoin":   m.NeedRejoin,
 		})
 	}
 	return map[string]interface{}{
@@ -227,6 +241,7 @@ func (r *Room) stateJSON() map[string]interface{} {
 		"game":   r.Game,
 		"cap":    r.Capacity,
 		"started": r.Started,
+		"spect_ok": r.SpectAllowed,
 		"members": ms,
 	}
 }
@@ -440,6 +455,10 @@ func handleLine(c *Client, line []byte) {
 		opClose(c)
 	case "start":
 		opStart(c)
+	case "rejoin":
+		opRejoin(c)
+	case "make_host":
+		opMakeHost(c, m)
 	case "report_ping":
 		opReportPing(c, m)
 	case "ping":
@@ -1011,6 +1030,7 @@ func opLogin(c *Client, m map[string]interface{}) {
 	kickOldSessions(c, usr)
 	deliverOffline(c, usr)
 	pushPresence(usr)
+	reattachRoom(c)
 }
 
 func opResume(c *Client, m map[string]interface{}) {
@@ -1030,10 +1050,63 @@ func opResume(c *Client, m map[string]interface{}) {
 			c.send(map[string]interface{}{"op": "auth_ok", "token": tk, "username": usr.Username, "display": usr.Display})
 			deliverOffline(c, usr)
 			pushPresence(usr)
+			reattachRoom(c)
 			return
 		}
 	}
 	c.send(map[string]interface{}{"op": "auth_expired"})
+}
+
+// reattachRoom puts a returning user straight back into their room seat
+// (the rejoin grace window keeps the seat alive after a disconnect).
+func reattachRoom(c *Client) {
+	if c.Room != nil || c.User == nil {
+		return
+	}
+	for _, r := range gRooms {
+		for _, m := range r.Members {
+			if m.Username == c.User.Username {
+				m.Cl = c
+				m.Ping = -1
+				c.Room = r
+				c.Memb = m
+				c.send(r.stateJSON())
+				if len(r.ChatLog) > 0 {
+					c.send(map[string]interface{}{"op": "chat_history", "msgs": r.ChatLog})
+				}
+				r.broadcastState()
+				pushPresence(c.User)
+				log.Printf("%s reattached to room %s", c.User.Username, r.Code)
+				return
+			}
+		}
+	}
+}
+
+// rejoinSweeper ejects members whose grace window expired.
+func rejoinSweeper() {
+	for range time.Tick(15 * time.Second) {
+		gMu.Lock()
+		now := time.Now()
+		for _, r := range gRooms {
+			changed := false
+			for i := 0; i < len(r.Members); {
+				m := r.Members[i]
+				if m.Cl == nil && !m.OfflineSince.IsZero() && now.Sub(m.OfflineSince) > rejoinGrace {
+					r.removeMember(m)
+					changed = true // removeMember shifted the slice; do not advance
+				} else {
+					i++
+				}
+			}
+			if len(r.Members) == 0 {
+				deleteRoom(r)
+			} else if changed {
+				r.broadcastState()
+			}
+		}
+		gMu.Unlock()
+	}
 }
 
 func opList(c *Client, m map[string]interface{}) {
@@ -1072,6 +1145,9 @@ func opCreate(c *Client, m map[string]interface{}) {
 	pass, _ := m["password"].(string)
 	game, _ := m["game"].(string)
 	game = strings.TrimSpace(game)
+	// spectator admission defaults to allowed when the client does not say
+	spectRaw, hasSpect := m["spect"]
+	spectOK := !hasSpect || spectRaw == nil || spectRaw.(bool)
 	if len(game) > 60 {
 		game = game[:60]
 	}
@@ -1091,7 +1167,7 @@ func opCreate(c *Client, m map[string]interface{}) {
 		}
 	}
 	code := newRoomCode()
-	r := &Room{Code: code, Private: priv, Capacity: cap, Game: game}
+	r := &Room{Code: code, Private: priv, Capacity: cap, Game: game, SpectAllowed: spectOK}
 	if priv && pass != "" {
 		r.PassSalt = randomHex(8)
 		r.PassHash = hashPass(r.PassSalt, pass)
@@ -1149,19 +1225,47 @@ func opJoin(c *Client, m map[string]interface{}) {
 	}
 	for _, x := range r.Members {
 		if x.Username == c.User.Username {
+			if x.Cl == nil {
+				// offline member returning through a fresh join: take the slot back
+				x.Cl = c
+				x.Ping = -1
+				c.Room = r
+				c.Memb = x
+				c.send(r.stateJSON())
+				if len(r.ChatLog) > 0 {
+					c.send(map[string]interface{}{"op": "chat_history", "msgs": r.ChatLog})
+				}
+				r.broadcastState()
+				pushPresence(c.User)
+				log.Printf("%s took back their slot in room %s", c.User.Username, code)
+				return
+			}
 			c.sendError("تو داخل این اتاق هستی")
 			return
 		}
 	}
 	// role-specific capacity: players fill the game's slots, spectators are extra
+	if role == "spectator" && !r.SpectAllowed {
+		c.sendError("این اتاق تماشاگر نمی‌پذیرد")
+		return
+	}
 	if role == "player" {
 		if r.playerCount() >= r.Capacity || r.playerCount() >= maxCapacity {
 			if r.Started {
-				c.sendError("جای بازیکن نیست؛ می‌توانی به‌عنوان تماشاگر وارد شوی")
+				// the game is running: a latecomer can only watch
+				if !r.SpectAllowed {
+					c.sendError("بازی در حال اجراست و این اتاق تماشاگر نمی‌پذیرد")
+					return
+				}
+				if r.spectatorCount() >= maxSpectators {
+					c.sendError("ظرفیت تماشاگران پر است")
+					return
+				}
+				role = "spectator"
 			} else {
 				c.sendError("ظرفیت بازیکنان پر است")
+				return
 			}
-			return
 		}
 	} else if r.spectatorCount() >= maxSpectators {
 		c.sendError("ظرفیت تماشاگران پر است")
@@ -1344,6 +1448,56 @@ func opStart(c *Client) {
 	log.Printf("room %s started, relay udp/%d", r.Code, r.RelayPort)
 }
 
+// opRejoin lets a returning member of a started room boot back into the game.
+func opRejoin(c *Client) {
+	if c.Room == nil || c.Memb == nil {
+		return
+	}
+	r := c.Room
+	if !r.Started {
+		c.sendError("بازی هنوز شروع نشده")
+		return
+	}
+	c.Memb.NeedRejoin = false
+	c.Memb.Cl = c
+	c.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, c.Memb)})
+	r.broadcastState()
+	log.Printf("%s rejoined the game in %s", c.User.Username, r.Code)
+}
+
+// opMakeHost hands the host role to another member (owner only, before start).
+func opMakeHost(c *Client, m map[string]interface{}) {
+	if c.Room == nil || c.Memb != c.Room.Owner {
+		c.sendError("فقط میزبان می‌تواند میزبان را عوض کند")
+		return
+	}
+	r := c.Room
+	if r.Started {
+		c.sendError("هنگام بازی نمی‌توان میزبان را عوض کرد")
+		return
+	}
+	tu, _ := m["username"].(string)
+	tu = strings.ToLower(strings.TrimSpace(tu))
+	for _, x := range r.Members {
+		if x.Username == tu {
+			if x == r.Owner {
+				return
+			}
+			if !x.isPlayer() {
+				c.sendError("اول باید تماشاگر به بازیکن ارتقا پیدا کند")
+				return
+			}
+			c.Memb.Ready = false
+			x.Ready = true
+			r.Owner = x
+			r.broadcastState()
+			log.Printf("host of %s moved to %s", r.Code, tu)
+			return
+		}
+	}
+	c.sendError("این کاربر در اتاق نیست")
+}
+
 func opReportPing(c *Client, m map[string]interface{}) {
 	if c.Room == nil {
 		return
@@ -1426,12 +1580,16 @@ func handleConn(conn net.Conn) {
 		}
 		if c.Room != nil {
 			r := c.Room
-			r.removeMember(c.Memb)
-			if len(r.Members) == 0 {
-				deleteRoom(r)
-			} else {
-				r.broadcastState()
+			// keep the seat for the rejoin grace window (request: a dropped
+			// player must land right back in the room on reconnect)
+			m := c.Memb
+			m.Cl = nil
+			m.Ping = -1
+			m.OfflineSince = time.Now()
+			if r.Started {
+				m.NeedRejoin = true
 			}
+			r.broadcastState()
 		}
 		delete(gClients, c)
 		if c.User != nil {
@@ -1457,6 +1615,7 @@ func main() {
 	loadUsers()
 	gRooms = make(map[string]*Room)
 	gOnline = make(map[string]*Client)
+	go rejoinSweeper()
 	gClients = make(map[*Client]time.Time)
 	gRegRate = make(map[string][]time.Time)
 
