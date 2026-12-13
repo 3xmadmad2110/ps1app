@@ -250,10 +250,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 // the relay learns our endpoint from the announce and can then
                 // cross-forward the guest's packets to us.
                 p = new NetplayAutoStart.Pending(true, "Host", null, roomPassword(),
-                        8123, 0, ip, port, false);
+                        8123, 1, ip, port, false);
             } else {
                 p = new NetplayAutoStart.Pending(false, spect ? "Spectator" : "Guest",
-                        ip, roomPassword(), port, 0, null, 0, spect);
+                        ip, roomPassword(), port, 1, null, 0, spect);
             }
             NetplayAutoStart.set(p);
             android.util.Log.i("NPOnline", "game_start role=" + role + " host=" + host
