@@ -78,7 +78,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     LinearLayout mRoomList;
     LinearLayout mChatList;
     ScrollView mChatScroll;
-    LinearLayout mMembersBox;
+    LinearLayout mMembersStrip;    // horizontal "who is here" row
+    LinearLayout mMemberActions;   // info + host actions for the tapped member
+    String mMemberActionTarget = "";
     TextView mReEnterBtn;
     TextView mReadyBtn;
     TextView mRoomStartedChip;
@@ -103,6 +105,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     int mLoadingGen = 0;
 
     // drawer/hamburger
+    TextView mMenuBtn;
     FrameLayout mDrawerOverlay;
     LinearLayout mDrawerContent;
     boolean mDrawerOpen = false;
@@ -165,6 +168,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onServerState(boolean connected) {
             if (!isAdded()) return;
+            // a dropped connection ends any pending wait (reconnect runs on its own)
+            if (!connected) showLoading(false);
             if (mScreen == Screen.LOGIN)
                 setStatusChip(connected, connected ? "متصل" : "در حال اتصال…");
             if (connected && mScreen == Screen.LOGIN && client().isAuthed())
@@ -200,9 +205,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onChat(JSONObject msg) {
             if (!isAdded()) return;
-            if (mScreen == Screen.ROOM && mChatList != null)
+            if (mScreen == Screen.ROOM && mChatList != null) {
                 NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, msg);
-            else if (mScreen == Screen.DM && mDmList != null)
+                mSoundManager.playChatMessage();
+            } else if (mScreen == Screen.DM && mDmList != null)
                 NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, msg);
         }
 
@@ -362,10 +368,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         cardInner.setElevation(NetplayUiKit.dp(c, 14));
 
         // ===== TOP BAR =====
-        // RTL row: first child renders at the RIGHT edge. Children order
-        // [title | add-friend | exit | hamburger] visually places, from the
-        // LEFT edge: ☰ menu, big ✕ exit, then 👤+ add-friend — per request
-        // the hamburger lives top-left and the exit box sits beside add-friend.
+        // RTL row: the first child renders at the RIGHT edge, so [title | ☰]
+        // puts the hamburger at the top-left. There is no exit / add-friend
+        // button here (removed on request); the hamburger is only shown on
+        // post-login screens — see renderScreen().
         mHeader = new LinearLayout(c);
         mHeader.setOrientation(LinearLayout.HORIZONTAL);
         mHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -381,32 +387,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mTitleView.setGravity(Gravity.CENTER);
         mTitleView.setLayoutParams(titleLp);
 
-        // Add-friend (person + plus icon) — goes right of the exit box
-        TextView addFriendBtn = NetplayUiKit.button(c, "👤＋", NetplayUiKit.BTN_GHOST, v -> {
-            if (client().isAuthed()) {
-                goFriends(mScreen);
-            } else {
-                client().connect();
-                showScreen(Screen.LOGIN);
-            }
-        });
-        addFriendBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 48));
-        addLp.gravity = Gravity.CENTER_VERTICAL;
-        addFriendBtn.setLayoutParams(addLp);
-        addFriendBtn.setGravity(Gravity.CENTER);
-
-        // Bigger exit box (56dp) on the left side
-        TextView exitBtn = NetplayUiKit.button(c, "✕", NetplayUiKit.BTN_GHOST, v -> dismiss());
-        exitBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        LinearLayout.LayoutParams exitLp = new LinearLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 56), NetplayUiKit.dpI(c, 56));
-        exitLp.gravity = Gravity.CENTER_VERTICAL;
-        exitBtn.setLayoutParams(exitLp);
-        exitBtn.setGravity(Gravity.CENTER);
-
-        // Hamburger menu (friends / theme) — top-left
+        // Hamburger menu (friends / theme / sign out) — top-left
         TextView menuBtn = NetplayUiKit.button(c, "☰", NetplayUiKit.BTN_GHOST, v -> openDrawer());
         menuBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         LinearLayout.LayoutParams menuLp = new LinearLayout.LayoutParams(
@@ -415,9 +396,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         menuBtn.setLayoutParams(menuLp);
         menuBtn.setGravity(Gravity.CENTER);
 
+        mMenuBtn = menuBtn;
+        mMenuBtn.setVisibility(View.GONE); // the gateway and login screens have no menu
+
         mHeader.addView(mTitleView);
-        mHeader.addView(addFriendBtn);
-        mHeader.addView(exitBtn);
         mHeader.addView(menuBtn);
 
         // Content area (fills remaining space). Panels attach here.
@@ -447,13 +429,14 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         // Drawer overlay
         mDrawerOverlay = new FrameLayout(c);
-        mDrawerOverlay.setBackgroundColor(0x88060B18);
+        // Near-opaque curtain: with the menu open, the page behind must not show through
+        mDrawerOverlay.setBackgroundColor("light".equals(NetplayUiKit.mode) ? 0xF2EEF2FA : 0xF2060B18);
         mDrawerOverlay.setVisibility(View.GONE);
         mDrawerOverlay.setOnClickListener(v -> closeDrawer());
 
         LinearLayout drawerBox = new LinearLayout(c);
         drawerBox.setOrientation(LinearLayout.VERTICAL);
-        drawerBox.setBackground(NetplayUiKit.glassBg(c, 20));
+        drawerBox.setBackground(NetplayUiKit.opaqueBg(c, 20));
         drawerBox.setPadding(NetplayUiKit.dpI(c, 16), NetplayUiKit.dpI(c, 16),
                 NetplayUiKit.dpI(c, 16), NetplayUiKit.dpI(c, 16));
         drawerBox.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -543,6 +526,12 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         return NetplayOnlineClient.get(requireContext());
     }
 
+    /** Screens that only exist for a signed-in user (the hamburger lives there). */
+    private static boolean isPostAuth(Screen s) {
+        return s == Screen.BROWSER || s == Screen.CREATE || s == Screen.ROOM
+                || s == Screen.FRIENDS || s == Screen.DM || s == Screen.THEME;
+    }
+
     private static String screenTitle(Screen s) {
         switch (s) {
             case LOGIN: return "ورود به بازی آنلاین";
@@ -588,7 +577,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         stopPollers();
         closeDrawer();
         if (s != Screen.ROOM) {
-            mMembersBox = null; mReEnterBtn = null; mReadyBtn = null; mChatList = null; mChatScroll = null;
+            mMembersStrip = null; mMemberActions = null; mMemberActionTarget = "";
+            mReEnterBtn = null; mReadyBtn = null; mChatList = null; mChatScroll = null;
             mRoomStartedChip = null;
             mChatMsgs.clear();
         }
@@ -597,6 +587,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if (s != Screen.LOGIN) { mStatusChip = null; mErrorLine = null; }
 
         if (mContentArea == null || !isAdded()) return;
+
+        // The hamburger menu only exists once the user is signed in
+        if (mMenuBtn != null)
+            mMenuBtn.setVisibility(isPostAuth(s) ? View.VISIBLE : View.GONE);
 
         // Live theme: re-apply card/scrim backgrounds on every render
         if (mRoot != null) mRoot.setBackground(NetplayUiKit.scrimBg(requireContext()));
@@ -621,7 +615,11 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             case CREATE: NetplayFlowPanels.buildCreate(this, c); break;
             case ROOM:
                 NetplayFlowPanels.buildRoom(this);
-                for (JSONObject m : mChatMsgs)
+                // appendBubbleView() re-adds every message to mChatMsgs, so restore
+                // from a copy of the list (iterating it while adding would throw)
+                java.util.ArrayList<JSONObject> restore = new java.util.ArrayList<>(mChatMsgs);
+                mChatMsgs.clear();
+                for (JSONObject m : restore)
                     NetplayFlowPanels.appendBubbleView(this, m);
                 scrollChatToBottom();
                 break;
@@ -721,8 +719,12 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if (mLoadingOverlay == null) return;
         if (show) {
             mLoadingGen++;
+            final int gen = mLoadingGen;
             mLoadingOverlay.setVisibility(View.VISIBLE);
             if (mLoadingDots != null) mLoadingDots.start();
+            // Failsafe: a wait that never gets an answer (e.g. an unreachable
+            // server reports nothing at all) must not leave the overlay stuck.
+            mUi.postDelayed(() -> { if (gen == mLoadingGen) showLoading(false); }, 12000);
         } else {
             mLoadingOverlay.setVisibility(View.GONE);
             if (mLoadingDots != null) mLoadingDots.stop();

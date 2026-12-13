@@ -304,6 +304,15 @@ public final class NetplayUiKit {
         return g;
     }
 
+    /** Solid, non-transparent panel (theme background gradient + hairline stroke). */
+    public static GradientDrawable opaqueBg(Context c, float radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{T.bg1, T.bg2});
+        g.setCornerRadius(dp(c, radiusDp));
+        g.setStroke(dpI(c, 1), T.stroke);
+        return g;
+    }
+
     // ------------------------------------------------------------------ views
 
     public static final int BTN_ACCENT = 0, BTN_GREEN = 1, BTN_GHOST = 2, BTN_DANGER = 3;

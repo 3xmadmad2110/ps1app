@@ -25,6 +25,7 @@ public class SoundManager {
     private static final int SRC_GAME_START = 7;
     private static final int SRC_BUTTON_CLICK = 8;
     private static final int SRC_ERROR = 9;
+    private static final int SRC_CHAT = 10;
 
     private SoundManager(Context context) {
         mContext = context.getApplicationContext();
@@ -58,6 +59,7 @@ public class SoundManager {
         load(SRC_GAME_START, R.raw.np_start);
         load(SRC_BUTTON_CLICK, R.raw.np_click);
         load(SRC_ERROR, R.raw.np_error);
+        load(SRC_CHAT, R.raw.np_chat);
     }
 
     private void load(int key, int resId) {
@@ -77,6 +79,7 @@ public class SoundManager {
     public void playGameStart() { play(SRC_GAME_START); }
     public void playButtonClick() { play(SRC_BUTTON_CLICK); }
     public void playError() { play(SRC_ERROR); }
+    public void playChatMessage() { play(SRC_CHAT); }
 
     private void play(int id) {
         Integer soundId = mSounds.get(id);
