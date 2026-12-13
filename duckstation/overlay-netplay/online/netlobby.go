@@ -263,6 +263,15 @@ func (r *Room) readyCount() int {
 	return n
 }
 
+// wireRole reports the role a client should use for game_start: the room owner
+// must boot as host, everyone else joins (player/spectator).
+func wireRole(r *Room, m *Member) string {
+	if m == r.Owner {
+		return "host"
+	}
+	return m.Role
+}
+
 func (r *Room) removeMember(m *Member) {
 	for i, x := range r.Members {
 		if x == m {
@@ -1167,7 +1176,7 @@ func opJoin(c *Client, m map[string]interface{}) {
 		c.send(map[string]interface{}{"op": "chat_history", "msgs": r.ChatLog})
 	}
 	if r.Started {
-		c.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": role})
+		c.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, memb)})
 	}
 	r.broadcastState()
 	pushPresence(c.User)
@@ -1243,7 +1252,7 @@ func opPromote(c *Client, m map[string]interface{}) {
 			x.Role = "player"
 			x.Ready = false
 			if r.Started && x.Cl != nil {
-				x.Cl.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": "player"})
+				x.Cl.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, x)})
 			}
 			r.broadcastState()
 			log.Printf("%s promoted to player in %s", tu, r.Code)
@@ -1327,7 +1336,7 @@ func opStart(c *Client) {
 	r.Started = true
 	for _, m := range r.Members {
 		if m.Cl != nil {
-			m.Cl.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": m.Role})
+			m.Cl.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, m)})
 		}
 	}
 	r.broadcastState()

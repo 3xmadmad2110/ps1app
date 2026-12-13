@@ -239,13 +239,29 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             if (!isAdded()) return;
             mSoundManager.playGameStart();
             mLaunching = true;
+            // Host detection: the server sends role "player" for everyone (older
+            // builds), so trust the room_state's host flag first, with the role
+            // string as a fallback for newer servers.
+            boolean host = isMeHost() || "host".equals(role);
+            boolean spect = !host && "spectator".equals(role);
             NetplayAutoStart.Pending p;
-            if ("host".equals(role)) {
-                p = new NetplayAutoStart.Pending(true, "Host", null, roomPassword(), 8123, 0, null, 0, false);
+            if (host) {
+                // Bind a local session AND announce it to the room's UDP relay —
+                // the relay learns our endpoint from the announce and can then
+                // cross-forward the guest's packets to us.
+                p = new NetplayAutoStart.Pending(true, "Host", null, roomPassword(),
+                        8123, 0, ip, port, false);
             } else {
-                p = new NetplayAutoStart.Pending(false, "Guest", ip, roomPassword(), port, 0, null, 0, false);
+                p = new NetplayAutoStart.Pending(false, spect ? "Spectator" : "Guest",
+                        ip, roomPassword(), port, 0, null, 0, spect);
             }
             NetplayAutoStart.set(p);
+            android.util.Log.i("NPOnline", "game_start role=" + role + " host=" + host
+                    + " relay=" + ip + ":" + port);
+            // Boot the game now — EmulationActivity consumes the Pending once
+            // emulation is running (same hand-off as the LAN lobby).
+            if (getActivity() instanceof GameLauncherActivity)
+                ((GameLauncherActivity) getActivity()).launchGameForNetplay();
             dismiss();
         }
 
