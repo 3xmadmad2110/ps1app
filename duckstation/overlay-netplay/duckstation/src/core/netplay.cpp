@@ -1179,10 +1179,12 @@ void Netplay::HandleConnectResponseMessage(s32 player_id, const ENetPacket* pkt)
     return;
   }
 
+  // Single-BIOS policy: the app ships one canonical BIOS image, but users can
+  // still end up with extra images on a device. Don't fail the join on a
+  // difference — ignore it and continue (user request).
   if (!(msg->bios_hash == System::GetBIOSHash()))
   {
-    CloseSessionWithError("Cannot join session: BIOS mismatch. Both players must use the same BIOS file.");
-    return;
+    Log_WarningPrintf("BIOS hash differs from host - BIOS mismatch ignored.");
   }
 
   // Apply the host's determinism-relevant settings.

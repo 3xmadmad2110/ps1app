@@ -195,7 +195,8 @@ public final class NetplayOnlineClient {
     }
 
     public void logout() {
-        prefs().edit().remove("token").remove("username").remove("display").apply();
+        prefs().edit().remove("token").remove("username").remove("display")
+                .remove("pw_b64").apply();
     }
 
     public void setListener(Listener l) {

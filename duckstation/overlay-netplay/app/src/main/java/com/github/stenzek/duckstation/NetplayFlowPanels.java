@@ -731,7 +731,19 @@ final class NetplayFlowPanels {
             });
             hostRow.addView(close, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             p.addView(hostRow, marginTop(c, 10));
-        } else {
+        }
+        // player controls: ready toggle + leave
+        if (!host && !role.equals("spectator")) {
+            TextView readyBtn = NetplayUiKit.button(c,
+                    f.isMeReady() ? "لغو آمادگی" : "آماده شدم",
+                    f.isMeReady() ? NetplayUiKit.BTN_GHOST : NetplayUiKit.BTN_ACCENT, v -> {
+                f.client().setReady(!f.isMeReady());
+                // server broadcasts room_state; the button refreshes there
+            });
+            f.mReadyBtn = readyBtn;
+            p.addView(readyBtn, marginTop(c, 10));
+        }
+        if (!host) {
             TextView leave = NetplayUiKit.button(c, "خروج از اتاق", NetplayUiKit.BTN_GHOST, v -> {
                 f.client().leaveRoom();
             });
@@ -753,6 +765,13 @@ final class NetplayFlowPanels {
         // keep the "in game" chip in sync with the latest state
         if (f.mRoomStartedChip != null)
             f.mRoomStartedChip.setVisibility(rs.optBoolean("started", false) ? View.VISIBLE : View.GONE);
+
+        // keep the ready toggle in sync with the latest state
+        if (f.mReadyBtn != null) {
+            boolean ready = f.isMeReady();
+            f.mReadyBtn.setText(ready ? "لغو آمادگی" : "آماده شدم");
+            NetplayUiKit.styleButton(f.mReadyBtn, c, ready ? NetplayUiKit.BTN_GHOST : NetplayUiKit.BTN_ACCENT);
+        }
 
         for (int i = 0; i < members.length(); i++) {
             JSONObject m = members.optJSONObject(i);
@@ -788,6 +807,8 @@ final class NetplayFlowPanels {
             meta.addView(NetplayUiKit.chip(c, "میزبان", NetplayUiKit.T.acc1));
         if (m.optString("role", "player").equals("spectator"))
             meta.addView(NetplayUiKit.chip(c, "تماشاگر", NetplayUiKit.T.txt3));
+        else if (m.optBoolean("ready", false))
+            meta.addView(NetplayUiKit.chip(c, "آماده", NetplayUiKit.T.green1));
         int pingVal = m.optInt("ping", -1);
         if (pingVal >= 0)
             meta.addView(NetplayUiKit.label(c, pingVal + " ms", 11, pingDotColor(pingVal), "Medium"));

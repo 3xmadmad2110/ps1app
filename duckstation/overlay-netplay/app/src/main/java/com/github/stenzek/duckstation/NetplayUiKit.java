@@ -311,18 +311,23 @@ public final class NetplayUiKit {
     public static TextView button(Context c, String text, int style, View.OnClickListener onClick) {
         TextView tv = new TextView(c);
         tv.setText(text);
-        tv.setTextColor(style == BTN_ACCENT || style == BTN_GREEN ? 0xFF06231E
-                : style == BTN_DANGER ? 0xFFFCA5A5 : T.txt);
         tv.setTypeface(font(c, "Bold"));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         tv.setGravity(Gravity.CENTER);
         tv.setTag("npFont");
-        tv.setBackground(buttonBg(c, style));
+        styleButton(tv, c, style);
         tv.setPadding(dpI(c, 16), dpI(c, 13), dpI(c, 16), dpI(c, 13));
         tv.setOnClickListener(onClick);
         tv.setStateListAnimator(null);
-        tv.setElevation(style == BTN_ACCENT || style == BTN_GREEN ? dp(c, 6) : dp(c, 2));
         return tv;
+    }
+
+    /** (Re)applies a button style to an existing view — used for live toggles. */
+    public static void styleButton(TextView tv, Context c, int style) {
+        tv.setTextColor(style == BTN_ACCENT || style == BTN_GREEN ? 0xFF06231E
+                : style == BTN_DANGER ? 0xFFFCA5A5 : T.txt);
+        tv.setBackground(buttonBg(c, style));
+        tv.setElevation(style == BTN_ACCENT || style == BTN_GREEN ? dp(c, 6) : dp(c, 2));
     }
 
     public static TextView label(Context c, String text, float sp, int color, String weight) {

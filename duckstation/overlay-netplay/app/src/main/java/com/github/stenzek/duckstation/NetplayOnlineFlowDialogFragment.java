@@ -80,6 +80,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     ScrollView mChatScroll;
     LinearLayout mMembersBox;
     TextView mReEnterBtn;
+    TextView mReadyBtn;
     TextView mRoomStartedChip;
     LinearLayout mFriendsList;
     LinearLayout mDmList;
@@ -97,6 +98,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     FrameLayout mLoadingOverlay;
     SoundManager mSoundManager;
     boolean mRememberPassword = false;
+    // Loading generation: explicit async holds bump it so scheduled auto-hides
+    // from screen renders never kill a pending wait.
+    int mLoadingGen = 0;
 
     // drawer/hamburger
     FrameLayout mDrawerOverlay;
@@ -584,7 +588,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         stopPollers();
         closeDrawer();
         if (s != Screen.ROOM) {
-            mMembersBox = null; mReEnterBtn = null; mChatList = null; mChatScroll = null;
+            mMembersBox = null; mReEnterBtn = null; mReadyBtn = null; mChatList = null; mChatScroll = null;
             mRoomStartedChip = null;
             mChatMsgs.clear();
         }
@@ -630,8 +634,15 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 break;
             case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
         }
-        // Any completed navigation implies no pending async wait
-        showLoading(false);
+        // Brief loading feedback on EVERY screen render — the user always sees
+        // that the tap registered. An explicit async hold (login, join, …) bumps
+        // the generation, so this scheduled auto-hide becomes a no-op and the
+        // dots stay until the operation completes.
+        showLoading(true);
+        final int gen = mLoadingGen;
+        mUi.postDelayed(() -> {
+            if (gen == mLoadingGen) showLoading(false);
+        }, 450);
     }
 
     // --- Drawer ---
@@ -655,6 +666,21 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         LinearLayout.LayoutParams tbp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tbp.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
         mDrawerContent.addView(themeBtn, tbp);
+
+        // Sign out: wipes the stored session and lands back on the gateway
+        TextView signOutBtn = NetplayUiKit.button(c, "ساین اوت", NetplayUiKit.BTN_DANGER, v -> {
+            closeDrawer();
+            client().shutdown();
+            client().logout();
+            mRoomState = null;
+            mNavStack.clear();
+            showScreen(Screen.GATEWAY);
+            toast("از حساب خارج شدید");
+        });
+        signOutBtn.setGravity(Gravity.START);
+        LinearLayout.LayoutParams sop = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sop.setMargins(0, NetplayUiKit.dpI(c, 12), 0, 0);
+        mDrawerContent.addView(signOutBtn, sop);
 
         TextView closeBtn = NetplayUiKit.button(c, "بستن منو", NetplayUiKit.BTN_GHOST, v -> closeDrawer());
         closeBtn.setGravity(Gravity.START);
@@ -694,6 +720,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     void showLoading(boolean show) {
         if (mLoadingOverlay == null) return;
         if (show) {
+            mLoadingGen++;
             mLoadingOverlay.setVisibility(View.VISIBLE);
             if (mLoadingDots != null) mLoadingDots.start();
         } else {
@@ -858,6 +885,20 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             JSONObject m = members.optJSONObject(i);
             if (m != null && me.equals(m.optString("username", ""))) {
                 return m.optBoolean("host", false);
+            }
+        }
+        return false;
+    }
+
+    boolean isMeReady() {
+        if (mRoomState == null) return false;
+        String me = client().savedUsername();
+        JSONArray members = mRoomState.optJSONArray("members");
+        if (members == null) return false;
+        for (int i = 0; i < members.length(); i++) {
+            JSONObject m = members.optJSONObject(i);
+            if (m != null && me.equals(m.optString("username", ""))) {
+                return m.optBoolean("ready", false);
             }
         }
         return false;

@@ -7,7 +7,8 @@ import java.util.Enumeration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** Imports every 512 KB BIOS image in the shared BIOS pack into DuckStation. */
+/** Imports only the first valid 512 KB BIOS image in the shared BIOS pack —
+ *  single-BIOS policy so every device runs the exact same BIOS. */
 public class BiosInstaller {
     public static class Result {
         public final int imported;
@@ -45,7 +46,10 @@ public class BiosInstaller {
                     stream.close();
                 }
 
-                if (bytes.length != 512 * 1024) {
+                // Single-BIOS policy: import only the FIRST valid 512 KB image
+                // in the pack — every other image is ignored so all devices
+                // always end up with the exact same BIOS.
+                if (bytes.length != 512 * 1024 || imported > 0) {
                     skipped++;
                     continue;
                 }
