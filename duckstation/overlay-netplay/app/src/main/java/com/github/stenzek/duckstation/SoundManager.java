@@ -37,7 +37,6 @@ public class SoundManager {
                 .setAudioAttributes(attrs)
                 .build();
 
-        // Generate simple tones programmatically (no raw assets needed)
         loadTones();
     }
 
@@ -49,19 +48,24 @@ public class SoundManager {
     }
 
     private void loadTones() {
-        // Generate simple sine wave tones using AudioTrack would be cleaner,
-        // but for simplicity we'll use silent placeholders and the user
-        // can replace with actual sound files later.
-        // For now, just map IDs - actual loading would use mPool.load()
-        mSounds.put(SRC_LOGIN_SUCCESS, 0);
-        mSounds.put(SRC_ROOM_CREATED, 0);
-        mSounds.put(SRC_USER_JOINED, 0);
-        mSounds.put(SRC_USER_KICKED, 0);
-        mSounds.put(SRC_FRIEND_REQUEST, 0);
-        mSounds.put(SRC_DM_RECEIVED, 0);
-        mSounds.put(SRC_GAME_START, 0);
-        mSounds.put(SRC_BUTTON_CLICK, 0);
-        mSounds.put(SRC_ERROR, 0);
+        // Real tone files live in res/raw (generated short chimes).
+        load(SRC_LOGIN_SUCCESS, R.raw.np_login);
+        load(SRC_ROOM_CREATED, R.raw.np_room);
+        load(SRC_USER_JOINED, R.raw.np_join);
+        load(SRC_USER_KICKED, R.raw.np_kick);
+        load(SRC_FRIEND_REQUEST, R.raw.np_frequest);
+        load(SRC_DM_RECEIVED, R.raw.np_dm);
+        load(SRC_GAME_START, R.raw.np_start);
+        load(SRC_BUTTON_CLICK, R.raw.np_click);
+        load(SRC_ERROR, R.raw.np_error);
+    }
+
+    private void load(int key, int resId) {
+        try {
+            mSounds.put(key, mPool.load(mContext, resId, 1));
+        } catch (Exception e) {
+            mSounds.put(key, 0);
+        }
     }
 
     public void playLoginSuccess() { play(SRC_LOGIN_SUCCESS); }

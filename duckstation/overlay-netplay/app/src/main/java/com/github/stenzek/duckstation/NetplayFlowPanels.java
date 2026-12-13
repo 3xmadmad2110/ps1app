@@ -131,7 +131,7 @@ final class NetplayFlowPanels {
         // Only two options: Online multiplayer and LAN/Hotspot
         p.addView(gwCard(f, c, "🌐", "بازی چند نفره آنلاین", "اتاق‌های سرور، چت، تماشاگر", true),
                 marginTop(c, 24));
-        p.addView(gwCard(f, c, "📶", "بازی آنلاین با هاست‌اسپت", "هات‌اسپات یا وای‌فای، بدون سرور", false),
+        p.addView(gwCard(f, c, "📶", "بازی آنلاین با هات‌اسپت", "هات‌اسپات یا وای‌فای، بدون سرور", false),
                 marginTop(c, 12));
 
         f.mCard.addView(p);
@@ -179,7 +179,16 @@ final class NetplayFlowPanels {
         card.setOnClickListener(v -> {
             if (online) {
                 f.client().connect();
-                f.showScreen(NetplayOnlineFlowDialogFragment.Screen.LOGIN);
+                if (f.client().isAuthed()) {
+                    // Session still valid -> go straight to the rooms, never show login again
+                    f.enterPostAuth();
+                } else if (!f.client().token().isEmpty()) {
+                    // Have a stored token -> resume silently while the dots spin
+                    f.showScreen(NetplayOnlineFlowDialogFragment.Screen.LOGIN);
+                    f.showLoading(true);
+                } else {
+                    f.showScreen(NetplayOnlineFlowDialogFragment.Screen.LOGIN);
+                }
             } else {
                 new NetplayLobbyDialogFragment().show(f.getParentFragmentManager(), "NetplayLobby");
             }
@@ -227,6 +236,8 @@ final class NetplayFlowPanels {
         user.setText(f.client().savedUsername());
         p.addView(user, marginTop(c, 16));
         final EditText pass = NetplayUiKit.input(c, "رمز", true);
+        // Prefill the remembered password so the user never types it again
+        if (f.isRememberPassword()) pass.setText(f.client().savedPassword());
         p.addView(pass, marginTop(c, 10));
 
         // Remember password checkbox
@@ -254,6 +265,12 @@ final class NetplayFlowPanels {
                 return;
             }
             f.mSoundManager.playButtonClick();
+            // Remember/clear the password right away so the next open prefills it
+            if (rememberCb.isChecked()) {
+                f.client().setSavedPassword(pw);
+            } else {
+                f.client().setSavedPassword("");
+            }
             chip.setText("در حال ورود…");
             f.client().connect();
             f.client().login(u, pw);

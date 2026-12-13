@@ -958,8 +958,7 @@ func opInvite(c *Client, m map[string]interface{}) {
 	}
 	to, _ := m["to"].(string)
 	to = strings.ToLower(strings.TrimSpace(to))
-	tu2, ok := gUsers[to]
-	if !ok || !strHas(c.User.Friends, to) {
+	if _, ok := gUsers[to]; !ok || !strHas(c.User.Friends, to) {
 		c.sendError("فقط می‌توانی دوستانت را دعوت کنی")
 		return
 	}

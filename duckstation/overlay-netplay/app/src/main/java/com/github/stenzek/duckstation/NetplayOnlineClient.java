@@ -174,6 +174,26 @@ public final class NetplayOnlineClient {
         return prefs().getString("display", "");
     }
 
+    /** Password remembered when "یادآوری رمز" is on (Base64 in app-private prefs). */
+    public String savedPassword() {
+        String p = prefs().getString("pw_b64", "");
+        if (p.isEmpty()) return "";
+        try {
+            return new String(android.util.Base64.decode(p, android.util.Base64.DEFAULT), "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public void setSavedPassword(String pw) {
+        if (pw == null || pw.isEmpty()) {
+            prefs().edit().remove("pw_b64").apply();
+            return;
+        }
+        prefs().edit().putString("pw_b64",
+                android.util.Base64.encodeToString(pw.getBytes(), android.util.Base64.DEFAULT)).apply();
+    }
+
     public void logout() {
         prefs().edit().remove("token").remove("username").remove("display").apply();
     }
