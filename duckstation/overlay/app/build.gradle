@@ -63,6 +63,14 @@ android {
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
+        externalNativeBuild {
+            cmake {
+                // 16KB page alignment: Android 15/16 devices with 16KB-page
+                // kernels (e.g. Galaxy A54) cannot load 4KB-aligned .so files,
+                // which crashed the game right after tapping play.
+                arguments "-DANDROID_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+            }
+        }
 
         manifestPlaceholders = [appName: gameName]
         // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.

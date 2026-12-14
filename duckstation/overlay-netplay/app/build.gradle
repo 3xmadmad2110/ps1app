@@ -110,7 +110,7 @@ resValue("bool", "ps1_app_lock", appLock ? "true" : "false")
     defaultConfig {
         externalNativeBuild {
             cmake {
-                arguments "-DCMAKE_BUILD_TYPE=Release", "-DUSE_AAUDIO=OFF" // LOCAL TEST ONLY: CI (NDK 21) does not need the AAudio flag
+                arguments "-DCMAKE_BUILD_TYPE=Release", "-DUSE_AAUDIO=OFF", "-DANDROID_LINKER_FLAGS=-Wl,-z,max-page-size=16384" // LOCAL TEST ONLY: CI (NDK 21) does not need the AAudio flag
                 abiFilters "arm64-v8a", "armeabi-v7a" // universal for real-device tests
             }
         }
