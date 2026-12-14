@@ -1993,23 +1993,9 @@ public class GameLauncherActivity extends AppCompatActivity {
         dlgCancel.setEnabled(cancelEnabled);
         dlgPlay.setVisibility(playEnabled ? View.VISIBLE : View.GONE);
 
-        LinearLayout.LayoutParams playLp;
-        if (downloadEnabled) {
-            playLp = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            playLp.setMargins(0, 0, (int) dp(10), 0);
-        } else {
-            playLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            playLp.setMargins(0, 0, 0, 0);
-        }
-        playButton.setLayoutParams(playLp);
-
-        LinearLayout.LayoutParams downloadLp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        downloadButton.setLayoutParams(downloadLp);
-
+        // Stacked full-width buttons: only visibility changes here - sizes come
+        // from the layout, never from weighted row params (those collapsed the
+        // buttons to zero height in the vertical stack).
         updatePauseLabel();
     }
 
