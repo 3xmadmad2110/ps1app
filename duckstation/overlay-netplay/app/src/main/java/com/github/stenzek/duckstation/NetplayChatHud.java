@@ -1,15 +1,15 @@
 package com.github.stenzek.duckstation;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.AlphaAnimation;
-import android.view.animation.Animation;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -19,12 +19,15 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+
 /**
  * PS1App in-game room chat & presence (online netplay):
- *  - an always-visible 👤 button under the ping HUD lists who is present
- *    (players, spectators, offline members) live from room_state,
- *  - tapping the ping HUD slides a 💬 button out from under the person icon;
- *    it opens the glass chat: quick messages, free typing, whole history,
+ *  - a COD-Mobile-style roster (up to four stacked mini avatars with a small
+ *    green ping dot, red when offline) sits fixed under the ping HUD and opens
+ *    the member list on tap — including approve buttons for promotion requests,
+ *  - a fixed 💬 button opens the glass chat: quick messages, free typing and
+ *    the whole history of all users stacked in one column,
  *  - incoming messages appear as pills that fade out after a few seconds,
  *  - panels are translucent so the running game stays visible underneath.
  *
@@ -41,7 +44,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private static final int SYSTEM_COLOR = 0xFF9AA3B5;
 
     private final LinearLayout mButtonColumn;
-    private final View mChatButton;
+    private final RosterView mRoster;
     private final LinearLayout mToastBox;
     private final LinearLayout mList;
     private final ScrollView mScroll;
@@ -53,45 +56,49 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private final Handler mUi = new Handler(Looper.getMainLooper());
     private NetplayOnlineClient mClient;
     private JSONObject mRoomState;
+    private final float mDens;
 
     public NetplayChatHud(Context c) {
         super(c);
         setClickable(false); // pass-through root
+        mDens = c.getResources().getDisplayMetrics().density;
 
-        // buttons under the ping HUD: 👤 (presence) always, 💬 (chat) on demand
+        // fixed column under the ping HUD: COD-style roster + chat button
         mButtonColumn = new LinearLayout(c);
         mButtonColumn.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams colLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
-        float d = c.getResources().getDisplayMetrics().density;
-        colLp.topMargin = Math.round(100 * d);
-        colLp.leftMargin = Math.round(12 * d);
+        colLp.topMargin = Math.round(100 * mDens);
+        colLp.leftMargin = Math.round(12 * mDens);
         addView(mButtonColumn, colLp);
 
-        View peopleBtn = makeIcon(c, "👤", this::openMembersPanel);
-        mButtonColumn.addView(peopleBtn, colParams(c));
+        mRoster = new RosterView(c);
+        mButtonColumn.addView(mRoster, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        mChatButton = makeIcon(c, "💬", this::openChatPanel);
-        mChatButton.setVisibility(View.GONE);
-        mButtonColumn.addView(mChatButton, colParams(c));
+        View chatBtn = makeIcon(c, "💬", this::openChatPanel);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cbp.topMargin = NetplayUiKit.dpI(c, 8);
+        mButtonColumn.addView(chatBtn, cbp);
 
-        // fading message pills
+        // fading message pills (right of the roster column)
         mToastBox = new LinearLayout(c);
         mToastBox.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams tbLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
-        tbLp.topMargin = Math.round(100 * d);
-        tbLp.leftMargin = Math.round(70 * d);
+        tbLp.topMargin = Math.round(100 * mDens);
+        tbLp.leftMargin = Math.round(58 * mDens);
         addView(mToastBox, tbLp);
 
         // chat panel (glass - the game stays visible underneath)
         mChatPanel = makePanel(c);
         LinearLayout chatCard = makeCard(c);
         mChatPanel.addView(chatCard, cardParams(c));
-        LinearLayout head = makeHead(c, "چت اتاق", () -> mChatPanel.setVisibility(View.GONE));
-        chatCard.addView(head, rowParams());
+        chatCard.addView(makeHead(c, "چت اتاق", () -> mChatPanel.setVisibility(View.GONE)),
+                rowParams());
         mList = new LinearLayout(c);
         mList.setOrientation(LinearLayout.VERTICAL);
         mScroll = new ScrollView(c);
@@ -111,39 +118,6 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mMembersScroll = new ScrollView(c);
         mMembersScroll.addView(mMembersList);
         peopleCard.addView(mMembersScroll, fillParams());
-    }
-
-    /** Called when the (already expanded) ping HUD is tapped again: slide 💬 out. */
-    public void showChatButton() {
-        if (mChatButton.getVisibility() == View.VISIBLE)
-            return;
-        mChatButton.setVisibility(View.VISIBLE);
-        AlphaAnimation a = new AlphaAnimation(0f, 1f);
-        a.setDuration(220);
-        mChatButton.startAnimation(a);
-    }
-
-    private View makeIcon(Context c, String glyph, Runnable onClick) {
-        TextView b = NetplayUiKit.button(c, glyph, NetplayUiKit.BTN_GHOST, v -> onClick.run());
-        b.setTextSize(17);
-        return b;
-    }
-
-    private static LinearLayout.LayoutParams colParams(Context c) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = NetplayUiKit.dpI(c, 6);
-        return lp;
-    }
-
-    private void openChatPanel() {
-        mClient = NetplayOnlineClient.get(getContext());
-        mChatPanel.setVisibility(View.VISIBLE);
-    }
-
-    private void openMembersPanel() {
-        mMembersPanel.setVisibility(View.VISIBLE);
-        renderMembers();
     }
 
     // ------------------------------------------------------------ ChatHook
@@ -172,6 +146,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     public void onRoomState(final JSONObject st) {
         post(() -> {
             mRoomState = st;
+            mRoster.setMembers(st.optJSONArray("members"));
             if (mMembersPanel.getVisibility() == View.VISIBLE)
                 renderMembers();
         });
@@ -179,10 +154,24 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     // ------------------------------------------------------------ internals
 
+    private boolean amHost() {
+        JSONArray members = mRoomState == null ? null : mRoomState.optJSONArray("members");
+        String me = mClient == null ? "" : mClient.savedUsername();
+        if (members == null) return false;
+        for (int i = 0; i < members.length(); i++) {
+            JSONObject m = members.optJSONObject(i);
+            if (m != null && me.equals(m.optString("username", "")))
+                return m.optBoolean("host", false);
+        }
+        return false;
+    }
+
     private void renderMembers() {
         Context c = getContext();
         mMembersList.removeAllViews();
         JSONArray members = mRoomState == null ? null : mRoomState.optJSONArray("members");
+        JSONArray preqs = mRoomState == null ? null : mRoomState.optJSONArray("preqs");
+        boolean host = amHost();
         if (members == null || members.length() == 0) {
             TextView empty = NetplayUiKit.label(c, "اتاقی برای نمایش نیست", 13, NetplayUiKit.T.txt2, "Regular");
             empty.setGravity(Gravity.CENTER);
@@ -194,8 +183,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             if (m == null) continue;
             String un = m.optString("username", "");
             String disp = m.optString("display", "");
-            boolean host = m.optBoolean("host", false);
             boolean offline = m.optBoolean("offline", false);
+            boolean hostMember = m.optBoolean("host", false);
             boolean spect = "spectator".equals(m.optString("role", "player"));
             int color = "system".equals(un) ? SYSTEM_COLOR : NetplayUiKit.colorFor(un);
 
@@ -218,7 +207,24 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             nl.setMarginStart(NetplayUiKit.dpI(c, 8));
             row.addView(name, nl);
 
-            String mark = offline ? "قطع" : host ? "👑" : spect ? "تماشاگر" : "بازیکن";
+            // host: approve a queued promotion request right in the list
+            boolean requested = false;
+            if (preqs != null) {
+                for (int j = 0; j < preqs.length(); j++) {
+                    if (un.equals(preqs.optString(j, ""))) {
+                        requested = true;
+                        break;
+                    }
+                }
+            }
+            if (host && requested) {
+                row.addView(NetplayUiKit.button(c, "موافقت", NetplayUiKit.BTN_GREEN,
+                                v -> NetplayOnlineClient.get(c).promote(un)),
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+
+            String mark = offline ? "قطع" : hostMember ? "👑" : spect ? "تماشاگر" : "بازیکن";
             TextView markView = NetplayUiKit.label(c, mark, 11,
                     offline ? NetplayUiKit.T.red : spect ? NetplayUiKit.T.txt3 : NetplayUiKit.T.green1, "Medium");
             row.addView(markView, new LinearLayout.LayoutParams(
@@ -305,11 +311,26 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     // ------------------------------------------------------------ view builders
 
+    private View makeIcon(Context c, String glyph, Runnable onClick) {
+        TextView b = NetplayUiKit.button(c, glyph, NetplayUiKit.BTN_GHOST, v -> onClick.run());
+        b.setTextSize(17);
+        return b;
+    }
+
+    private void openChatPanel() {
+        mClient = NetplayOnlineClient.get(getContext());
+        mChatPanel.setVisibility(View.VISIBLE);
+    }
+
+    private void openMembersPanel() {
+        mMembersPanel.setVisibility(View.VISIBLE);
+        renderMembers();
+    }
+
     private FrameLayout makePanel(Context c) {
         FrameLayout p = new FrameLayout(c);
-        // translucent scrim: the running game stays visible underneath
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.argb(120, 4, 6, 14));
+        g.setColor(Color.argb(120, 4, 6, 14)); // translucent scrim - game visible
         p.setBackground(g);
         p.setVisibility(View.GONE);
         p.setClickable(true);
@@ -402,5 +423,84 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         if (mClient == null)
             mClient = NetplayOnlineClient.get(getContext());
         mClient.chat(text);
+    }
+
+    // ---------------------------------------------------------------- roster
+
+    /** COD-Mobile-like presence widget: up to four stacked avatars with pings. */
+    private class RosterView extends View {
+        private JSONArray mMembers = new JSONArray();
+        private final Paint mFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mText = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        RosterView(Context c) {
+            super(c);
+            setClickable(true);
+            setOnClickListener(v -> openMembersPanel());
+            mText.setColor(Color.WHITE);
+            mText.setTextAlign(Paint.Align.CENTER);
+            mText.setTypeface(NetplayUiKit.font(c, "Bold"));
+        }
+
+        void setMembers(JSONArray arr) {
+            mMembers = arr == null ? new JSONArray() : arr;
+            requestLayout();
+            invalidate();
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int rows = Math.min(4, Math.max(1, countPlayersFirst()));
+            float row = 34 * mDens;
+            setMeasuredDimension(Math.round(36 * mDens), Math.round(rows * row));
+        }
+
+        private int countPlayersFirst() {
+            int n = mMembers.length();
+            return n;
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            ArrayList<JSONObject> shown = new ArrayList<>();
+            int cap = Math.min(4, mMembers.length());
+            for (int i = 0; i < mMembers.length() && shown.size() < cap; i++) {
+                JSONObject m = mMembers.optJSONObject(i);
+                if (m != null && !"spectator".equals(m.optString("role", "player")))
+                    shown.add(m);
+            }
+            for (int i = 0; i < mMembers.length() && shown.size() < cap; i++) {
+                JSONObject m = mMembers.optJSONObject(i);
+                if (m != null && "spectator".equals(m.optString("role", "player")))
+                    shown.add(m);
+            }
+
+            float cx = 18 * mDens;
+            for (int i = 0; i < shown.size(); i++) {
+                JSONObject m = shown.get(i);
+                String un = m.optString("username", "");
+                String disp = m.optString("display", un);
+                boolean offline = m.optBoolean("offline", false);
+                int color = "system".equals(un) ? SYSTEM_COLOR : NetplayUiKit.colorFor(un);
+
+                float cy = 18 * mDens + i * 34 * mDens;
+                mFill.setStyle(Paint.Style.FILL);
+                mFill.setColor(offline ? 0xFF3A4152 : NetplayUiKit.shade(color, 0.72f));
+                cv.drawCircle(cx, cy, 15 * mDens, mFill);
+                mStroke.setStyle(Paint.Style.STROKE);
+                mStroke.setStrokeWidth(1.6f * mDens);
+                mStroke.setColor(color);
+                cv.drawCircle(cx, cy, 15 * mDens, mStroke);
+
+                mText.setTextSize(12 * mDens);
+                cv.drawText(disp.isEmpty() ? "؟" : disp.substring(0, 1), cx, cy + 4.2f * mDens, mText);
+
+                // the small ping dot: green when present, red when offline
+                mDot.setColor(offline ? 0xFFF87171 : 0xFF34D399);
+                cv.drawCircle(cx + 12 * mDens, cy + 12 * mDens, 4.5f * mDens, mDot);
+            }
+        }
     }
 }

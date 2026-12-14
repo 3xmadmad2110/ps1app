@@ -346,6 +346,18 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         }
 
         @Override
+        public void onPromoteRequest(String from, String display) {
+            if (!isAdded()) return;
+            mSoundManager.playFriendRequest();
+            if (isMeHost() && mScreen == Screen.ROOM) {
+                showMini("درخواست ارتقا", "«" + display + "» می‌خواهد بازیکن شود:",
+                        null, "موافقم", () -> client().promote(from), "رد", null);
+            } else {
+                toast("«" + display + "» درخواست ارتقا داد");
+            }
+        }
+
+        @Override
         public void onJoinOk(JSONObject jo) {
             String code = jo.optString("code", "");
             client().joinRoom(code, "", "player");

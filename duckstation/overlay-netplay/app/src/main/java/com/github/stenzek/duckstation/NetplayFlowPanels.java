@@ -783,11 +783,20 @@ final class NetplayFlowPanels {
                 rl.setMarginEnd(NetplayUiKit.dpI(c, 8));
                 ctl.addView(readyBtn, rl);
             }
+            if (role.equals("spectator")) {
+                TextView req = NetplayUiKit.button(c, "درخواست ارتقا", NetplayUiKit.BTN_GHOST, v -> {
+                    f.client().promoteRequest();
+                    f.toast("درخواست ارتقا ارسال شد");
+                });
+                LinearLayout.LayoutParams rql = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                rql.setMarginEnd(NetplayUiKit.dpI(c, 8));
+                ctl.addView(req, rql);
+            }
             TextView leave = NetplayUiKit.button(c, "خروج از اتاق", NetplayUiKit.BTN_GHOST, v -> {
                 f.client().leaveRoom();
             });
             ctl.addView(leave, role.equals("spectator")
-                    ? lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    ? lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     : lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         p.addView(ctl, marginTop(c, 10));
@@ -916,6 +925,25 @@ final class NetplayFlowPanels {
 
         boolean self = username.equals(f.client().savedUsername());
         String disp = target.optString("display", "");
+
+        // host: approve a queued promotion request
+        boolean requested = false;
+        JSONArray preqs = f.mRoomState == null ? null : f.mRoomState.optJSONArray("preqs");
+        if (preqs != null) {
+            for (int i = 0; i < preqs.length(); i++) {
+                if (username.equals(preqs.optString(i, ""))) {
+                    requested = true;
+                    break;
+                }
+            }
+        }
+        if (f.isMeHost() && requested) {
+            TextView approve = NetplayUiKit.button(c, "موافقت", NetplayUiKit.BTN_GREEN,
+                    v -> f.client().promote(username));
+            LinearLayout.LayoutParams apl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            apl.setMarginStart(NetplayUiKit.dpI(c, 8));
+            box.addView(approve, apl);
+        }
 
         TextView info = NetplayUiKit.label(c, disp.isEmpty() ? username : disp, 13, userTextColor(username), "Bold");
         info.setMaxLines(1);

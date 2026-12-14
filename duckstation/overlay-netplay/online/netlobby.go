@@ -171,6 +171,8 @@ type Room struct {
 	Started   bool
 	// SpectAllowed: whether spectators may watch this room (creation option).
 	SpectAllowed bool
+	// PromoteReqs: usernames of spectators asking the host to make them players.
+	PromoteReqs []string
 	Owner     *Member
 	Members   []*Member
 	RelayPort int
@@ -242,6 +244,7 @@ func (r *Room) stateJSON() map[string]interface{} {
 		"cap":    r.Capacity,
 		"started": r.Started,
 		"spect_ok": r.SpectAllowed,
+		"preqs":    r.PromoteReqs,
 		"members": ms,
 	}
 }
@@ -457,6 +460,8 @@ func handleLine(c *Client, line []byte) {
 		opStart(c)
 	case "rejoin":
 		opRejoin(c)
+	case "promote_request":
+		opPromoteRequest(c)
 	case "make_host":
 		opMakeHost(c, m)
 	case "report_ping":
@@ -1095,6 +1100,7 @@ func rejoinSweeper() {
 				m := r.Members[i]
 				if m.Cl == nil && !m.OfflineSince.IsZero() && now.Sub(m.OfflineSince) > rejoinGrace {
 					roomSysMsg(r, "«"+m.Display+"» از اتاق حذف شد")
+					r.clearPromoteReq(m.Username)
 					r.removeMember(m)
 					changed = true // removeMember shifted the slice; do not advance
 				} else {
@@ -1296,6 +1302,7 @@ func opLeave(c *Client) {
 	}
 	r := c.Room
 	roomSysMsg(r, "«"+c.User.Display+"» از اتاق خارج شد")
+	r.clearPromoteReq(c.User.Username)
 	r.removeMember(c.Memb)
 	c.Room = nil
 	c.Memb = nil
@@ -1359,6 +1366,8 @@ func opPromote(c *Client, m map[string]interface{}) {
 			}
 			x.Role = "player"
 			x.Ready = false
+			r.clearPromoteReq(tu)
+			roomSysMsg(r, "«"+x.Display+"» بازیکن شد")
 			if r.Started && x.Cl != nil {
 				x.Cl.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, x)})
 			}
@@ -1464,6 +1473,47 @@ func roomSysMsg(r *Room, text string) {
 		r.ChatLog = r.ChatLog[len(r.ChatLog)-30:]
 	}
 	r.broadcast(msg)
+}
+
+// clearPromoteReq drops a username from the promotion queue (if queued).
+func (r *Room) clearPromoteReq(username string) {
+	keep := r.PromoteReqs[:0]
+	for _, u := range r.PromoteReqs {
+		if u != username {
+			keep = append(keep, u)
+		}
+	}
+	r.PromoteReqs = keep
+}
+
+// opPromoteRequest: a spectator asks the host to be made a player. The
+// request rides on room_state ("preqs") so it reaches the host even when the
+// game is running and the lobby dialog is closed.
+func opPromoteRequest(c *Client) {
+	if c.Room == nil || c.Memb == nil {
+		return
+	}
+	r := c.Room
+	if !c.Memb.isPlayer() {
+		c.sendError("تو همین حالا بازیکن هستی")
+		return
+	}
+	if r.Started && r.playerCount() >= r.Capacity {
+		c.sendError("جای خالی برای بازیکن وجود ندارد")
+		return
+	}
+	for _, u := range r.PromoteReqs {
+		if u == c.User.Username {
+			return // already queued
+		}
+	}
+	r.PromoteReqs = append(r.PromoteReqs, c.User.Username)
+	if r.Owner != nil && r.Owner.Cl != nil && r.Owner != c.Memb {
+		r.Owner.Cl.send(map[string]interface{}{
+			"op": "promote_request", "from": c.User.Username, "from_display": c.User.Display,
+		})
+	}
+	r.broadcastState()
 }
 
 // opRejoin lets a returning member of a started room boot back into the game.
@@ -1607,6 +1657,29 @@ func handleConn(conn net.Conn) {
 			m.OfflineSince = time.Now()
 			if r.Started {
 				m.NeedRejoin = true
+			}
+			// the host must never stall the room: migrate instantly
+			if m == r.Owner {
+				newOwner := (*Member)(nil)
+				for _, x := range r.Members {
+					if x != m && x.Cl != nil && x.isPlayer() {
+						newOwner = x
+						break
+					}
+				}
+				if newOwner == nil {
+					for _, x := range r.Members {
+						if x != m && x.Cl != nil {
+							newOwner = x
+							break
+						}
+					}
+				}
+				if newOwner != nil {
+					newOwner.Ready = true
+					r.Owner = newOwner
+					roomSysMsg(r, "«"+newOwner.Display+"» میزبان جدید شد")
+				}
 			}
 			roomSysMsg(r, "«"+m.Display+"» اتصالش قطع شد")
 			r.broadcastState()

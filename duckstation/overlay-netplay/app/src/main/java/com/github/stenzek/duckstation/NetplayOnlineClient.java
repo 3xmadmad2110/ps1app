@@ -50,6 +50,10 @@ public final class NetplayOnlineClient {
         default void onError(String msg) {
         }
 
+        /** Host: a spectator asked to become a player. */
+        default void onPromoteRequest(String from, String display) {
+        }
+
         default void onRoomList(org.json.JSONArray rooms) {
         }
 
@@ -577,6 +581,14 @@ public final class NetplayOnlineClient {
         }
     }
 
+    /** Spectator asks the host to be promoted to a player (queued via room_state). */
+    public void promoteRequest() {
+        try {
+            send(new JSONObject().put("op", "promote_request"));
+        } catch (Exception ignored) {
+        }
+    }
+
     public void chat(String text) {
         try {
             send(new JSONObject().put("op", "chat").put("text", text));
@@ -781,6 +793,10 @@ public final class NetplayOnlineClient {
                     ChatHook hr = sChatHook;
                     if (hr != null)
                         hr.onRoomState(m);
+                    break;
+                case "promote_request":
+                    if (l != null)
+                        l.onPromoteRequest(m.optString("from"), m.optString("from_display"));
                     break;
                 case "chat_history":
                     if (l != null)

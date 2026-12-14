@@ -373,13 +373,13 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             hud.setLayoutParams(hudParams);
             hudRoot.addView(hud);
 
-            // In-game room chat & presence: 👤 button + 💬 chat behind the ping icon
+            // In-game room chat & presence: COD-style roster + fixed 💬 chat
+            // button under the ping HUD (the HUD's second tap just collapses it)
             final NetplayChatHud chatHud = new NetplayChatHud(this);
             hudRoot.addView(chatHud, new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             NetplayOnlineClient.setChatHook(chatHud);
-            hud.setSecondTap(() -> runOnUiThread(chatHud::showChatButton));
         } catch (Throwable ignored) {
         }
     }
