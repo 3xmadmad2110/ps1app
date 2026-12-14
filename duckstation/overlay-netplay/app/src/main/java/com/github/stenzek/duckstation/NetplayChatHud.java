@@ -72,10 +72,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         View peopleBtn = makeIcon(c, "👤", this::openMembersPanel);
         mButtonColumn.addView(peopleBtn, colParams(c));
 
-        mChatButton = makeIcon(c, "💬", () -> {
-            mClient = NetplayOnlineClient.get(getContext());
-            mChatPanel.setVisibility(View.VISIBLE);
-        });
+        mChatButton = makeIcon(c, "💬", this::openChatPanel);
         mChatButton.setVisibility(View.GONE);
         mButtonColumn.addView(mChatButton, colParams(c));
 
@@ -137,6 +134,11 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = NetplayUiKit.dpI(c, 6);
         return lp;
+    }
+
+    private void openChatPanel() {
+        mClient = NetplayOnlineClient.get(getContext());
+        mChatPanel.setVisibility(View.VISIBLE);
     }
 
     private void openMembersPanel() {
