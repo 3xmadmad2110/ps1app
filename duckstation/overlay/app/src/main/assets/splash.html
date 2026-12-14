@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>farsipsx — ستاره‌باران</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #05070d;
+  }
+  body {
+    font-family: Tahoma, "Segoe UI", Arial, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .screen {
+    position: fixed; inset: 0; overflow: hidden; isolation: isolate;
+    background: #05070d;
+  }
+  .screen::before {
+    content: ""; position: absolute; inset: -28% -42%; z-index: 1;
+    background-image:
+      linear-gradient(rgba(34,211,238,.20) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,64,196,.16) 1px, transparent 1px);
+    background-size: 38px 38px;
+    transform: perspective(480px) rotateX(56deg) scale(1.75);
+    transform-origin: 50% 72%;
+    animation: gridMove 5s linear infinite, hue 12s linear infinite;
+  }
+  .screen::after {
+    content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background:
+      repeating-linear-gradient(to bottom, rgba(255,255,255,.035) 0 1px, transparent 1px 4px),
+      radial-gradient(closest-side at 50% 45%, transparent 45%, rgba(0,0,0,.55) 100%);
+    mix-blend-mode: screen;
+    animation: flicker 4.2s steps(2, end) infinite;
+  }
+  .beams {
+    position: absolute; inset: -25%; z-index: 2; pointer-events: none;
+    background: conic-gradient(from 200deg at 50% 42%,
+      transparent 0 8%, rgba(0,255,255,.20) 18%, transparent 30%,
+      rgba(255,0,190,.22) 48%, transparent 62%,
+      rgba(255,190,60,.16) 78%, transparent 92%);
+    filter: blur(18px);
+    animation: spin 16s linear infinite;
+  }
+  .copy {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: calc(34px + env(safe-area-inset-top)) 7vw calc(30px + env(safe-area-inset-bottom));
+    text-align: center; direction: rtl; pointer-events: none;
+    color: #f4f7ff;
+  }
+  .brand {
+    display: block; font-size: clamp(23px, 7.2vw, 34px); font-weight: 900;
+    letter-spacing: 1px; color: #eaffff;
+    text-shadow:
+      0 0 8px rgba(34,211,238,.95),
+      0 0 24px rgba(255,0,190,.55),
+      0 0 42px rgba(34,211,238,.35);
+    animation: neonIn 1s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .slogan {
+    display: block; margin-top: 10px; font-size: clamp(13px, 4.2vw, 17px);
+    line-height: 1.6; color: #ffd166;
+    text-shadow: 0 0 10px rgba(255,190,60,.45);
+    animation: neonIn 1.1s cubic-bezier(.2,.8,.2,1) .14s both;
+  }
+  .ded { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .ded::before {
+    content: ""; width: 56%; height: 1px; margin-bottom: 2px;
+    background: linear-gradient(90deg, transparent, rgba(34,211,238,.8), rgba(255,64,196,.8), transparent);
+    box-shadow: 0 0 12px rgba(34,211,238,.55);
+  }
+  .ded-label {
+    display: block; font-size: clamp(11px, 3.5vw, 14px);
+    opacity: .92; letter-spacing: .4px; color: #dce9ff;
+  }
+  .ded-anim {
+    display: block; font-size: clamp(15px, 4.9vw, 20px);
+    line-height: 1.6; color: #8df4ff;
+    text-shadow: 0 0 10px rgba(34,211,238,.55);
+    animation: glitchIn 1.4s cubic-bezier(.2,.8,.2,1) .3s both;
+  }
+  @keyframes gridMove { to { background-position: 0 38px, 38px 0; } }
+  @keyframes hue {
+    0%, 100% { filter: hue-rotate(0deg) saturate(1); }
+    50% { filter: hue-rotate(28deg) saturate(1.25); }
+  }
+  @keyframes flicker { 0%, 100% { opacity: .9; } 50% { opacity: 1; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes neonIn {
+    from { opacity: 0; transform: translateY(16px) scale(.96); filter: blur(7px); }
+    to { opacity: 1; transform: none; filter: blur(0); }
+  }
+  @keyframes glitchIn {
+    0% { opacity: 0; transform: translateX(10px); filter: blur(5px); }
+    35% { opacity: .7; transform: translateX(-4px); }
+    60% { opacity: .9; transform: translateX(2px); }
+    100% { opacity: 1; transform: none; filter: blur(0); }
+  }
+</style>
+</head>
+<body>
+  <div class="screen">
+    <div class="beams"></div>
+    <div class="copy">
+      <div class="top">
+        <span class="brand">farsipsx</span>
+        <span class="slogan">«لذت بازی به زبان فارسی»</span>
+      </div>
+      <div class="ded">
+        <span class="ded-label">تقدیم به</span>
+        <span class="ded-anim">گیمرهای فارسی زبان دنیا</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

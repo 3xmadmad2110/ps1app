@@ -15,6 +15,14 @@ on:
         description: 'Game name shown in the launcher'
         required: true
         type: string
+      game_name_fa:
+        description: 'Persian game name shown under the English name'
+        required: false
+        type: string
+      game_description:
+        description: 'About text shown inside the app'
+        required: false
+        type: string
       package_suffix:
         description: 'Suffix appended to com.farsipsx.ps1app'
         required: true
@@ -27,6 +35,30 @@ on:
         description: 'Draft release tag created by the panel'
         required: true
         type: string
+      bootstrap_url:
+        description: 'Stable Cloudflare Worker bootstrap URL read by the app'
+        required: false
+        type: string
+      site_url:
+        description: 'Fallback site URL for the app'
+        required: false
+        type: string
+      default_bazaar_url:
+        description: 'Default Café Bazaar URL for the app'
+        required: false
+        type: string
+      game_bazaar_url:
+        description: 'Per-game Café Bazaar page set in the admin panel'
+        required: false
+        type: string
+      data_download_url:
+        description: 'Chunked OBB manifest URL (obb.manifest.json)'
+        required: false
+        type: string
+      app_lock:
+        description: 'Deprecated: app lock is always enabled'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -34,9 +66,18 @@ permissions:
 env:
   GAME_SLUG: ${{ inputs.slug }}
   GAME_NAME: ${{ inputs.game_name }}
+  GAME_NAME_FA: ${{ inputs.game_name_fa }}
+  GAME_DESCRIPTION: ${{ inputs.game_description }}
   PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
   VERSION_CODE: ${{ inputs.version_code }}
   RELEASE_TAG: ${{ inputs.release_tag }}
+  BOOTSTRAP_URL: ${{ inputs.bootstrap_url }}
+  SITE_URL: ${{ inputs.site_url }}
+  DEFAULT_BAZAAR_URL: ${{ inputs.default_bazaar_url }}
+  GAME_BAZAAR_URL: ${{ inputs.game_bazaar_url }}
+  # App lock is a permanent policy: every game build is locked to Café Bazaar,
+  # regardless of any workflow input or panel state.
+  APP_LOCK: 'true'
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   DUCKSTATION_SHA: dcc1e5d61355bca12574469aeb5624f093d2c1e0
 
@@ -58,6 +99,16 @@ jobs:
           git fetch --depth 1 origin "$DUCKSTATION_SHA"
           git checkout -q FETCH_HEAD
           echo "SOURCE_DIR=$RUNNER_TEMP/duckstation-src" >> "$GITHUB_ENV"
+
+      - name: Apply PS1App netplay source overlay
+        run: |
+          set -euo pipefail
+          # Full-file replacements pinned to DUCKSTATION_SHA: netplay core,
+          # rollback/ENet/fmt dependencies, and the fork files netplay hooks.
+          # The merged app overlay ships the netplay UI, so the main build is
+          # netplay-capable too.
+          cp -a "$GITHUB_WORKSPACE/duckstation/overlay-netplay/duckstation/." "$SOURCE_DIR/"
+          echo "Netplay source overlay applied."
 
       - name: Apply PS1App overlay
         run: |
@@ -115,12 +166,39 @@ jobs:
           fi
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --install \
-            "platforms;android-29" \
-            "build-tools;30.0.2" \
+            "platforms;android-31" \
+            "build-tools;30.0.3" \
             "ndk;21.4.7075529" \
             "cmake;3.10.2.4988404"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Patch Android SDK metadata (workaround for 34x parse bug)
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          # Google SDK metadata may contain extension levels like "34x" that break AGP 4.2.x JAXB parsing.
+          python3 - <<'PY'
+          import os, re
+          root=os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk')
+          patched=0
+          for dp,_,fns in os.walk(root):
+              for fn in fns:
+                  if not fn.endswith(('.xml','.json','.properties')): continue
+                  p=os.path.join(dp,fn)
+                  try:
+                      t=open(p,'r',encoding='utf-8',errors='ignore').read()
+                  except:
+                      continue
+                  if '34x' not in t: continue
+                  # replace tokens like 34x / 34-ext etc conservatively
+                  nt=re.sub(r'(?<=\b)34x(?=\b)', '34', t)
+                  if nt!=t:
+                      open(p,'w',encoding='utf-8').write(nt)
+                      patched+=1
+                      print('patched', p)
+          print('patched files:', patched)
+          PY
 
       - name: Set up JDK 11 (AGP 4.2.1)
         uses: actions/setup-java@v4
@@ -149,15 +227,23 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
-          DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/main.$VERSION_CODE.com.farsipsx.ps1app.$PACKAGE_SUFFIX.obb"
+          DATA_URL="${{ inputs.data_download_url }}"
+          if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi
           BIOS_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/share-bios/bios-pack.zip"
           ./gradlew :app:assembleRelease \
             -PgameSlug="$GAME_SLUG" \
             -PgameName="$GAME_NAME" \
+            -PgameNameFa="$GAME_NAME_FA" \
+            -PgameDescription="$GAME_DESCRIPTION" \
             -PpackageSuffix="$PACKAGE_SUFFIX" \
             -PversionCode="$VERSION_CODE" \
             -PdataDownloadUrl="$DATA_URL" \
             -PbiosDownloadUrl="$BIOS_URL" \
+            -PbootstrapUrl="$BOOTSTRAP_URL" \
+            -PsiteUrl="$SITE_URL" \
+            -PdefaultBazaarUrl="$DEFAULT_BAZAAR_URL" \
+            -PgameBazaarUrl="$GAME_BAZAAR_URL" \
+            -PappLock="$APP_LOCK" \
             --no-daemon --stacktrace
 
       - name: Publish APK to the release

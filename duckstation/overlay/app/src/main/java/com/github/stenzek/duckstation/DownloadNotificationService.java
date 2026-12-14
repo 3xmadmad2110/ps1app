@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
@@ -26,39 +27,60 @@ public class DownloadNotificationService extends Service {
     private static final String EXTRA_DOWNLOADED = "downloaded";
     private static final String EXTRA_TOTAL = "total";
     private static final String EXTRA_PAUSED = "paused";
+    private static final String EXTRA_SPEED = "speed";
 
     static volatile boolean active;
     static volatile boolean paused;
     static volatile int lastPercent;
     static volatile long lastDownloaded;
     static volatile long lastTotal = -1L;
-    static volatile DataDownloader activeDownloader;
+    static volatile double lastSpeed;
+    static volatile DownloadTask activeDownloader;
+
+    // Notifications are throttled instead of being re-posted for every progress
+    // callback. Re-arming the foreground service ~4 times a second made MIUI
+    // drop updates ("Package enqueue rate ... Shedding") and waste CPU.
+    private static final long UPDATE_INTERVAL_MS = 500L;
+    private static volatile DownloadNotificationService instance;
+    private long lastNotifyTime;
 
     /** Starts (or re-arms) the foreground notification for a new download phase. */
-    public static void started(Context context, DataDownloader downloader) {
+    public static void started(Context context, DownloadTask downloader) {
         active = true;
         paused = false;
         lastPercent = 0;
         lastDownloaded = 0L;
         lastTotal = -1L;
+        lastSpeed = 0.0;
         activeDownloader = downloader;
         dispatch(context, ACTION_START);
     }
 
     public static void update(Context context, int percent, long downloaded, long total) {
+        update(context, percent, downloaded, total, 0.0);
+    }
+
+    public static void update(Context context, int percent, long downloaded, long total, double speed) {
         if (!active)
             return;
         lastPercent = percent;
         lastDownloaded = downloaded;
         lastTotal = total;
-        dispatch(context, ACTION_UPDATE);
+        lastSpeed = speed;
+        DownloadNotificationService service = instance;
+        if (service != null)
+            service.postUpdate(false);
     }
 
     public static void paused(Context context, boolean value) {
         if (!active)
             return;
         paused = value;
-        dispatch(context, ACTION_UPDATE);
+        if (value)
+            lastSpeed = 0.0;
+        DownloadNotificationService service = instance;
+        if (service != null)
+            service.postUpdate(true);
     }
 
     /** Clears the notification. The partial file is kept for a later resume. */
@@ -66,10 +88,16 @@ public class DownloadNotificationService extends Service {
         active = false;
         paused = false;
         activeDownloader = null;
+        DownloadNotificationService service = instance;
+        if (service != null) {
+            service.stopForeground(true);
+            service.stopSelf();
+            instance = null;
+        }
         Context app = context.getApplicationContext();
-        Intent intent = new Intent(app, DownloadNotificationService.class);
-        intent.setAction(ACTION_STOP);
-        app.startService(intent);
+        NotificationManager manager = (NotificationManager) app.getSystemService(NOTIFICATION_SERVICE);
+        if (manager != null)
+            manager.cancel(NOTIFICATION_ID);
     }
 
     private static void dispatch(Context context, String action) {
@@ -81,6 +109,7 @@ public class DownloadNotificationService extends Service {
             intent.putExtra(EXTRA_DOWNLOADED, lastDownloaded);
             intent.putExtra(EXTRA_TOTAL, lastTotal);
             intent.putExtra(EXTRA_PAUSED, paused);
+            intent.putExtra(EXTRA_SPEED, lastSpeed);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             app.startForegroundService(intent);
@@ -91,6 +120,7 @@ public class DownloadNotificationService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         createChannel();
     }
 
@@ -98,23 +128,31 @@ public class DownloadNotificationService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
+            active = false;
+            paused = false;
+            activeDownloader = null;
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
         }
 
         if (ACTION_START.equals(action) || ACTION_UPDATE.equals(action)) {
-            active = true;
-            if (ACTION_START.equals(action)) {
-                paused = false;
-                lastPercent = 0;
-                lastDownloaded = 0L;
-                lastTotal = -1L;
-            } else if (intent != null) {
+            // A stale START intent can arrive after the user cancelled and
+            // finished() cleared the state. Do not resurrect that notification.
+            if (!active) {
+                stopForeground(true);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            // started()/update() already wrote the shared progress fields. Do not
+            // reset them here, otherwise a late START intent would overwrite the
+            // first real progress with 0%.
+            if (ACTION_UPDATE.equals(action) && intent != null) {
                 lastPercent = intent.getIntExtra(EXTRA_PERCENT, lastPercent);
                 lastDownloaded = intent.getLongExtra(EXTRA_DOWNLOADED, lastDownloaded);
                 lastTotal = intent.getLongExtra(EXTRA_TOTAL, lastTotal);
                 paused = intent.getBooleanExtra(EXTRA_PAUSED, paused);
+                lastSpeed = intent.getDoubleExtra(EXTRA_SPEED, lastSpeed);
             }
         } else if (!active) {
             // Restarted by the system after a kill, with no download to report.
@@ -123,19 +161,38 @@ public class DownloadNotificationService extends Service {
             return START_NOT_STICKY;
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification());
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= 34)
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        else
+            startForeground(NOTIFICATION_ID, notification);
+        lastNotifyTime = System.currentTimeMillis();
+        return START_STICKY;
+    }
+
+    /** Refreshes the existing foreground notification without re-arming the service. */
+    private synchronized void postUpdate(boolean force) {
+        if (!active)
+            return;
+        long now = System.currentTimeMillis();
+        if (!force && now - lastNotifyTime < UPDATE_INTERVAL_MS)
+            return;
+        lastNotifyTime = now;
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager != null)
             manager.notify(NOTIFICATION_ID, buildNotification());
-        return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
         // If the service is killed while a download is live, persist the offset.
-        DataDownloader downloader = activeDownloader;
+        DownloadTask downloader = activeDownloader;
         if (downloader != null && downloader.isRunning())
             downloader.stop();
+        active = false;
+        paused = false;
+        activeDownloader = null;
+        instance = null;
         super.onDestroy();
     }
 
@@ -160,6 +217,9 @@ public class DownloadNotificationService extends Service {
         int percent = Math.max(0, Math.min(100, lastPercent));
         String label = getString(paused ? R.string.ps1_download_paused : R.string.ps1_download);
         String text = label + " " + toFa(percent) + "٪";
+        String speed = (!paused && lastTotal > 0L) ? formatSpeed(lastSpeed) : "";
+        if (!speed.isEmpty())
+            text = text + "  •  " + speed;
 
         Intent open = new Intent(this, GameLauncherActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -184,6 +244,15 @@ public class DownloadNotificationService extends Service {
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setProgress(100, percent, lastTotal <= 0L)
                 .build();
+    }
+
+    private static String formatSpeed(double bytesPerSecond) {
+        long bps = Math.round(bytesPerSecond);
+        if (bps < 1024L)
+            return "";
+        if (bps >= 1024L * 1024L)
+            return toFa((int) Math.round(bps / (1024.0 * 1024.0))) + " مگابایت بر ثانیه";
+        return toFa((int) Math.round(bps / 1024.0)) + " کیلوبایت بر ثانیه";
     }
 
     private static String toFa(int value) {

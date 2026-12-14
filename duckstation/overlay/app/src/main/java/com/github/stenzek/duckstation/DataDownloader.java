@@ -16,7 +16,7 @@ import java.util.Locale;
  * Small resumable HTTP downloader with pause/resume and progress reporting.
  * Used by GameLauncherActivity to fetch the OBB (and the shared BIOS).
  */
-public class DataDownloader {
+public class DataDownloader implements DownloadTask {
     public interface Callback {
         void onProgress(int percent, long downloaded, long total, double speedBytesPerSecond);
 
@@ -41,6 +41,7 @@ public class DataDownloader {
 
     private volatile long downloadedBytes;
     private volatile long totalBytes = -1L;
+    private volatile double lastSpeed;
 
     public DataDownloader(Context context, String url, File destination, String prefKey, Callback callback) {
         this.context = context;
@@ -64,11 +65,34 @@ public class DataDownloader {
      * kilobytes may have been written after the last preference flush.
      */
     public boolean hasPartial() {
-        if (!destination.isFile())
-            return false;
+        return partialBytes(context, prefKey, destination) > 0L;
+    }
+
+    /** Bytes already on disk for an interrupted download, or 0 when there is none. */
+    public static long partialBytes(Context context, String prefKey, File destination) {
+        if (destination == null || !destination.isFile())
+            return 0L;
         long length = destination.length();
-        long knownTotal = prefs().getLong("total_" + prefKey, -1L);
-        return length > 0L && knownTotal > 0L && length < knownTotal;
+        if (length <= 0L)
+            return 0L;
+        SharedPreferences prefs = context.getSharedPreferences("ps1_downloads", Context.MODE_PRIVATE);
+        long knownTotal = prefs.getLong("total_" + prefKey, -1L);
+        // If the preferences were lost (app data cleared, crash before the first
+        // flush) the file itself is still a valid resume point: the next range
+        // request tells us the real total, and a 416/200 response resets safely.
+        // A length equal to the expected total is a finished file whose complete
+        // flag was lost; keeping it lets the 416 path accept it instead of
+        // downloading everything again.
+        if (knownTotal > 0L && length > knownTotal)
+            return 0L;
+        return length;
+    }
+
+    /** Expected total size saved by a previous run, or -1 when unknown. */
+    public static long partialTotal(Context context, String prefKey) {
+        long total = context.getSharedPreferences("ps1_downloads", Context.MODE_PRIVATE)
+                .getLong("total_" + prefKey, -1L);
+        return total > 0L ? total : -1L;
     }
 
     private void persist() {
@@ -100,6 +124,29 @@ public class DataDownloader {
         return prefKey;
     }
 
+    @Override
+    public int percent() {
+        long total = totalBytes;
+        if (total <= 0L)
+            return -1;
+        return (int) Math.min(100L, downloadedBytes * 100L / total);
+    }
+
+    @Override
+    public long downloaded() {
+        return downloadedBytes;
+    }
+
+    @Override
+    public long total() {
+        return totalBytes;
+    }
+
+    @Override
+    public double speed() {
+        return paused ? 0.0 : lastSpeed;
+    }
+
     /** Rebinds a surviving download to a newly created launcher screen. */
     public void setCallback(Callback callback) {
         this.callback = callback;
@@ -110,6 +157,7 @@ public class DataDownloader {
             return;
         cancelled = false;
         paused = false;
+        lastSpeed = 0.0;
         running = true;
         downloadedBytes = hasPartial() ? destination.length() : 0L;
         totalBytes = prefs().getLong("total_" + prefKey, -1L);
@@ -130,6 +178,7 @@ public class DataDownloader {
             paused = false;
         } else {
             paused = true;
+            lastSpeed = 0.0;
             HttpURLConnection conn = connection;
             if (conn != null)
                 conn.disconnect();
@@ -150,12 +199,43 @@ public class DataDownloader {
         callback = null;
     }
 
-    /** User-initiated cancel: stop first, then remove the unfinished file and saved progress. */
+    /**
+     * User-initiated cancel. The unfinished file and its saved offset are kept
+     * on purpose so the next run continues from the same byte instead of
+     * starting the download over from zero.
+     */
     public void cancel() {
         stop();
+    }
+
+    /** Explicitly throws away the unfinished file and its saved progress. */
+    public void discard() {
+        stop();
+        prefs().edit()
+                .remove("complete_" + prefKey)
+                .remove("size_" + prefKey)
+                .apply();
         clear();
         if (destination.exists())
             destination.delete();
+    }
+
+    /**
+     * True when the destination contains the complete asset from a previous
+     * run. The size is compared too, so a truncated or replaced file is never
+     * mistaken for a finished download.
+     */
+    public boolean isComplete() {
+        return isComplete(context, prefKey, destination);
+    }
+
+    public static boolean isComplete(Context context, String prefKey, File destination) {
+        if (destination == null || !destination.isFile())
+            return false;
+        SharedPreferences prefs = context.getSharedPreferences("ps1_downloads", Context.MODE_PRIVATE);
+        long size = prefs.getLong("size_" + prefKey, -1L);
+        return prefs.getBoolean("complete_" + prefKey, false)
+                && size > 0L && destination.length() == size;
     }
 
     private void loop() {
@@ -181,6 +261,10 @@ public class DataDownloader {
                 if (cancelled)
                     return;
                 if (finished) {
+                    prefs().edit()
+                            .putBoolean("complete_" + prefKey, true)
+                            .putLong("size_" + prefKey, destination.length())
+                            .apply();
                     clear();
                     if (callback != null)
                         callback.onSuccess();
@@ -198,6 +282,7 @@ public class DataDownloader {
                 retries++;
                 if (retries > 10) {
                     if (callback != null)
+                        try { android.util.Log.e("PS1Data", "too many retries key=" + prefKey + " url=" + url + " downloaded=" + downloadedBytes + " total=" + totalBytes + " dest=" + (destination != null ? destination.getAbsolutePath() : "")); } catch (Throwable t) {}
                         callback.onError("too many retries");
                     return;
                 }
@@ -223,9 +308,20 @@ public class DataDownloader {
         try {
             int code = conn.getResponseCode();
 
-            // The saved offset is past the end (file already complete or stale):
-            // throw the file away and start this asset from zero.
+            // The saved offset is at/after the end. The 416 response still tells
+            // us the real total size (Content-Range: bytes */TOTAL), so a file
+            // that is actually complete can be accepted even when the saved
+            // preferences were lost and totalBytes is unknown.
             if (code == 416 && downloadedBytes > 0L) {
+                if (totalBytes <= 0L) {
+                    long serverTotal = parseTotal(conn.getHeaderField("Content-Range"), 0L, -1L);
+                    if (serverTotal > 0L)
+                        totalBytes = serverTotal;
+                }
+                if (totalBytes > 0L && downloadedBytes >= totalBytes) {
+                    persist();
+                    return true;
+                }
                 downloadedBytes = 0L;
                 persist();
                 return false;
@@ -255,6 +351,12 @@ public class DataDownloader {
             }
             // Save the expected size immediately so a killed process can still resume.
             persist();
+            if (callback != null) {
+                int initialPercent = totalBytes > 0L
+                        ? (int) Math.min(100L, downloadedBytes * 100L / totalBytes)
+                        : -1;
+                callback.onProgress(initialPercent, downloadedBytes, totalBytes, 0.0);
+            }
 
             File parent = destination.getParentFile();
             if (parent != null)
@@ -285,15 +387,20 @@ public class DataDownloader {
                 downloadedBytes += read;
 
                 long now = System.currentTimeMillis();
-                if (lastReportTime == 0L || now - lastReportTime >= 400L) {
-                    double speed = lastReportTime > 0L
+                if (lastReportTime == 0L || now - lastReportTime >= 250L) {
+                    double instant = lastReportTime > 0L
                             ? (downloadedBytes - lastReportBytes) * 1000.0 / (now - lastReportTime)
+                            : 0.0;
+                    if (instant < 0.0)
+                        instant = 0.0;
+                    lastSpeed = lastReportTime > 0L
+                            ? (lastSpeed <= 0.0 ? instant : lastSpeed * 0.65 + instant * 0.35)
                             : 0.0;
                     int percent = totalBytes > 0L
                             ? (int) Math.min(100L, downloadedBytes * 100L / totalBytes)
                             : -1;
                     if (callback != null)
-                        callback.onProgress(percent, downloadedBytes, totalBytes, speed);
+                        callback.onProgress(percent, downloadedBytes, totalBytes, lastSpeed);
                     lastReportBytes = downloadedBytes;
                     lastReportTime = now;
                 }
@@ -332,8 +439,10 @@ public class DataDownloader {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
+            conn.setUseCaches(false);
             conn.setRequestProperty("Range", "bytes=" + rangeStart + "-");
             conn.setRequestProperty("User-Agent", "PS1App");
+            conn.setRequestProperty("Accept-Encoding", "identity");
 
             int code = conn.getResponseCode();
             if (code >= 300 && code < 400 && code != HttpURLConnection.HTTP_NOT_MODIFIED) {

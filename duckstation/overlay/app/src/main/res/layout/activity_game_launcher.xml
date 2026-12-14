@@ -2,6 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     android:background="@drawable/ps1_bg_ember">
 
     <!-- حبابهای نورانی غروب و رنگ پنل -->
@@ -48,7 +49,7 @@
         <LinearLayout
             android:id="@+id/ps1_panel"
             android:layout_width="328dp"
-            android:layout_height="383dp"
+            android:layout_height="440dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="86dp"
             android:background="@drawable/ps1_panel_glass"
@@ -66,7 +67,7 @@
 
             <View
                 android:layout_width="match_parent"
-                android:layout_height="18dp" />
+                android:layout_height="8dp" />
 
             <FrameLayout
                 android:id="@+id/ps1_cover_click"
@@ -77,12 +78,12 @@
                 android:clickable="true"
                 android:padding="3dp">
 
-                <ImageView
+                <com.github.stenzek.duckstation.CoverImageView
                     android:id="@+id/ps1_cover"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@string/ps1_cover_description"
-                    android:scaleType="fitXY"
+                    android:scaleType="centerCrop"
                     android:src="@drawable/ps1_cover" />
             </FrameLayout>
 
@@ -90,22 +91,37 @@
                 android:id="@+id/ps1_game_name"
                 android:layout_width="match_parent"
                 android:layout_height="21dp"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="8dp"
+                android:ellipsize="end"
                 android:gravity="center"
                 android:shadowColor="#000000"
                 android:shadowDx="0"
                 android:shadowDy="2"
                 android:shadowRadius="9"
+                android:singleLine="true"
                 android:textColor="#e8edf7"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/ps1_game_name_fa"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:singleLine="true"
+                android:textColor="#fbbf24"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/ps1_button_row"
                 android:layout_width="294dp"
                 android:layout_height="38dp"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="13dp"
                 android:gravity="center"
                 android:orientation="horizontal">
 
@@ -146,6 +162,18 @@
                 android:textAllCaps="false"
                 android:textColor="#e8edf7"
                 android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/ps1_btn_manual"
+                android:layout_width="170dp"
+                android:layout_height="33dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/ps1_btn_outline"
+                android:text="@string/ps1_manual_add"
+                android:textAllCaps="false"
+                android:textColor="#fbbf24"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -173,7 +201,7 @@
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
-                android:layout_height="107dp"
+                android:layout_height="124dp"
                 android:layout_marginTop="10dp"
                 android:scrollbars="none">
 
@@ -482,6 +510,7 @@
             </LinearLayout>
         </LinearLayout>
 
+
         <LinearLayout
             android:id="@+id/ps1_menu_exit"
             android:layout_width="match_parent"
@@ -557,17 +586,23 @@
                 android:paddingStart="18dp"
                 android:paddingEnd="18dp">
 
-                <ImageView
-                    android:id="@+id/ps1_detail_cover"
+                <FrameLayout
+                    android:id="@+id/ps1_detail_cover_frame"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="42dp"
                     android:layout_marginEnd="42dp"
-                    android:adjustViewBounds="true"
                     android:background="@drawable/ps1_cover_frame"
-                    android:contentDescription="@string/ps1_cover_description"
-                    android:padding="3dp"
-                    android:src="@drawable/ps1_cover" />
+                    android:padding="3dp">
+
+                    <com.github.stenzek.duckstation.CoverImageView
+                        android:id="@+id/ps1_detail_cover"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="@string/ps1_cover_description"
+                        android:src="@drawable/ps1_cover" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/ps1_detail_title"
@@ -575,9 +610,20 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/ps1_game_name_fa"
-                    android:textColor="#fbbf24"
+                    android:textColor="#e8edf7"
                     android:textSize="18sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/ps1_detail_title_fa"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:gravity="center"
+                    android:textColor="#fbbf24"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -705,14 +751,45 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp">
 
-                <TextView
+                                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="13dp"
+                    android:layout_marginBottom="10dp"
                     android:text="@string/ps1_store"
                     android:textColor="#fbbf24"
                     android:textSize="17sp"
                     android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/ps1_store_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@drawable/ps1_btn_outline"
+                    android:hint="@string/ps1_store_search_hint"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:singleLine="true"
+                    android:textColor="#f3f6fb"
+                    android:textColorHint="#8fa0b8"
+                    android:textSize="13sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/ps1_store_filter_row"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
                 <GridLayout
                     android:id="@+id/ps1_store_grid"
@@ -721,6 +798,30 @@
                     android:alignmentMode="alignMargins"
                     android:columnCount="2"
                     android:rowOrderPreserved="false" />
+
+                <TextView
+                    android:id="@+id/ps1_store_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="3dp"
+                    android:text="@string/ps1_store_loading"
+                    android:textColor="#d8c4cf"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/ps1_store_retry"
+                    android:layout_width="150dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/ps1_btn_outline"
+                    android:text="@string/ps1_store_retry"
+                    android:textAllCaps="false"
+                    android:textColor="#fff5ec"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
@@ -771,120 +872,111 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginBottom="14dp"
                     android:lineSpacingExtra="3dp"
                     android:text="@string/ps1_req_lead"
                     android:textColor="#d8c4cf"
                     android:textSize="11sp" />
 
                 <LinearLayout
+                    android:id="@+id/ps1_req_tg"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="9dp"
                     android:background="@drawable/ps1_row_card"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:clickable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <ImageView
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_telegram" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_req_name"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
-                    <EditText
-                        android:id="@+id/ps1_req_name"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/ps1_field"
-                        android:hint="@string/ps1_req_name_hint"
-                        android:inputType="text"
-                        android:padding="10dp"
-                        android:textColor="#e8edf7"
-                        android:textColorHint="#94a3bd"
-                        android:textSize="12sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ps1_telegram"
+                            android:textColor="#e8edf7"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/ps1_req_error"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:background="#1AF87171"
-                        android:padding="8dp"
-                        android:text="@string/ps1_req_error"
-                        android:textColor="#fca5a5"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_req_desc"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/ps1_req_desc"
-                        android:layout_width="match_parent"
-                        android:layout_height="90dp"
-                        android:background="@drawable/ps1_field"
-                        android:gravity="top"
-                        android:hint="@string/ps1_req_desc_hint"
-                        android:inputType="textMultiLine"
-                        android:padding="10dp"
-                        android:textColor="#e8edf7"
-                        android:textColorHint="#94a3bd"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_req_file"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/ps1_req_file"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/ps1_btn_outline"
-                        android:text="@string/ps1_req_file_hint"
-                        android:textAllCaps="false"
-                        android:textColor="#94a3bd"
-                        android:textSize="11sp" />
-
-                    <Button
-                        android:id="@+id/ps1_req_submit"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:background="@drawable/ps1_btn_play"
-                        android:minHeight="44dp"
-                        android:text="@string/ps1_req_submit"
-                        android:textAllCaps="false"
-                        android:textColor="#2a1206"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        <TextView
+                            android:id="@+id/ps1_req_tg_id"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/ps1_telegram_sub"
+                            android:textColor="#94a3bd"
+                            android:textSize="10sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
-                <TextView
-                    android:id="@+id/ps1_req_ok"
+                <LinearLayout
+                    android:id="@+id/ps1_req_bale"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="#1A34D399"
-                    android:padding="14dp"
-                    android:text="@string/ps1_req_ok"
-                    android:textColor="#34d399"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
+                    android:layout_marginBottom="9dp"
+                    android:background="@drawable/ps1_row_card"
+                    android:clickable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="12dp">
+
+                        <ImageView
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:src="@drawable/ic_bale" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:text="ب"
+                            android:textColor="#0ea5e9"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ps1_bale"
+                            android:textColor="#e8edf7"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/ps1_req_bale_id"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/ps1_bale_sub"
+                            android:textColor="#94a3bd"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
@@ -973,8 +1065,11 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/ps1_contact_tg_id"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/ps1_telegram_sub"
                             android:textColor="#94a3bd"
                             android:textSize="10sp" />
@@ -1027,8 +1122,11 @@
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/ps1_contact_bale_id"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:text="@string/ps1_bale_sub"
                             android:textColor="#94a3bd"
                             android:textSize="10sp" />
@@ -1036,22 +1134,21 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/ps1_ticket_toggle"
+                    android:id="@+id/ps1_contact_instagram"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="9dp"
                     android:background="@drawable/ps1_row_card"
                     android:clickable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:padding="11dp">
 
-                    <TextView
+                    <ImageView
                         android:layout_width="38dp"
                         android:layout_height="38dp"
                         android:layout_marginEnd="12dp"
-                        android:gravity="center"
-                        android:text="🎫"
-                        android:textSize="19sp" />
+                        android:src="@drawable/ic_instagram" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -1062,108 +1159,107 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/ps1_ticket"
+                            android:text="@string/ps1_instagram"
                             android:textColor="#e8edf7"
                             android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/ps1_contact_instagram_id"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/ps1_ticket_sub"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/ps1_instagram_sub"
                             android:textColor="#94a3bd"
                             android:textSize="10sp" />
                     </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/ps1_ticket_form"
+                    android:id="@+id/ps1_contact_youtube"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="9dp"
-                    android:background="#A60D1424"
-                    android:orientation="vertical"
-                    android:padding="12dp"
-                    android:visibility="gone">
+                    android:layout_marginBottom="9dp"
+                    android:background="@drawable/ps1_row_card"
+                    android:clickable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <ImageView
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_youtube" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_ticket_title"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
-                    <EditText
-                        android:id="@+id/ps1_ticket_title"
-                        android:layout_width="match_parent"
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ps1_youtube"
+                            android:textColor="#e8edf7"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/ps1_contact_youtube_id"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/ps1_youtube_sub"
+                            android:textColor="#94a3bd"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ps1_contact_aparat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="9dp"
+                    android:background="@drawable/ps1_row_card"
+                    android:clickable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <ImageView
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="12dp"
+                        android:src="@drawable/ic_aparat" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/ps1_field"
-                        android:hint="@string/ps1_ticket_title_hint"
-                        android:inputType="text"
-                        android:padding="10dp"
-                        android:textColor="#e8edf7"
-                        android:textColorHint="#94a3bd"
-                        android:textSize="12sp" />
+                        android:layout_weight="1"
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="9dp"
-                        android:layout_marginBottom="6dp"
-                        android:text="@string/ps1_ticket_body"
-                        android:textColor="#fbbf24"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ps1_aparat"
+                            android:textColor="#e8edf7"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
 
-                    <EditText
-                        android:id="@+id/ps1_ticket_body"
-                        android:layout_width="match_parent"
-                        android:layout_height="90dp"
-                        android:background="@drawable/ps1_field"
-                        android:gravity="top"
-                        android:hint="@string/ps1_ticket_body_hint"
-                        android:inputType="textMultiLine"
-                        android:padding="10dp"
-                        android:textColor="#e8edf7"
-                        android:textColorHint="#94a3bd"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/ps1_ticket_error"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:padding="8dp"
-                        android:text="@string/ps1_ticket_error"
-                        android:textColor="#fca5a5"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
-
-                    <Button
-                        android:id="@+id/ps1_ticket_submit"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:background="@drawable/ps1_btn_play"
-                        android:minHeight="42dp"
-                        android:text="@string/ps1_ticket_submit"
-                        android:textAllCaps="false"
-                        android:textColor="#2a1206"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/ps1_ticket_ok"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:padding="12dp"
-                        android:text="@string/ps1_ticket_ok"
-                        android:textColor="#34d399"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/ps1_contact_aparat_id"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="@string/ps1_aparat_sub"
+                            android:textColor="#94a3bd"
+                            android:textSize="10sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -1455,7 +1551,144 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- تنظیمات گرافیک -->
+        <!-- ?????? ???? ????/????? -->
+    <View
+        android:id="@+id/ps1_manual_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/ps1_scrim"
+        android:clickable="true"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/ps1_manual_sheet"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/ps1_sheet_bg"
+        android:clickable="true"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="20dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/ps1_manual_title"
+                android:textColor="#fbbf24"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+            <Button
+                android:id="@+id/ps1_manual_close"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/ps1_btn_outline"
+                android:text="?"
+                android:textColor="#fff5ec"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="@string/ps1_manual_desc"
+            android:textColor="#b8c4d9"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/ps1_row_card"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:layout_marginBottom="10dp">
+            <TextView
+                android:id="@+id/ps1_manual_obb_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/ps1_manual_obb_status"
+                android:textColor="#e8edf7"
+                android:textSize="12sp" />
+            <Button
+                android:id="@+id/ps1_manual_pick_obb"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/ps1_btn_outline"
+                android:text="@string/ps1_manual_pick_obb"
+                android:textAllCaps="false"
+                android:textColor="#fbbf24"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/ps1_row_card"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:layout_marginBottom="10dp">
+            <TextView
+                android:id="@+id/ps1_manual_bios_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/ps1_manual_bios_status"
+                android:textColor="#e8edf7"
+                android:textSize="12sp" />
+            <Button
+                android:id="@+id/ps1_manual_pick_bios"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/ps1_btn_outline"
+                android:text="@string/ps1_manual_pick_bios"
+                android:textAllCaps="false"
+                android:textColor="#fbbf24"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ps1_manual_link_label"
+            android:textColor="#94a3b8"
+            android:textSize="11sp"
+            android:layout_marginBottom="6dp" />
+        <TextView
+            android:id="@+id/ps1_manual_link_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/ps1_row_card"
+            android:padding="10dp"
+            android:textColor="#7dd3fc"
+            android:textSize="11sp"
+            android:textIsSelectable="true"
+            android:text="@string/ps1_manual_no_link" />
+        <Button
+            android:id="@+id/ps1_manual_open_link"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/ps1_btn_play"
+            android:text="@string/ps1_manual_open_link"
+            android:textAllCaps="false"
+            android:textColor="#ffffff"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+<!-- تنظیمات گرافیک -->
     <View
         android:id="@+id/ps1_set_scrim"
         android:layout_width="match_parent"
@@ -1552,19 +1785,6 @@
                 android:background="@drawable/ps1_btn_settings"
                 android:minHeight="38dp"
                 android:text="@string/ps1_gfx_3"
-                android:textAllCaps="false"
-                android:textColor="#e8edf7"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/ps1_gfx4"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
-                android:layout_weight="1"
-                android:background="@drawable/ps1_btn_settings"
-                android:minHeight="38dp"
-                android:text="@string/ps1_gfx_4"
                 android:textAllCaps="false"
                 android:textColor="#e8edf7"
                 android:textSize="11sp" />
