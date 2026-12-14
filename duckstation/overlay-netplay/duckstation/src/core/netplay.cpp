@@ -1403,6 +1403,37 @@ void Netplay::HandlePeerConnectionAsNonHost(ENetPeer* peer, s32 claimed_player_i
     return;
   }
 
+  // The room relay forwards every datagram to every member, so a client can
+  // receive connect attempts that were meant for another peer (a new
+  // spectator joining, a reconnecting player, ...). A stray connect must
+  // never disturb the running session - politely drop the stranger.
+  {
+    bool known = false;
+    for (s32 i = 0; i < MAX_PLAYERS; i++)
+    {
+      if (s_peers[i].peer == peer)
+      {
+        known = true;
+        break;
+      }
+    }
+    for (s32 i = 0; i < MAX_SPECTATORS && !known; i++)
+    {
+      if (s_spectators[i].peer == peer)
+      {
+        known = true;
+        break;
+      }
+    }
+    if (!known)
+    {
+      Log_WarningPrintf("Ignoring unexpected connection from %s (claimed player ID %d)",
+                        PeerAddressString(peer).c_str(), claimed_player_id);
+      enet_peer_disconnect_now(peer, 0);
+      return;
+    }
+  }
+
   Log_VerbosePrintf("New peer connection from %s claiming player ID %d", PeerAddressString(peer).c_str(),
                     claimed_player_id);
 

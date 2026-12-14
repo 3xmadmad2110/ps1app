@@ -1074,6 +1074,7 @@ func reattachRoom(c *Client) {
 				if len(r.ChatLog) > 0 {
 					c.send(map[string]interface{}{"op": "chat_history", "msgs": r.ChatLog})
 				}
+				roomSysMsg(r, "«"+c.User.Display+"» به اتاق برگشت")
 				r.broadcastState()
 				pushPresence(c.User)
 				log.Printf("%s reattached to room %s", c.User.Username, r.Code)
@@ -1093,6 +1094,7 @@ func rejoinSweeper() {
 			for i := 0; i < len(r.Members); {
 				m := r.Members[i]
 				if m.Cl == nil && !m.OfflineSince.IsZero() && now.Sub(m.OfflineSince) > rejoinGrace {
+					roomSysMsg(r, "«"+m.Display+"» از اتاق حذف شد")
 					r.removeMember(m)
 					changed = true // removeMember shifted the slice; do not advance
 				} else {
@@ -1282,6 +1284,7 @@ func opJoin(c *Client, m map[string]interface{}) {
 	if r.Started {
 		c.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, memb)})
 	}
+	roomSysMsg(r, "«"+c.User.Display+"» وارد اتاق شد")
 	r.broadcastState()
 	pushPresence(c.User)
 	log.Printf("%s joined room %s", c.User.Username, code)
@@ -1292,6 +1295,7 @@ func opLeave(c *Client) {
 		return
 	}
 	r := c.Room
+	roomSysMsg(r, "«"+c.User.Display+"» از اتاق خارج شد")
 	r.removeMember(c.Memb)
 	c.Room = nil
 	c.Memb = nil
@@ -1448,6 +1452,20 @@ func opStart(c *Client) {
 	log.Printf("room %s started, relay udp/%d", r.Code, r.RelayPort)
 }
 
+// roomSysMsg appends a system notice to the room chat so every member (and
+// the in-game chat HUD) sees who left, dropped or came back.
+func roomSysMsg(r *Room, text string) {
+	msg := map[string]interface{}{
+		"op": "chat", "from": "سیستم", "from_user": "system",
+		"color": 0, "text": text, "ts": time.Now().Unix(),
+	}
+	r.ChatLog = append(r.ChatLog, msg)
+	if len(r.ChatLog) > 30 {
+		r.ChatLog = r.ChatLog[len(r.ChatLog)-30:]
+	}
+	r.broadcast(msg)
+}
+
 // opRejoin lets a returning member of a started room boot back into the game.
 func opRejoin(c *Client) {
 	if c.Room == nil || c.Memb == nil {
@@ -1460,6 +1478,7 @@ func opRejoin(c *Client) {
 	}
 	c.Memb.NeedRejoin = false
 	c.Memb.Cl = c
+	roomSysMsg(r, "«"+c.User.Display+"» به بازی برگشت")
 	c.send(map[string]interface{}{"op": "game_start", "ip": *publicIP, "port": r.RelayPort, "role": wireRole(r, c.Memb)})
 	r.broadcastState()
 	log.Printf("%s rejoined the game in %s", c.User.Username, r.Code)
@@ -1589,6 +1608,7 @@ func handleConn(conn net.Conn) {
 			if r.Started {
 				m.NeedRejoin = true
 			}
+			roomSysMsg(r, "«"+m.Display+"» اتصالش قطع شد")
 			r.broadcastState()
 		}
 		delete(gClients, c)

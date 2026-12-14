@@ -133,6 +133,8 @@ public final class NetplayOnlineClient {
         void onChat(org.json.JSONObject m);
 
         void onHistory(org.json.JSONArray msgs);
+
+        void onRoomState(org.json.JSONObject st);
     }
 
     private static volatile ChatHook sChatHook;
@@ -776,6 +778,9 @@ public final class NetplayOnlineClient {
                     mCurrentRoom = m;
                     if (l != null)
                         l.onRoomState(m);
+                    ChatHook hr = sChatHook;
+                    if (hr != null)
+                        hr.onRoomState(m);
                     break;
                 case "chat_history":
                     if (l != null)

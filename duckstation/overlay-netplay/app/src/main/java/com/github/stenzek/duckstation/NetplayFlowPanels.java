@@ -995,7 +995,8 @@ final class NetplayFlowPanels {
         String fromDisp = msg.optString("from", from);
         String text = msg.optString("text", "");
         boolean me = from.equals(f.client().savedUsername());
-        int color = userTextColor(from);
+        boolean system = "system".equals(from);
+        int color = system ? 0xFF9AA3B5 : userTextColor(from);
 
         LinearLayout bubble = new LinearLayout(c);
         bubble.setOrientation(LinearLayout.VERTICAL);
@@ -1007,9 +1008,9 @@ final class NetplayFlowPanels {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(NetplayUiKit.dp(c, 16));
         g.setColor(NetplayUiKit.T.glass);
-        // own messages sit on the right with a stroke in the own color
-        g.setStroke(NetplayUiKit.dpI(c, me ? 2 : 1),
-                me ? NetplayUiKit.colorFor(from) : NetplayUiKit.T.strokeSoft);
+        // own messages get a stroke in the own color; system notices no border
+        g.setStroke(NetplayUiKit.dpI(c, system ? 0 : (me ? 2 : 1)),
+                system ? 0x00000000 : (me ? NetplayUiKit.colorFor(from) : NetplayUiKit.T.strokeSoft));
         bubble.setBackground(g);
 
         LinearLayout.LayoutParams bl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1018,7 +1019,7 @@ final class NetplayFlowPanels {
                 NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4));
         list.addView(bubble, bl);
 
-        if (!me) {
+        if (!me && !system) {
             TextView name = NetplayUiKit.label(c, fromDisp.isEmpty() ? from : fromDisp, 10, color, "Bold");
             name.setPadding(NetplayUiKit.dpI(c, 4), 0, 0, NetplayUiKit.dpI(c, 2));
             bubble.addView(name);
