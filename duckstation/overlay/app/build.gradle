@@ -57,11 +57,17 @@ android {
         minSdkVersion 23
         targetSdkVersion 35
         versionCode gameVersionCode
-        versionName "3"
+        versionName "3.1"
         // Only the two ARM ABIs: halves the APK size (x86/x86_64 were
         // emulator-only variants; BlueStacks 5 runs arm64 through translation).
         ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a'
+            // ARM-only for production; -PextraAbis (workflow input) appends
+            // emulator ABIs (e.g. x86_64) for on-PC debugging builds.
+            def filters = ['arm64-v8a', 'armeabi-v7a']
+            def extra = (project.findProperty('extraAbis') ?: '').toString().trim()
+            if (!extra.isEmpty())
+                filters += extra.split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+            abiFilters.addAll(filters)
         }
         externalNativeBuild {
             cmake {

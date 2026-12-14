@@ -59,6 +59,10 @@ on:
         description: 'Deprecated: app lock is always enabled'
         required: false
         type: string
+      test_abis:
+        description: 'Extra ABIs for emulator testing (e.g. x86_64)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -68,6 +72,7 @@ env:
   GAME_NAME: ${{ inputs.game_name }}
   GAME_NAME_FA: ${{ inputs.game_name_fa }}
   GAME_DESCRIPTION: ${{ inputs.game_description }}
+  TEST_ABIS: ${{ inputs.test_abis }}
   PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
   VERSION_CODE: ${{ inputs.version_code }}
   RELEASE_TAG: ${{ inputs.release_tag }}
@@ -237,6 +242,7 @@ jobs:
             -PgameDescription="$GAME_DESCRIPTION" \
             -PpackageSuffix="$PACKAGE_SUFFIX" \
             -PversionCode="$VERSION_CODE" \
+            -PextraAbis="$TEST_ABIS" \
             -PdataDownloadUrl="$DATA_URL" \
             -PbiosDownloadUrl="$BIOS_URL" \
             -PbootstrapUrl="$BOOTSTRAP_URL" \
