@@ -2607,35 +2607,12 @@ public class GameLauncherActivity extends AppCompatActivity {
         runOnUiThread(this::startEmulation);
     }
 
-    /** Adds the "بازی مولتی‌پلیر" button above the main button row (pre-game lobby). */
+    /** Binds the fixed "بازی مولتی‌پلیر" button in the launcher layout (online flow). */
     private void setupNetplayButton() {
         try {
-            final android.view.ViewGroup buttonRow = (android.view.ViewGroup) playButton.getParent();
-            if (buttonRow == null || !(buttonRow.getParent() instanceof android.view.ViewGroup))
+            final Button netBtn = findViewById(R.id.ps1_btn_netplay);
+            if (netBtn == null)
                 return;
-            final android.view.ViewGroup rowParent = (android.view.ViewGroup) buttonRow.getParent();
-            if (rowParent.indexOfChild(buttonRow) < 0 || rowParent.findViewWithTag("ps1_netplay_row") != null)
-                return;
-
-            final android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER);
-            row.setTag("ps1_netplay_row");
-            final android.widget.LinearLayout.LayoutParams rowParams =
-                    new android.widget.LinearLayout.LayoutParams(buttonRow.getLayoutParams());
-            rowParams.topMargin = (int) (8 * getResources().getDisplayMetrics().density + 0.5f);
-            rowParent.addView(row, rowParent.indexOfChild(buttonRow));
-
-            final android.widget.Button netBtn = new android.widget.Button(this);
-            netBtn.setText("بازی مولتی‌پلیر");
-            netBtn.setAllCaps(false);
-            netBtn.setTextColor(0xFFFFFFFF);
-            netBtn.setTextSize(13);
-            netBtn.setTypeface(null, android.graphics.Typeface.BOLD);
-            netBtn.setBackgroundResource(R.drawable.ps1_btn_purple_cyan);
-            row.addView(netBtn, new android.widget.LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             netBtn.setOnClickListener(v -> {
                 try {
                     android.os.Bundle args = new android.os.Bundle();
