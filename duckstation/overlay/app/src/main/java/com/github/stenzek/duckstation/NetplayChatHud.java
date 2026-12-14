@@ -350,8 +350,12 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     }
 
     private static LayoutParams cardParams(Context c) {
+        // top-anchored card at 62% screen height: the keyboard overlay in the
+        // fullscreen game window covers only the bottom, so typing stays usable
         LayoutParams lp = new LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.62f));
+        lp.gravity = Gravity.TOP;
         int m = NetplayUiKit.dpI(c, 14);
         lp.setMargins(m, m, m, m);
         return lp;
@@ -423,6 +427,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         if (mClient == null)
             mClient = NetplayOnlineClient.get(getContext());
         mClient.chat(text);
+        SoundManager.get(getContext()).playButtonClick();
     }
 
     // ---------------------------------------------------------------- roster
@@ -500,6 +505,13 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 // the small ping dot: green when present, red when offline
                 mDot.setColor(offline ? 0xFFF87171 : 0xFF34D399);
                 cv.drawCircle(cx + 12 * mDens, cy + 12 * mDens, 4.5f * mDens, mDot);
+            }
+
+            if (mMembers.length() > 4) {
+                mText.setTextSize(11 * mDens);
+                mText.setColor(0xFF9AA3B5);
+                cv.drawText("+" + (mMembers.length() - 4), 18 * mDens,
+                        18 * mDens + 4 * 34 * mDens, mText);
             }
         }
     }

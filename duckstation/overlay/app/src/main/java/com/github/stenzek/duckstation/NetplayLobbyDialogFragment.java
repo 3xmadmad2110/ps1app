@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.view.Window;
+import android.view.WindowManager;
 import android.graphics.SurfaceTexture;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Camera;
@@ -186,6 +188,18 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
             }
         };
         mUiPoller.run();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        // full-screen like the online flow so the checklist has room
+        Window w = requireDialog().getWindow();
+        if (w != null) {
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT);
+            w.setBackgroundDrawable(null);
+        }
     }
 
     @Override
@@ -1106,7 +1120,12 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
     private View buildUi() {
         final ScrollView scroll = new ScrollView(requireContext());
         mScroll = scroll;
-        scroll.setBackgroundColor(Color.argb(235, 16, 14, 24));
+        // same dark gradient as the online flow (theme-safe: hardcoded dark,
+        // because the texts here are styled for dark backgrounds)
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF0B1020, 0xFF141B2E});
+        scroll.setBackground(bg);
         scroll.setFillViewport(true);
 
         final LinearLayout root = new LinearLayout(requireContext());
@@ -1388,6 +1407,7 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
         // Restore previous values.
         restorePrefs();
 
+        NetplayUiKit.setFontDeep(root);
         return scroll;
     }
 

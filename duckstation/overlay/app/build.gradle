@@ -57,7 +57,7 @@ android {
         minSdkVersion 23
         targetSdkVersion 35
         versionCode gameVersionCode
-        versionName "2"
+        versionName "3"
         // Only the two ARM ABIs: halves the APK size (x86/x86_64 were
         // emulator-only variants; BlueStacks 5 runs arm64 through translation).
         ndk {

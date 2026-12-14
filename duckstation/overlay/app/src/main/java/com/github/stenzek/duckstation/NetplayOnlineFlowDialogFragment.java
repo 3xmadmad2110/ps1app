@@ -84,6 +84,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     TextView mReEnterBtn;
     TextView mReadyBtn;
     TextView mRoomStartedChip;
+    TextView mRoomSummary;
+    TextView mStartBtn;
     LinearLayout mFriendsList;
     LinearLayout mDmList;
     ScrollView mDmScroll;
@@ -628,7 +630,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if (s != Screen.ROOM) {
             mMembersStrip = null; mMemberActions = null; mMemberActionTarget = "";
             mReEnterBtn = null; mReadyBtn = null; mChatList = null; mChatScroll = null;
-            mRoomStartedChip = null;
+            mRoomStartedChip = null; mRoomSummary = null; mStartBtn = null;
             mChatMsgs.clear();
         }
         if (s != Screen.FRIENDS) mFriendsList = null;
@@ -1018,8 +1020,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     void updateGatewayBadge() {
-        // Called when incoming friend requests change
-        // Badge will update on next gateway render
+        // Live badge: rebuild the gateway so the friends card shows the count
+        if (mScreen == Screen.GATEWAY && mContentArea != null && isAdded())
+            renderScreen(Screen.GATEWAY);
     }
 
     LinearLayout getMiniContent() {

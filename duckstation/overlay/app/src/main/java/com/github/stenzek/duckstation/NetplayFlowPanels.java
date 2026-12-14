@@ -701,6 +701,11 @@ final class NetplayFlowPanels {
         }
         p.addView(info, marginTop(c, 8));
 
+        // live occupancy summary: players / capacity / spectators
+        TextView summary = NetplayUiKit.label(c, "", 11.5f, NetplayUiKit.T.txt2, "Medium");
+        f.mRoomSummary = summary;
+        p.addView(summary, marginTop(c, 2));
+
         // members: one horizontal strip - everyone's name side by side
         android.widget.HorizontalScrollView stripScroll = new android.widget.HorizontalScrollView(c);
         stripScroll.setHorizontalScrollBarEnabled(false);
@@ -760,9 +765,11 @@ final class NetplayFlowPanels {
         // controls - one row under the input
         LinearLayout ctl = row(c);
         if (host) {
-            TextView start = NetplayUiKit.button(c, "شروع بازی", NetplayUiKit.BTN_ACCENT, v -> {
+            TextView start = NetplayUiKit.button(c, started ? "شروع مجدد" : "شروع بازی",
+                    NetplayUiKit.BTN_ACCENT, v -> {
                 f.client().startGame();
             });
+            f.mStartBtn = start;
             LinearLayout.LayoutParams stl = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             stl.setMarginEnd(NetplayUiKit.dpI(c, 8));
             ctl.addView(start, stl);
@@ -818,6 +825,23 @@ final class NetplayFlowPanels {
         // keep the "in game" chip in sync with the latest state
         if (f.mRoomStartedChip != null)
             f.mRoomStartedChip.setVisibility(rs.optBoolean("started", false) ? View.VISIBLE : View.GONE);
+
+        // refresh the occupancy summary and the restart label
+        if (f.mRoomSummary != null) {
+            int players = 0, specs = 0;
+            for (int i = 0; i < members.length(); i++) {
+                JSONObject m = members.optJSONObject(i);
+                if (m == null) continue;
+                if ("spectator".equals(m.optString("role", "player"))) specs++;
+                else players++;
+            }
+            f.mRoomSummary.setText(players + "/" + rs.optInt("cap", players) + " بازیکن • "
+                    + specs + " تماشاگر");
+        }
+        if (f.mStartBtn != null) {
+            boolean startedNow = rs.optBoolean("started", false);
+            f.mStartBtn.setText(startedNow ? "شروع مجدد" : "شروع بازی");
+        }
 
         // keep the rejoin button in sync with the latest state
         if (f.mReEnterBtn != null) {
