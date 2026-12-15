@@ -330,8 +330,7 @@ func (r *Room) openRelay() error {
 	if r.conn == nil {
 		return fmt.Errorf("no free relay port")
 	}
-	r.eps = make(map[string]*net.UDPAddr)
-	r.seen = make(map[string]time.Time)
+	r.eps = make(map[string]*epEntry)
 	go r.relayLoop()
 	go r.expiryLoop()
 	log.Printf("room %s relay on udp/%d", r.Code, r.RelayPort)
@@ -354,12 +353,35 @@ func (r *Room) relayLoop() {
 		}
 		key := from.String()
 		r.epMu.Lock()
-		r.eps[key] = from
-		r.seen[key] = time.Now()
+		e, ok := r.eps[key]
+		now := time.Now()
+		if !ok || now.Sub(e.last) > 8*time.Second {
+			e = &epEntry{addr: from, last: now}
+			r.eps[key] = e
+		} else {
+			e.last = now
+		}
+		// fast path: the classic two-player session forwards straight to the
+		// single other endpoint - no map iteration per datagram.
+		var direct *net.UDPAddr
+		if len(r.eps) == 2 {
+			for k, a := range r.eps {
+				if k != key {
+					direct = a.addr
+				}
+			}
+		}
+		r.epMu.Unlock()
+		if direct != nil {
+			_, _ = r.conn.WriteToUDP(buf[:n], direct)
+			continue
+		}
+		// fallback (3+ endpoints): forward to every other known endpoint
+		r.epMu.Lock()
 		others := make([]*net.UDPAddr, 0, len(r.eps))
 		for k, a := range r.eps {
 			if k != key {
-				others = append(others, a)
+				others = append(others, a.addr)
 			}
 		}
 		r.epMu.Unlock()
@@ -378,10 +400,9 @@ func (r *Room) expiryLoop() {
 		}
 		r.epMu.Lock()
 		now := time.Now()
-		for k, when := range r.seen {
-			if now.Sub(when) > 60*time.Second {
+		for k, e := range r.eps {
+			if now.Sub(e.last) > 60*time.Second {
 				delete(r.eps, k)
-				delete(r.seen, k)
 			}
 		}
 		r.epMu.Unlock()
