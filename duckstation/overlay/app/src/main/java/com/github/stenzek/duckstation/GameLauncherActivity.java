@@ -242,6 +242,7 @@ public class GameLauncherActivity extends AppCompatActivity {
 
         setupLauncherButtons();
         setupNetplayButton();
+        setupLauncherMenu();
         setupUpdateUi();
         setupMenu();
         setupOverlays();
@@ -2751,6 +2752,123 @@ public class GameLauncherActivity extends AppCompatActivity {
         super.onResume();
         // forced updates re-show on every return to the launcher until installed
         if (pendingUpdateForced()) maybeShowAppUpdate();
+    }
+
+    // ------------------------------------------------------------------ launcher menu
+    // PS1App: hamburger menu on the main screen - app version shown first.
+
+    private android.widget.LinearLayout mMenuDrawer;
+    private android.widget.FrameLayout mMenuScrim;
+
+    private void setupLauncherMenu() {
+        try {
+            final android.widget.FrameLayout root =
+                    (android.widget.FrameLayout) findViewById(android.R.id.content);
+            final float d = getResources().getDisplayMetrics().density;
+
+            final android.widget.TextView burger = new android.widget.TextView(this);
+            burger.setText("☰");
+            burger.setTextSize(20);
+            burger.setTextColor(0xFFE8EDF7);
+            burger.setGravity(android.view.Gravity.CENTER);
+            burger.setBackgroundResource(R.drawable.ps1_btn_purple_cyan);
+            burger.setClickable(true);
+            final android.widget.FrameLayout.LayoutParams bp =
+                    new android.widget.FrameLayout.LayoutParams(
+                            (int) (40 * d + 0.5f), (int) (36 * d + 0.5f),
+                            android.view.Gravity.TOP | android.view.Gravity.START);
+            bp.topMargin = (int) (10 * d + 0.5f);
+            bp.leftMargin = (int) (10 * d + 0.5f);
+            root.addView(burger, bp);
+
+            mMenuScrim = new android.widget.FrameLayout(this);
+            mMenuScrim.setBackgroundColor(0x99040714);
+            mMenuScrim.setVisibility(android.view.View.GONE);
+            mMenuScrim.setClickable(true);
+            mMenuScrim.setOnClickListener(v -> closeLauncherMenu());
+
+            mMenuDrawer = new android.widget.LinearLayout(this);
+            mMenuDrawer.setOrientation(android.widget.LinearLayout.VERTICAL);
+            mMenuDrawer.setPadding((int) (16 * d), (int) (20 * d), (int) (16 * d), (int) (16 * d));
+            mMenuDrawer.setBackgroundResource(R.drawable.ps1_panel_glass);
+            final android.widget.FrameLayout.LayoutParams dlp =
+                    new android.widget.FrameLayout.LayoutParams(
+                            (int) (260 * d + 0.5f), android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.Gravity.TOP | android.view.Gravity.END);
+            mMenuScrim.addView(mMenuDrawer, dlp);
+
+            final android.widget.TextView title = new android.widget.TextView(this);
+            title.setText("منو");
+            title.setTextSize(18);
+            title.setTypeface(null, android.graphics.Typeface.BOLD);
+            title.setTextColor(0xFFF3F6FB);
+            mMenuDrawer.addView(title, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // the app version comes FIRST, as requested
+            final android.widget.TextView ver = new android.widget.TextView(this);
+            ver.setText("farsipsx — نسخه " + BuildConfig.VERSION_NAME);
+            ver.setTextSize(13);
+            ver.setTypeface(null, android.graphics.Typeface.BOLD);
+            ver.setTextColor(0xFFFFD76A);
+            ver.setPadding(0, (int) (4 * d), 0, 0);
+            mMenuDrawer.addView(ver, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            final android.widget.LinearLayout.LayoutParams ibp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            ibp.topMargin = (int) (14 * d);
+
+            final android.widget.Button settingsItem = new android.widget.Button(this);
+            settingsItem.setText("⚙ تنظیمات");
+            settingsItem.setAllCaps(false);
+            settingsItem.setTextSize(13);
+            settingsItem.setTextColor(0xFFF3F6FB);
+            settingsItem.setBackgroundResource(R.drawable.ps1_btn_purple_cyan);
+            settingsItem.setOnClickListener(v -> {
+                closeLauncherMenu();
+                showOverlay(settingsView);
+                settingsScrim.setVisibility(android.view.View.VISIBLE);
+            });
+            mMenuDrawer.addView(settingsItem, ibp);
+
+            final android.widget.Button about = new android.widget.Button(this);
+            about.setText("درباره farsipsx");
+            about.setAllCaps(false);
+            about.setTextSize(13);
+            about.setTextColor(0xFFF3F6FB);
+            about.setBackgroundResource(R.drawable.ps1_btn_purple_cyan);
+            about.setOnClickListener(v -> {
+                closeLauncherMenu();
+                new AlertDialog.Builder(this)
+                        .setTitle("farsipsx")
+                        .setMessage("لذت بازی با زبان فارسی — نسخه " + BuildConfig.VERSION_NAME)
+                        .setPositiveButton("خوب", null)
+                        .show();
+            });
+            mMenuDrawer.addView(about, ibp);
+
+            root.addView(mMenuScrim, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+
+            burger.setOnClickListener(v -> {
+                if (mMenuScrim.getVisibility() == android.view.View.VISIBLE) {
+                    closeLauncherMenu();
+                } else {
+                    mMenuScrim.setVisibility(android.view.View.VISIBLE);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void closeLauncherMenu() {
+        if (mMenuScrim != null)
+            mMenuScrim.setVisibility(android.view.View.GONE);
     }
 
     private void startEmulation() {
