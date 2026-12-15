@@ -57,7 +57,10 @@ android {
         minSdkVersion 23
         targetSdkVersion 35
         versionCode gameVersionCode
-        versionName "3.2"
+        // versionName: the update version typed in the panel rides on
+        // -PappVersionName so update APKs are identifiable after install.
+        def appVN = (project.findProperty('appVersionName') ?: '').toString().trim()
+        versionName appVN.isEmpty() ? "3.2" : appVN
         // Only the two ARM ABIs: halves the APK size (x86/x86_64 were
         // emulator-only variants; BlueStacks 5 runs arm64 through translation).
         ndk {

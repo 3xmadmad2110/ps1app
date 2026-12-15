@@ -63,6 +63,10 @@ on:
         description: 'Extra ABIs for emulator testing (e.g. x86_64)'
         required: false
         type: string
+      version_name:
+        description: 'versionName for the update APK (must differ from the installed one)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -73,6 +77,7 @@ env:
   GAME_NAME_FA: ${{ inputs.game_name_fa }}
   GAME_DESCRIPTION: ${{ inputs.game_description }}
   TEST_ABIS: ${{ inputs.test_abis }}
+  APP_VERSION_NAME: ${{ inputs.version_name }}
   PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
   VERSION_CODE: ${{ inputs.version_code }}
   RELEASE_TAG: ${{ inputs.release_tag }}
@@ -243,6 +248,7 @@ jobs:
             -PpackageSuffix="$PACKAGE_SUFFIX" \
             -PversionCode="$VERSION_CODE" \
             -PextraAbis="$TEST_ABIS" \
+            -PappVersionName="$APP_VERSION_NAME" \
             -PdataDownloadUrl="$DATA_URL" \
             -PbiosDownloadUrl="$BIOS_URL" \
             -PbootstrapUrl="$BOOTSTRAP_URL" \
