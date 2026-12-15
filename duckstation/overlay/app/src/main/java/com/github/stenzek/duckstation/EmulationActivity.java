@@ -149,6 +149,15 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         mEmulationThread = null;
     }
 
+    // PS1App: true only when the game was launched through the multiplayer
+    // button — plain "play" runs fully offline with no netplay UI at all.
+    private boolean mNetplaySession = false;
+    private NetplayAutoStart.Pending mNetplayPending;
+
+    public boolean isNetplaySession() {
+        return mNetplaySession;
+    }
+
     public void onEmulationStarted() {
         runOnUiThread(() -> {
             updateRequestedOrientation();
@@ -163,7 +172,8 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
      * retried for a while, since the other side may still be booting.
      */
     private void maybeAutoStartNetplay() {
-        final NetplayAutoStart.Pending pending = NetplayAutoStart.consume();
+        final NetplayAutoStart.Pending pending = mNetplayPending;
+        mNetplayPending = null;
         if (pending == null)
             return;
         final AndroidHostInterface hi = AndroidHostInterface.getInstance();
@@ -356,9 +366,15 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         updateControllers();
         registerInputDeviceListener();
 
+        // PS1App: a netplay session exists only when the game was launched
+        // through the multiplayer button; plain "play" is fully offline.
+        mNetplayPending = NetplayAutoStart.consume();
+        mNetplaySession = (mNetplayPending != null);
+
         // PS1App: live netplay status HUD (top-LEFT corner; the top-right
-        // corner is the pause button of the touchscreen controller).
-        try {
+        // corner is the pause button of the touchscreen controller) — attached
+        // only for netplay sessions.
+        if (mNetplaySession) try {
             final android.widget.FrameLayout hudRoot = (android.widget.FrameLayout) findViewById(android.R.id.content);
             final NetplayHudView hud = new NetplayHudView(this);
             hud.setZ(1000f); // above the touchscreen controller overlay
@@ -1083,12 +1099,15 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
                 return true;
             });
 
-            // PS1App: rollback netplay (two players over local Wi-Fi/hotspot).
-            createPreference("بازی شبکه‌ای (دو نفره)", R.drawable.ic_baseline_wifi_24, true, preference -> {
-                menuDialogFragment.close(false);
-                emulationActivity.showNetplayDialog();
-                return true;
-            });
+            // PS1App: rollback netplay entry - only inside netplay sessions;
+            // offline "play" has no multiplayer options in the menu.
+            if (emulationActivity.isNetplaySession()) {
+                createPreference("بازی شبکه‌ای (دو نفره)", R.drawable.ic_baseline_wifi_24, true, preference -> {
+                    menuDialogFragment.close(false);
+                    emulationActivity.showNetplayDialog();
+                    return true;
+                });
+            }
         }
 
         private void createPreference(int titleId, int icon, boolean enabled, Preference.OnPreferenceClickListener action) {
