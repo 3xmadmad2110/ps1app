@@ -1252,31 +1252,13 @@ func opJoin(c *Client, m map[string]interface{}) {
 			return
 		}
 	}
-	// role-specific capacity: players fill the game's slots, spectators are extra
-	if role == "spectator" && !r.SpectAllowed {
-		c.sendError("این اتاق تماشاگر نمی‌پذیرد")
+	// Spectators are disabled for now (user request).
+	if role == "spectator" {
+		c.sendError("تماشاگر فعلاً غیرفعال است")
 		return
 	}
-	if role == "player" {
-		if r.playerCount() >= r.Capacity || r.playerCount() >= maxCapacity {
-			if r.Started {
-				// the game is running: a latecomer can only watch
-				if !r.SpectAllowed {
-					c.sendError("بازی در حال اجراست و این اتاق تماشاگر نمی‌پذیرد")
-					return
-				}
-				if r.spectatorCount() >= maxSpectators {
-					c.sendError("ظرفیت تماشاگران پر است")
-					return
-				}
-				role = "spectator"
-			} else {
-				c.sendError("ظرفیت بازیکنان پر است")
-				return
-			}
-		}
-	} else if r.spectatorCount() >= maxSpectators {
-		c.sendError("ظرفیت تماشاگران پر است")
+	if r.playerCount() >= r.Capacity || r.playerCount() >= maxCapacity {
+		c.sendError("ظرفیت بازیکنان پر است")
 		return
 	}
 	memb := &Member{Username: c.User.Username, Display: c.User.Display, Color: colorFor(c.User.Username), Role: role, Ready: false, Ping: -1, Cl: c}
