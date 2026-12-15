@@ -35,7 +35,7 @@ public class NetplayHudView extends View {
     private static final int STATE_CLOSING = 5;
 
     private final Paint mBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint mArcPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint mBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mSubTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -68,8 +68,9 @@ public class NetplayHudView extends View {
         super(context);
         mDensity = getResources().getDisplayMetrics().density;
         mBgPaint.setStyle(Paint.Style.FILL);
-        mArcPaint.setStyle(Paint.Style.STROKE);
-        mArcPaint.setStrokeCap(Paint.Cap.ROUND);
+        mBarPaint.setStyle(Paint.Style.FILL);
+        // software layer so the bar glow (setShadowLayer) renders on canvas
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         mTextPaint.setColor(Color.WHITE);
         mTextPaint.setFakeBoldText(true);
         mTextPaint.setTextAlign(Paint.Align.CENTER);
@@ -196,7 +197,7 @@ public class NetplayHudView extends View {
             w = (int) (dp(196));
             h = (int) (dp(96));
         } else {
-            w = (int) (dp(74));
+            w = (int) (dp(88));
             h = (int) (dp(34));
         }
         setMeasuredDimension(w, h);
@@ -217,20 +218,19 @@ public class NetplayHudView extends View {
         canvas.drawRoundRect(mRect, h / 2f, h / 2f, mBgPaint);
 
         if (!mExpanded) {
-            // Wi-Fi icon: base dot + up to 4 arcs, bottom-center of icon zone.
-            final float iconCx = dp(20);
-            final float iconBaseY = h - dp(9);
-            drawWifiIcon(canvas, iconCx, iconBaseY, dp(4), dp(4.5f), mArcsLit, mColor);
+            // Style A "signal pill": 4 rising bars, colored by ping quality.
+            final float barW = dp(3.5f);
+            final float gap = dp(2.5f);
+            final float baseY = h - dp(8);
+            drawSignalBars(canvas, dp(11), baseY, barW, gap, dp(15), mArcsLit, mColor);
 
             // Ping text
             mTextPaint.setTextSize(dp(13));
-            mTextPaint.setColor(mColor);
-            canvas.drawText(pingLabel(), iconCx + dp(28), h / 2f + dp(4.5f), mTextPaint);
+            mTextPaint.setColor(Color.WHITE);
+            canvas.drawText(pingLabel(), dp(40), h / 2f + dp(4.5f), mTextPaint);
         } else {
-            // Expanded: big icon on the right (RTL), details on the left.
-            final float iconCx = w - dp(22);
-            final float iconBaseY = dp(26);
-            drawWifiIcon(canvas, iconCx, iconBaseY, dp(5), dp(5.5f), mArcsLit, mColor);
+            // Expanded: bigger bars on the right (RTL), details on the left.
+            drawSignalBars(canvas, w - dp(50), dp(34), dp(4.5f), dp(3), dp(20), mArcsLit, mColor);
 
             mSubTextPaint.setTextSize(dp(12));
             mSubTextPaint.setFakeBoldText(true);
@@ -246,21 +246,19 @@ public class NetplayHudView extends View {
         }
     }
 
-    /** Draws a Wi-Fi-like icon: a dot plus `lit` of `total` arcs, on a base point. */
-    private void drawWifiIcon(Canvas canvas, float cx, float baseY, float dotR,
-                              float step, int lit, int color) {
-        mDotPaint.setColor(color);
-        canvas.drawCircle(cx, baseY, dotR, mDotPaint);
-
-        mArcPaint.setStrokeWidth(dp(2.2f));
-        final RectF arcRect = new RectF();
+    /** Style A: four rising signal bars, `lit` of 4 glowing in the ping color. */
+    private void drawSignalBars(Canvas canvas, float leftX, float baseY,
+                                float barW, float gap, float maxH, int lit, int color) {
+        final float[] frac = {0.35f, 0.57f, 0.79f, 1.0f};
         for (int i = 1; i <= 4; i++) {
-            final float r = dotR + step * i;
-            arcRect.set(cx - r, baseY - r, cx + r, baseY + r);
-            mArcPaint.setColor(i <= lit ? color : Color.argb(70, 255, 255, 255));
-            // Arc sweeping above the base point (from 215° to 325° in canvas angles).
-            canvas.drawArc(arcRect, 215f, 90f, false, mArcPaint);
+            final float bh = maxH * frac[i - 1];
+            final float x = leftX + (i - 1) * (barW + gap);
+            final boolean on = i <= lit;
+            mBarPaint.setColor(on ? color : Color.argb(60, 255, 255, 255));
+            mBarPaint.setShadowLayer(on ? dp(4) : 0f, 0, 0, color);
+            canvas.drawRect(x, baseY - bh, x + barW, baseY, mBarPaint);
         }
+        mBarPaint.setShadowLayer(0f, 0, 0, 0);
     }
 
     //////////////////////////////////////////////////////////////////////////
