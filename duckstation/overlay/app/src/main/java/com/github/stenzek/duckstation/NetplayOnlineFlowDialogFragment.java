@@ -707,6 +707,13 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mDrawerContent.addView(NetplayUiKit.label(c, "منو", 18, NetplayUiKit.T.txt, "Bold"),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        // App version — helps identify which build is installed
+        TextView verLabel = NetplayUiKit.label(c, "farsipsx — نسخه " + BuildConfig.VERSION_NAME,
+                11, NetplayUiKit.T.txt2, "Medium");
+        verLabel.setPadding(0, NetplayUiKit.dpI(c, 2), 0, 0);
+        mDrawerContent.addView(verLabel,
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         String friendsLabel = fIncomingLabel();
         TextView friendsBtn = NetplayUiKit.button(c, friendsLabel, NetplayUiKit.BTN_GHOST, v -> { closeDrawer(); goFriends(mScreen); });
         friendsBtn.setGravity(Gravity.START);
