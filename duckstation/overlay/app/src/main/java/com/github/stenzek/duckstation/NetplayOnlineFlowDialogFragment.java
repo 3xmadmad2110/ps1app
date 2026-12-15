@@ -708,8 +708,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // App version — helps identify which build is installed
-        TextView verLabel = NetplayUiKit.label(c, "farsipsx — نسخه " + BuildConfig.VERSION_NAME,
-                11, NetplayUiKit.T.txt2, "Medium");
+        TextView verLabel = NetplayUiKit.label(c, "نسخه " + BuildConfig.VERSION_NAME,
+                12.5f, NetplayUiKit.T.txt, "Bold");
         verLabel.setPadding(0, NetplayUiKit.dpI(c, 2), 0, 0);
         mDrawerContent.addView(verLabel,
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
