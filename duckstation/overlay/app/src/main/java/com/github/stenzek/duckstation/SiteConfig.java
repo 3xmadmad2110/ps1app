@@ -306,6 +306,9 @@ public final class SiteConfig {
     private static final String KEY_COVER_URL = "ps1_cover_url_dynamic";
     private static final String KEY_ENCRYPTED = "ps1_obb_encrypted_dynamic";
     private static final String KEY_MANUAL_DATA_URL = "ps1_manual_data_url";
+    private static final String KEY_GAME_UPDATE_URL = "ps1_game_update_url";
+    private static final String KEY_GAME_UPDATE_VERSION = "ps1_game_update_version";
+    private static final String KEY_GAME_UPDATE_FORCE = "ps1_game_update_force";
     private static final String KEY_GAME_DESCRIPTION = "ps1_game_description";
 
     public static void refreshGameConfig(final Context context, final String slug) {
@@ -345,6 +348,12 @@ public final class SiteConfig {
                         editor.putString(KEY_ALT_MANIFEST_URL, json.optString("altManifestUrl", "").trim());
                     if (json.has("manualDataUrl"))
                         editor.putString(KEY_MANUAL_DATA_URL, json.optString("manualDataUrl", "").trim());
+                    if (json.has("updateUrl"))
+                        editor.putString(KEY_GAME_UPDATE_URL, json.optString("updateUrl", "").trim());
+                    if (json.has("updateVersion"))
+                        editor.putString(KEY_GAME_UPDATE_VERSION, json.optString("updateVersion", "").trim());
+                    if (json.has("updateForce"))
+                        editor.putBoolean(KEY_GAME_UPDATE_FORCE, json.optBoolean("updateForce", false));
                     if (json.has("description"))
                         editor.putString(KEY_GAME_DESCRIPTION, json.optString("description", "").trim());
                     editor.putBoolean(KEY_ENCRYPTED, json.optBoolean("encrypted", false));
@@ -361,6 +370,20 @@ public final class SiteConfig {
     public static String manualDataUrl(Context context) {
         String saved = prefs(context).getString(KEY_MANUAL_DATA_URL, "");
         return saved == null ? "" : saved.trim();
+    }
+
+    public static String gameUpdateUrl(Context context) {
+        String saved = prefs(context).getString(KEY_GAME_UPDATE_URL, "");
+        return saved == null ? "" : saved.trim();
+    }
+
+    public static String gameUpdateVersion(Context context) {
+        String saved = prefs(context).getString(KEY_GAME_UPDATE_VERSION, "");
+        return saved == null ? "" : saved.trim();
+    }
+
+    public static boolean gameUpdateForce(Context context) {
+        return prefs(context).getBoolean(KEY_GAME_UPDATE_FORCE, false);
     }
 
     public static String gameDescription(Context context) {

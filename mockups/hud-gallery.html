@@ -1,0 +1,68 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<title>پیش‌نمایش مدل‌های آیکون HUD نت‌پلی</title><style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#070a12;color:#e8edf7;font-family:"Vazirmatn","Segoe UI",Tahoma,sans-serif;padding:18px}
+h1{font-size:18px;margin-bottom:4px;color:#cfe4ff}
+p.hint{font-size:12px;color:#8fa3cc;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:20px}
+.shot{position:relative;width:300px;height:180px;border-radius:14px;overflow:hidden;outline:1px solid #1e2742;
+  background:linear-gradient(160deg,#12203a 0%,#0a0f1e 60%,#05060a 100%)}
+.shot .fake{position:absolute;top:8px;right:10px;font-size:10px;color:#4c5a78}
+.label{margin-top:8px;font-size:13px;color:#ffd98c;text-align:center}
+.desc{font-size:11px;color:#8fa3cc;text-align:center;margin-top:3px;line-height:1.7}
+.hud{position:absolute;top:10px;left:10px;direction:ltr}
+/* A: signal pill */
+.a{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:99px;
+  background:rgba(5,10,20,.72);outline:1px solid rgba(120,200,255,.35)}
+.bars{display:flex;align-items:flex-end;gap:2px;height:14px}
+.bars i{width:3.5px;background:#34d399;border-radius:1px;box-shadow:0 0 6px rgba(52,211,153,.7)}
+.bars i:nth-child(1){height:5px}.bars i:nth-child(2){height:8px}
+.bars i:nth-child(3){height:11px}.bars i:nth-child(4){height:14px}
+.a b{font-size:12px;color:#fff}
+/* B: circle badge */
+.b{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;position:relative;
+  background:rgba(5,10,20,.72);outline:2.5px solid #34d399;box-shadow:0 0 14px rgba(52,211,153,.45)}
+.b b{font-size:11.5px;color:#fff}
+.b .lbl{position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-size:9px;color:#8fa3cc}
+/* C: dot chip */
+.c{display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;
+  background:rgba(5,10,20,.6)}
+.c i{width:9px;height:9px;border-radius:50%;background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.8)}
+.c b{font-size:11.5px;color:#dbe6ff}
+/* D: segmented gauge */
+.d{display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:12px;
+  background:rgba(5,10,20,.72);outline:1px solid rgba(120,200,255,.3)}
+.seg{display:flex;gap:3px;flex-direction:row-reverse}
+.seg i{width:12px;height:7px;border-radius:2px;background:#1e2742}
+.seg i.on{background:linear-gradient(90deg,#34d399,#38bdf8);box-shadow:0 0 8px rgba(56,189,248,.6)}
+.d b{font-size:12px;color:#fff}
+.room{margin-top:6px;font-size:10px;color:#7ea6d8}
+</style></head><body>
+<h1>مدل‌های پیشنهادی آیکون HUD نت‌پلی</h1>
+<p class="hint">هر کدوم با پینگ نمونه ۲۴ms (سبز). مقادیر بد → زرد/قرمز مثل چراغ‌های فعلی. بعد از انتخاب، همان مدل روی آیکون واقعی داخل بازی پیاده می‌شود.</p>
+
+<div class="row">
+  <div><div class="shot"><span class="fake">... صحنه بازی ...</span>
+    <div class="hud"><div class="a"><div class="bars"><i></i><i></i><i></i><i></i></div><b>24ms</b></div></div>
+  </div><div class="label">A — Signal Pill (حالت فعلی بهبودیافته)</div>
+  <div class="desc">میله‌های سیگنال صعودی + پینگ، داخل کپسول تیره</div></div>
+
+  <div><div class="shot"><span class="fake">... صحنه بازی ...</span>
+    <div class="hud"><div class="b"><b>24</b><div class="lbl">ms پینگ</div></div></div>
+  </div><div class="label">B — Circle Badge (حلقه‌ای)</div>
+  <div class="desc">دایره با حاشیه رنگ پینگ و عدد داخلش؛ رنگ حلقه = کیفیت اتصال</div></div>
+
+  <div><div class="shot"><span class="fake">... صحنه بازی ...</span>
+    <div class="hud"><div class="c"><i></i><b>24ms</b></div></div>
+  </div><div class="label">C — Dot Chip (کم‌حجم‌ترین)</div>
+  <div class="desc">فقط یک دات رنگی + عدد؛ کم‌ترین اشغال صفحه</div></div>
+
+  <div><div class="shot"><span class="fake">... صحنه بازی ...</span>
+    <div class="hud"><div class="d"><div class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div><b>24ms</b></div>
+    <div class="room">اتاق: 2/8 بازیکن</div></div>
+  </div><div class="label">D — Segmented Gauge (گج سگمنتی)</div>
+  <div class="desc">چهار سگمنت افقی روشن‌شونده + پینگ؛ می‌تواند شمار اتاق را هم نشان دهد</div></div>
+</div>
+
+<p class="hint">در همه مدل‌ها، لمس آیکون همان رفتار فعلی را دارد (باز شدن جزئیات و چت).</p>
+</body></html>

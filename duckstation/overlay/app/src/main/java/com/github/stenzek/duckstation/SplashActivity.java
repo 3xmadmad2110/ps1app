@@ -20,8 +20,8 @@ import android.webkit.WebViewClient;
  */
 public class SplashActivity extends Activity {
     private static final String TAG = "PS1Splash";
-    private static final long SPLASH_MS = 10000L;
-    private static final long FALLBACK_MS = 12000L;
+    private static final long SPLASH_MS = 5000L;
+    private static final long FALLBACK_MS = 6000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView webView;

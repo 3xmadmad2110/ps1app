@@ -565,16 +565,11 @@ final class NetplayFlowPanels {
 
         TextView join;
         if (started) {
-            if (spectOk) {
-                // the game is running: latecomers watch instead of joining
-                join = NetplayUiKit.button(c, "👁 تماشا", NetplayUiKit.BTN_GREEN,
-                        v -> joinPrompt(f, r, "spectator"));
-            } else {
-                join = NetplayUiKit.button(c, "تماشا بسته است", NetplayUiKit.BTN_GHOST,
-                        v -> f.toast("این اتاق تماشاگر نمی‌پذیرد"));
-            }
+            // spectators are disabled for now: a running room is join-free
+            join = NetplayUiKit.button(c, "بازی در حال اجراست…", NetplayUiKit.BTN_GHOST, v -> { });
+            join.setEnabled(false);
         } else {
-            join = NetplayUiKit.button(c, "ورود به اباق", NetplayUiKit.BTN_ACCENT,
+            join = NetplayUiKit.button(c, "ورود به اتاق", NetplayUiKit.BTN_ACCENT,
                     v -> joinPrompt(f, r, "player"));
         }
         card.addView(join, marginTop(c, 12));
@@ -671,6 +666,7 @@ final class NetplayFlowPanels {
         boolean host = f.isMeHost();
         String role = f.myRole();
         f.mRoomViewCode = code; // used to skip full rebuilds on room-state updates
+        f.mBuiltAsHost = host;  // host migration -> rebuild so the new host gets start controls
 
         LinearLayout p = column(c);
         int pad = NetplayUiKit.dpI(c, 20);
@@ -821,6 +817,13 @@ final class NetplayFlowPanels {
         if (rs == null) return;
         JSONArray members = rs.optJSONArray("members");
         if (members == null) return;
+
+        // the host changed (migration): rebuild so the new host sees the
+        // start controls instead of the ready toggle
+        if (f.isMeHost() != f.mBuiltAsHost) {
+            f.renderScreen(NetplayOnlineFlowDialogFragment.Screen.ROOM);
+            return;
+        }
 
         // keep the "in game" chip in sync with the latest state
         if (f.mRoomStartedChip != null)

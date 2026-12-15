@@ -84,6 +84,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     TextView mReEnterBtn;
     TextView mReadyBtn;
     TextView mRoomStartedChip;
+    boolean mBuiltAsHost = false;
     TextView mRoomSummary;
     TextView mStartBtn;
     LinearLayout mFriendsList;

@@ -565,22 +565,10 @@ final class NetplayFlowPanels {
 
         TextView join;
         if (started) {
-            if (spectOk) {
-                // the game is running: latecomers watch instead of joining
-                join = NetplayUiKit.button(c, "👁 تماشا", NetplayUiKit.BTN_GREEN,
-                        v -> joinPrompt(f, r, "spectator"));
-            } else {
-                join = NetplayUiKit.button(c, "تماشا بسته است", NetplayUiKit.BTN_GHOST,
-                        v -> f.toast("این اتاق تماشاگر نمی‌پذیرد"));
-            }
+            // spectators are disabled for now: a running room is join-free
+            join = NetplayUiKit.button(c, "بازی در حال اجراست…", NetplayUiKit.BTN_GHOST, v -> { });
+            join.setEnabled(false);
         } else {
-            join = NetplayUiKit.button(c, "ورود به اباق", NetplayUiKit.BTN_ACCENT,
-                    v -> joinPrompt(f, r, "player"));
-        }
-        card.addView(join, marginTop(c, 12));
-
-        return card;
-    }
 
     // ------------------------------------------------------------------ join prompt
 

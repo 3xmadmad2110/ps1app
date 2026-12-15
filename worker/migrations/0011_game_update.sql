@@ -1,0 +1,3 @@
+ALTER TABLE games ADD COLUMN update_url TEXT;
+ALTER TABLE games ADD COLUMN update_version TEXT;
+ALTER TABLE games ADD COLUMN update_force INTEGER NOT NULL DEFAULT 0;
