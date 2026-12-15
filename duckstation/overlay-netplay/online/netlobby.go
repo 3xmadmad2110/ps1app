@@ -144,6 +144,12 @@ func colorFor(username string) int {
 const rejoinGrace = 2 * time.Minute
 
 
+// epEntry tracks one relay endpoint and its last-seen time.
+type epEntry struct {
+	addr *net.UDPAddr
+	last time.Time
+}
+
 type Member struct {
 	Username string
 	Display  string
@@ -180,8 +186,7 @@ type Room struct {
 	conn      *net.UDPConn
 
 	epMu  sync.Mutex
-	eps   map[string]*net.UDPAddr
-	seen  map[string]time.Time
+	eps   map[string]*epEntry
 }
 
 func (r *Room) hostPing() int {
