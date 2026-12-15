@@ -263,7 +263,9 @@ jobs:
           set -euo pipefail
           APK="$(find "$SOURCE_DIR/android/app/build/outputs/apk/release" -name '*.apk' | head -n 1)"
           if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
-          SAFE_NAME="$(printf '%s' "$GAME_NAME" | tr ' /\\:' '____').apk"
+          SAFE_SUFFIX=""
+          if [ -n "$APP_VERSION_NAME" ]; then SAFE_SUFFIX="-v$APP_VERSION_NAME"; else SAFE_SUFFIX="-v$VERSION_CODE"; fi
+          SAFE_NAME="$(printf '%s' "$GAME_NAME" | tr ' /\:' '____')${SAFE_SUFFIX}.apk"
           cp "$APK" "$SAFE_NAME"
           gh release upload "$RELEASE_TAG" "$SAFE_NAME" --clobber
           gh release edit "$RELEASE_TAG" --draft=false
