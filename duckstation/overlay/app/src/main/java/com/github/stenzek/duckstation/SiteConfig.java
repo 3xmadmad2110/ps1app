@@ -119,7 +119,7 @@ public final class SiteConfig {
                     runCallback(onDone);
                 }
             }
-        }, "ps1-site-config").start();
+        }, "ps1-game-config").start();
     }
 
     private static void runCallback(final Runnable callback) {
@@ -312,7 +312,16 @@ public final class SiteConfig {
     private static final String KEY_GAME_DESCRIPTION = "ps1_game_description";
 
     public static void refreshGameConfig(final Context context, final String slug) {
-        if (slug == null || slug.trim().isEmpty()) return;
+        refreshGameConfig(context, slug, null);
+    }
+
+    /** فچ app-config با callback بعد از ذخیرهٔ مقادیر (یا شکست) روی UI thread. */
+    public static void refreshGameConfig(final Context context, final String slug,
+                                         final Runnable onDone) {
+        if (slug == null || slug.trim().isEmpty()) {
+            runCallback(onDone);
+            return;
+        }
         final String base = siteUrl(context).trim().isEmpty() ? safeString(context, R.string.ps1_site_url).trim() : siteUrl(context).trim();
         if (base.isEmpty()) return;
         new Thread(new Runnable() {
@@ -326,7 +335,10 @@ public final class SiteConfig {
                     connection.setReadTimeout(7000);
                     connection.setRequestMethod("GET");
                     connection.setInstanceFollowRedirects(true);
-                    if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return;
+                    if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                        runCallback(onDone);
+                        return;
+                    }
                     InputStream stream = connection.getInputStream();
                     BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
                     StringBuilder body = new StringBuilder();
@@ -335,6 +347,7 @@ public final class SiteConfig {
                     reader.close();
                     JSONObject json = new JSONObject(body.toString());
                     SharedPreferences.Editor editor = prefs(context).edit();
+                    final Runnable done = onDone;
                     String dataUrl = json.optString("dataUrl", "");
                     if (!dataUrl.isEmpty()) editor.putString(KEY_DATA_URL, dataUrl);
                     String coverUrl = json.optString("coverUrl", "");
@@ -348,15 +361,16 @@ public final class SiteConfig {
                         editor.putString(KEY_ALT_MANIFEST_URL, json.optString("altManifestUrl", "").trim());
                     if (json.has("manualDataUrl"))
                         editor.putString(KEY_MANUAL_DATA_URL, json.optString("manualDataUrl", "").trim());
-                    if (json.has("updateUrl"))
-                        editor.putString(KEY_GAME_UPDATE_URL, json.optString("updateUrl", "").trim());
-                    if (json.has("updateVersion"))
-                        editor.putString(KEY_GAME_UPDATE_VERSION, json.optString("updateVersion", "").trim());
-                    if (json.has("updateForce"))
-                        editor.putBoolean(KEY_GAME_UPDATE_FORCE, json.optBoolean("updateForce", false));
+                    if (json.has("gameUpdateUrl"))
+                        editor.putString(KEY_GAME_UPDATE_URL, json.optString("gameUpdateUrl", "").trim());
+                    if (json.has("gameUpdateVersion"))
+                        editor.putString(KEY_GAME_UPDATE_VERSION, json.optString("gameUpdateVersion", "").trim());
+                    if (json.has("gameUpdateForce"))
+                        editor.putBoolean(KEY_GAME_UPDATE_FORCE, json.optBoolean("gameUpdateForce", false));
                     if (json.has("description"))
                         editor.putString(KEY_GAME_DESCRIPTION, json.optString("description", "").trim());
                     editor.putBoolean(KEY_ENCRYPTED, json.optBoolean("encrypted", false));
+                    runCallback(done);
                     editor.apply();
                 } catch (Exception e) {
                     Log.w(TAG, "Could not refresh game config: " + e.getMessage());

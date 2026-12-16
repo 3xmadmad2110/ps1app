@@ -208,7 +208,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         PreferenceManager.getDefaultSharedPreferences(this)
                 .edit().putString("Main/Language", "fa-IR").apply();
         SiteConfig.refresh(this);
-        SiteConfig.refreshGameConfig(this, getString(R.string.ps1_game_slug));
+        SiteConfig.refreshGameConfig(this, getString(R.string.ps1_game_slug),
+                () -> maybeShowAppUpdate());
         if (isAppLockedToBazaar() && !isInstalledFromBazaar() && !isDeviceUnlocked()) {
             showBazaarLockDialog();
             return;
@@ -2502,9 +2503,10 @@ public class GameLauncherActivity extends AppCompatActivity {
             if (panel == null || settings == null || panel.findViewWithTag("ps1_update_btn") != null)
                 return;
             String ver = SiteConfig.gameUpdateVersion(this).trim();
+            String verTxt = ver.isEmpty() ? "نسخه جدید" : "نسخه جدید (" + ver + ")";
             Button ub = new Button(this);
             ub.setTag("ps1_update_btn");
-            ub.setText("⬇ آپدیت نسخه جدید (" + ver + ")");
+            ub.setText("⬇ " + verTxt);
             ub.setAllCaps(false);
             ub.setTextColor(0xFF06231E);
             ub.setTextSize(12);
@@ -2528,9 +2530,10 @@ public class GameLauncherActivity extends AppCompatActivity {
             boolean force = pendingUpdateForced();
             if (!force && updateDeclined()) return;
             String ver = SiteConfig.gameUpdateVersion(this).trim();
+            String verTxt = ver.isEmpty() ? "نسخه جدید" : "نسخه جدید (" + ver + ")";
             AlertDialog.Builder b = new AlertDialog.Builder(this);
             b.setTitle("آپدیت در دسترس است");
-            b.setMessage("نسخه جدید (" + ver + ") آماده است."
+            b.setMessage(verTxt + " آماده است."
                     + "\nدیتا و OBB بازی دست‌نخورده می‌مانند."
                     + (force ? "\n\nبرای ادامه باید آپدیت نصب شود."
                              : "\n\nالان نصب می‌کنید؟"));
