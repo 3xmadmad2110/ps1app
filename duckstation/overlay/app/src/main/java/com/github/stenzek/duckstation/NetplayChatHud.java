@@ -337,6 +337,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         final android.content.Context ctx = getContext();
         final int active = PadStyles.indexOf(PadStyles.getActiveId(ctx));
         androidx.appcompat.app.AlertDialog.Builder b =
+                new androidx.appcompat.app.AlertDialog.Builder(ctx);
         b.setTitle(R.string.ps1_pad_pick_title);
 
         final LinearLayout list = new LinearLayout(ctx);
