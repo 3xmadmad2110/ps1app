@@ -53,7 +53,11 @@ public final class PadStyles {
     public static String getActiveId(Context context) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         String id = prefs.getString(PREF_STYLE, IDS[0]);
-        if (indexOf(id) != 0 || !IDS[0].equals(id))
+        boolean valid = false;
+        for (String candidate : IDS)
+            if (candidate.equals(id))
+                valid = true;
+        if (!valid)
             id = IDS[0];
         ensureDefaults(prefs, id);
         return id;

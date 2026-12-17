@@ -356,7 +356,7 @@ public class TouchscreenControllerView extends FrameLayout {
         mButtonViews.add(buttonView);
 
         int code = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonName);
-        Log.i("TouchscreenController", String.format("%s -> %d", buttonName, code));
+        // PS1App: per-button init logging removed (was spamming logcat on every rebuild)
 
         if (code >= 0) {
             buttonView.setButtonCode(mControllerIndex, code);
@@ -378,7 +378,7 @@ public class TouchscreenControllerView extends FrameLayout {
 
         int xCode = AndroidHostInterface.getControllerAxisCode(mControllerType, axisName + "X");
         int yCode = AndroidHostInterface.getControllerAxisCode(mControllerType, axisName + "Y");
-        Log.i("TouchscreenController", String.format("%s -> %d/%d", axisName, xCode, yCode));
+        // PS1App: per-button init logging removed (was spamming logcat on every rebuild)
         if (xCode < 0 && yCode < 0)
             return false;
 
@@ -395,7 +395,7 @@ public class TouchscreenControllerView extends FrameLayout {
         int rightCode = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonPrefix + "Right");
         int upCode = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonPrefix + "Up");
         int downCode = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonPrefix + "Down");
-        Log.i("TouchscreenController", String.format("%s(ButtonAxis) -> %d,%d,%d,%d", buttonPrefix, leftCode, rightCode, upCode, downCode));
+        // PS1App: per-button init logging removed (was spamming logcat on every rebuild)
         if (leftCode < 0 && rightCode < 0 && upCode < 0 && downCode < 0)
             return false;
 
@@ -416,7 +416,7 @@ public class TouchscreenControllerView extends FrameLayout {
         int rightCode = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonPrefix + "Right");
         int upCode = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonPrefix + "Up");
         int downCode = AndroidHostInterface.getControllerButtonCode(mControllerType, buttonPrefix + "Down");
-        Log.i("TouchscreenController", String.format("%s(DPad) -> %d,%d,%d,%d", buttonPrefix, leftCode, rightCode, upCode, downCode));
+        // PS1App: per-button init logging removed (was spamming logcat on every rebuild)
         if (leftCode < 0 && rightCode < 0 && upCode < 0 && downCode < 0)
             return false;
 
@@ -450,7 +450,7 @@ public class TouchscreenControllerView extends FrameLayout {
 
     private boolean linkPointer(String buttonName) {
         mPointerButtonCode = AndroidHostInterface.getInstance().getControllerButtonCode(mControllerType, buttonName);
-        Log.i("TouchscreenController", String.format("Pointer -> %s,%d", buttonName, mPointerButtonCode));
+        // PS1App: per-button init logging removed (was spamming logcat on every rebuild)
         return (mPointerButtonCode >= 0);
     }
 
