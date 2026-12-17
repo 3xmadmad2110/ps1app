@@ -170,6 +170,19 @@
                 android:textStyle="bold" />
 
             <Button
+                android:id="@+id/ps1_btn_pad"
+                android:layout_width="308dp"
+                android:layout_height="34dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="5dp"
+                android:background="@drawable/ps1_btn_outline"
+                android:text="@string/ps1_pad_button"
+                android:textAllCaps="false"
+                android:textColor="#e8edf7"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <Button
                 android:id="@+id/ps1_btn_settings"
                 android:layout_width="308dp"
                 android:layout_height="34dp"

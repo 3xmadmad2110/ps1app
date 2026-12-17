@@ -634,22 +634,13 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         builder.setTitle(R.string.dialog_touchscreen_controller_settings);
         builder.setItems(R.array.emulation_touchscreen_menu, (dialogInterface, i) -> {
             switch (i) {
-                case 0:     // Change Type
+                case 0:     // PS1App: pick touch-pad style
                 {
-                    final String currentValue = getStringSetting("Controller1/TouchscreenControllerView", "");
-                    final String[] values = getResources().getStringArray(R.array.settings_touchscreen_controller_view_values);
-                    int currentIndex = -1;
-                    for (int k = 0; k < values.length; k++) {
-                        if (currentValue.equals(values[k])) {
-                            currentIndex = k;
-                            break;
-                        }
-                    }
-
+                    final int currentIndex = PadStyles.indexOf(PadStyles.getActiveId(this));
                     final AlertDialog.Builder subBuilder = new AlertDialog.Builder(this);
-                    subBuilder.setTitle(R.string.dialog_touchscreen_controller_type);
-                    subBuilder.setSingleChoiceItems(R.array.settings_touchscreen_controller_view_entries, currentIndex, (dialog, j) -> {
-                        setStringSetting("Controller1/TouchscreenControllerView", values[j]);
+                    subBuilder.setTitle(R.string.ps1_pad_pick_title);
+                    subBuilder.setSingleChoiceItems(PadStyles.NAMES, currentIndex, (dialog, j) -> {
+                        PadStyles.setActive(EmulationActivity.this, PadStyles.IDS[j]);
                         updateControllers();
                     });
                     subBuilder.setNegativeButton(R.string.dialog_done, (dialog, which) -> {

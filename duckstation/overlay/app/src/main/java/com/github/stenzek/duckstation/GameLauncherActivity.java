@@ -225,6 +225,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setStatus(getString(R.string.ps1_status_need_data));
         setupLauncherButtons();
         setupNetplayButton();
+        setupPadButton();
         setupUpdateUi();
         setupMenu();
         setupOverlays();
@@ -2434,6 +2435,31 @@ public class GameLauncherActivity extends AppCompatActivity {
         runOnUiThread(this::startEmulation);
     }
     /** Binds the fixed "بازی مولتی‌پلیر" button in the launcher layout (online flow). */
+    /** PS1App: touch-pad button -> pick one of several editable pad models. */
+    private void setupPadButton() {
+        View padButton = findViewById(R.id.ps1_btn_pad);
+        if (padButton == null)
+            return;
+        padButton.setOnClickListener(v -> showPadStyleDialog());
+    }
+
+    private void showPadStyleDialog() {
+        try {
+            final int currentIndex = PadStyles.indexOf(PadStyles.getActiveId(this));
+            AlertDialog.Builder b = new AlertDialog.Builder(this);
+            b.setTitle(R.string.ps1_pad_pick_title);
+            b.setMessage(R.string.ps1_pad_hint);
+            b.setSingleChoiceItems(PadStyles.NAMES, currentIndex, (d, which) -> {
+                PadStyles.setActive(GameLauncherActivity.this, PadStyles.IDS[which]);
+                showToast("مدل «" + PadStyles.NAMES[which] + "» انتخاب شد");
+                d.dismiss();
+            });
+            b.setNegativeButton("بستن", null);
+            b.show();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void setupNetplayButton() {
         try {
             final Button netBtn = findViewById(R.id.ps1_btn_netplay);
