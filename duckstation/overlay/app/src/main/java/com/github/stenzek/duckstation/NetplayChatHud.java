@@ -83,13 +83,6 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         cbp.topMargin = NetplayUiKit.dpI(c, 8);
         mButtonColumn.addView(chatBtn, cbp);
 
-        // PS1App: touch-pad model picker - fixed icon at the top center
-        View padBtn = makeIcon(c, "🎮", this::openPadPicker);
-        FrameLayout.LayoutParams pbp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        pbp.topMargin = Math.round(8 * mDens);
-        addView(padBtn, pbp);
 
         // fading message pills (right of the roster column)
         mToastBox = new LinearLayout(c);
@@ -332,79 +325,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mChatPanel.setVisibility(View.VISIBLE);
     }
 
-    /** PS1App: pick one of the editable touch-pad models in-game. */
-    private void openPadPicker() {
-        final android.content.Context ctx = getContext();
-        final int active = PadStyles.indexOf(PadStyles.getActiveId(ctx));
-        androidx.appcompat.app.AlertDialog.Builder b =
-                new androidx.appcompat.app.AlertDialog.Builder(ctx);
-        b.setTitle(R.string.ps1_pad_pick_title);
-
-        final LinearLayout list = new LinearLayout(ctx);
-        list.setOrientation(LinearLayout.VERTICAL);
-        int pad = NetplayUiKit.dpI(ctx, 10);
-        list.setPadding(pad, pad, pad, pad);
-        for (int i = 0; i < PadStyles.NAMES.length; i++) {
-            final int which = i;
-            LinearLayout row = new LinearLayout(ctx);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            TextView name = NetplayUiKit.button(ctx,
-                    (i == active ? "✔ " : "") + PadStyles.NAMES[which],
-                    i == active ? NetplayUiKit.BTN_GREEN : NetplayUiKit.BTN_GHOST,
-                    v -> selectPad(ctx, which));
-            row.addView(name, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView edit = NetplayUiKit.button(ctx, "✏️", NetplayUiKit.BTN_GHOST,
-                    v -> editPad(ctx, which));
-            row.addView(edit, new LinearLayout.LayoutParams(
-                    NetplayUiKit.dpI(ctx, 52), ViewGroup.LayoutParams.WRAP_CONTENT));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0)
-                rlp.topMargin = NetplayUiKit.dpI(ctx, 6);
-            list.addView(row, rlp);
-        }
-        ScrollView sc = new ScrollView(ctx);
-        sc.addView(list);
-        b.setView(sc);
-        b.setNegativeButton("بستن", null);
-        b.show();
-    }
-
-    private void selectPad(android.content.Context ctx, int which) {
-        // PS1App: switching the pad mid-netplay rebuilds the input layer and
-        // desyncs the GGPO session (constant Desync spam + heavy lag)
-        if (ctx instanceof EmulationActivity && ((EmulationActivity) ctx).isNetplaySession()) {
-            android.widget.Toast.makeText(ctx,
-                    "در بازی آنلاین نمی‌توان مدل دسته را عوض کرد؛ از صفحه اصلی برنامه تغییر بدهید",
-                    android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        PadStyles.setActive(ctx, PadStyles.IDS[which]);
-        android.widget.Toast.makeText(ctx,
-                "مدل «" + PadStyles.NAMES[which] + "» فعال شد",
-                android.widget.Toast.LENGTH_SHORT).show();
-        if (ctx instanceof EmulationActivity)
-            ((EmulationActivity) ctx).updateControllers();
-    }
-
-    /** Pencil: select the model and drop straight into layout editing. */
-    private void editPad(android.content.Context ctx, int which) {
-        selectPad(ctx, which);
-        if (!(ctx instanceof EmulationActivity))
-            return;
-        EmulationActivity ea = (EmulationActivity) ctx;
-        if (ea.mTouchscreenController == null)
-            return;
-        android.widget.Toast.makeText(ctx,
-                "دکمه‌ها را بکشید؛ از دکمه ویرایش (بالای صفحه) می‌توانی اندازه، شفافیت و هم حذف/افزودن دکمه‌ها را تنظیم کنی"
-                        + " و در پایان «خروج از ویرایشگر» را بزن",
-                android.widget.Toast.LENGTH_LONG).show();
-        AndroidHostInterface.getInstance().pauseEmulationThread(true);
-        ea.mTouchscreenController.startLayoutEditing(
-                TouchscreenControllerView.EditMode.POSITION);
-    }
+    // PS1App: pad-model picking/editing moved to the main screen
+    // (GameLauncherActivity + PadEditorActivity) so offline and online
+    // sessions share the exact same saved layouts.
 
     private void openMembersPanel() {
         mMembersPanel.setVisibility(View.VISIBLE);

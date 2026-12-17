@@ -636,6 +636,14 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             switch (i) {
                 case 0:     // PS1App: pick touch-pad style
                 {
+                    // PS1App: switching mid-netplay desyncs the session
+                    if (isNetplaySession()) {
+                        android.widget.Toast.makeText(this,
+                                "در بازی آنلاین نمی‌توان مدل دسته را عوض کرد؛ از صفحه اصلی برنامه تغییر بدهید",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        onMenuClosed();
+                        break;
+                    }
                     final int currentIndex = PadStyles.indexOf(PadStyles.getActiveId(this));
                     final AlertDialog.Builder subBuilder = new AlertDialog.Builder(this);
                     subBuilder.setTitle(R.string.ps1_pad_pick_title);

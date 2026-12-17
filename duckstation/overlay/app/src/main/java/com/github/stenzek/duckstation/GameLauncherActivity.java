@@ -2445,15 +2445,56 @@ public class GameLauncherActivity extends AppCompatActivity {
 
     private void showPadStyleDialog() {
         try {
-            final int currentIndex = PadStyles.indexOf(PadStyles.getActiveId(this));
+            final int active = PadStyles.indexOf(PadStyles.getActiveId(this));
             AlertDialog.Builder b = new AlertDialog.Builder(this);
             b.setTitle(R.string.ps1_pad_pick_title);
-            b.setMessage(R.string.ps1_pad_hint);
-            b.setSingleChoiceItems(PadStyles.NAMES, currentIndex, (d, which) -> {
-                PadStyles.setActive(GameLauncherActivity.this, PadStyles.IDS[which]);
-                showToast("مدل «" + PadStyles.NAMES[which] + "» انتخاب شد");
-                d.dismiss();
-            });
+
+            LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            int pad = Math.round(10 * getResources().getDisplayMetrics().density);
+            list.setPadding(pad, pad, pad, pad);
+            for (int st = 0; st < PadStyles.NAMES.length; st++) {
+                final int which = st;
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                TextView name = new TextView(this);
+                name.setText((st == active ? "✔ " : "") + PadStyles.NAMES[which]);
+                name.setTextColor(st == active ? 0xFF22c55e : 0xFFe8edf7);
+                name.setTextSize(15);
+                name.setTypeface(null, android.graphics.Typeface.BOLD);
+                name.setPadding(pad, Math.round(pad * 0.9f), pad, Math.round(pad * 0.9f));
+                name.setOnClickListener(v -> {
+                    PadStyles.setActive(GameLauncherActivity.this, PadStyles.IDS[which]);
+                    showToast("مدل «" + PadStyles.NAMES[which] + "» انتخاب شد");
+                });
+                row.addView(name, new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                TextView edit = new TextView(this);
+                edit.setText("✏ ویرایش");
+                edit.setTextColor(0xFFfbbf24);
+                edit.setTextSize(14);
+                edit.setTypeface(null, android.graphics.Typeface.BOLD);
+                edit.setPadding(pad, Math.round(pad * 0.9f), pad, Math.round(pad * 0.9f));
+                edit.setOnClickListener(v -> {
+                    Intent i = new Intent(GameLauncherActivity.this, PadEditorActivity.class);
+                    i.putExtra("style", which);
+                    startActivity(i);
+                });
+                row.addView(edit, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                if (st > 0) {
+                    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    rlp.topMargin = Math.round(6 * getResources().getDisplayMetrics().density);
+                    list.addView(row, rlp);
+                } else {
+                    list.addView(row);
+                }
+            }
+            android.widget.ScrollView sc = new android.widget.ScrollView(this);
+            sc.addView(list);
+            b.setView(sc);
             b.setNegativeButton("بستن", null);
             b.show();
         } catch (Throwable ignored) {
