@@ -373,6 +373,14 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     }
 
     private void selectPad(android.content.Context ctx, int which) {
+        // PS1App: switching the pad mid-netplay rebuilds the input layer and
+        // desyncs the GGPO session (constant Desync spam + heavy lag)
+        if (ctx instanceof EmulationActivity && ((EmulationActivity) ctx).isNetplaySession()) {
+            android.widget.Toast.makeText(ctx,
+                    "در بازی آنلاین نمی‌توان مدل دسته را عوض کرد؛ از صفحه اصلی برنامه تغییر بدهید",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         PadStyles.setActive(ctx, PadStyles.IDS[which]);
         android.widget.Toast.makeText(ctx,
                 "مدل «" + PadStyles.NAMES[which] + "» فعال شد",
