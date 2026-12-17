@@ -2523,6 +2523,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     // PS1App: in-app update — replaces only the APK. The game data (OBB) and
     // BIOS are never touched, so every app version stays compatible with the
     // already-downloaded data.
+    // PS1App: guard so a completed download only triggers one install attempt
+    private boolean mInstallLaunched;
     private final android.content.BroadcastReceiver updateReceiver = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(android.content.Context context, Intent intent) {
@@ -2556,6 +2558,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         try {
             registerReceiver(updateReceiver,
                     new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+            registerReceiver(installReceiver,
+                    new android.content.IntentFilter(INSTALL_RESULT_ACTION));
         } catch (Throwable ignored) {
         }
         addUpdateButtonIfAvailable();
@@ -2628,8 +2632,10 @@ public class GameLauncherActivity extends AppCompatActivity {
             req.setTitle("farsipsx — آپدیت بازی");
             req.setDescription("دانلود نسخه جدید — دیتا حفظ می‌شود");
             req.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,
-                    "farsipsx-update.apk");
+            // PS1App: keep the APK in app-private storage - Play Protect
+            // heuristics flag apps that drop installable APKs into the
+            // shared Downloads folder
+            req.setDestinationInExternalFilesDir(this, null, "update.apk");
             long id = dm.enqueue(req);
             getSharedPreferences("farsipsx_update", MODE_PRIVATE).edit().putLong("dl_id", id).apply();
             android.widget.Toast.makeText(this, "دانلود آپدیت شروع شد", android.widget.Toast.LENGTH_SHORT).show();
@@ -2637,17 +2643,111 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
     }
     private void openUpdateApk(long id) {
+        if (mInstallLaunched)
+            return;
+        mInstallLaunched = true;
         try {
             android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
             android.net.Uri uri = dm.getUriForDownloadedFile(id);
-            if (uri == null) return;
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Throwable ignored) {
+            if (uri == null)
+                return;
+
+            // copy into app-private storage first (see startUpdateDownload)
+            java.io.File apk = new java.io.File(getExternalFilesDir(null), "update.apk");
+            java.io.InputStream in = getContentResolver().openInputStream(uri);
+            java.io.OutputStream out = new java.io.FileOutputStream(apk);
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0)
+                out.write(buf, 0, n);
+            out.flush();
+            out.close();
+            in.close();
+
+            // remove the stale APK from the shared Downloads folder written
+            // by older app versions (a known Play Protect trigger)
+            try {
+                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS), "farsipsx-update.apk").delete();
+            } catch (Throwable ignored) {
+            }
+
+            installUpdateFile(apk);
+        } catch (Throwable ex) {
+            mInstallLaunched = false;
         }
     }
+
+    /** PS1App: session-based install (no ACTION_VIEW package-archive). */
+    private void installUpdateFile(java.io.File apk) {
+        try {
+            android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
+            android.content.pm.PackageInstaller.SessionParams params =
+                    new android.content.pm.PackageInstaller.SessionParams(
+                            android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            int sessionId = pi.createSession(params);
+            android.content.pm.PackageInstaller.Session session = pi.openSession(sessionId);
+            try {
+                java.io.InputStream in = new java.io.FileInputStream(apk);
+                java.io.OutputStream out = session.openWrite("farsipsx_update", 0, apk.length());
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0)
+                    out.write(buf, 0, n);
+                session.fsync(out);
+                out.close();
+                in.close();
+            } catch (Throwable ex) {
+                try { session.abandon(); } catch (Throwable ignored) { }
+                throw ex;
+            }
+
+            android.content.Intent confirm = new android.content.Intent(INSTALL_RESULT_ACTION);
+            confirm.setPackage(getPackageName());
+            android.app.PendingIntent pint = android.app.PendingIntent.getBroadcast(this, sessionId,
+                    confirm,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                            | android.app.PendingIntent.FLAG_MUTABLE);
+            session.commit(pint.getIntentSender());
+            session.close();
+        } catch (Throwable ex) {
+            mInstallLaunched = false;
+            android.widget.Toast.makeText(this, "نصب آپدیت ناموفق بود",
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static final String INSTALL_RESULT_ACTION = BuildConfig.APPLICATION_ID + ".INSTALL_RESULT";
+
+    private final android.content.BroadcastReceiver installReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, android.content.Intent intent) {
+            int status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS,
+                    android.content.pm.PackageInstaller.STATUS_FAILURE);
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                android.content.Intent confirm = intent.getParcelableExtra(
+                        android.content.Intent.EXTRA_INTENT);
+                mInstallLaunched = false;
+                if (confirm != null) {
+                    confirm.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(confirm);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                return;
+            }
+            if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                try {
+                    new java.io.File(getExternalFilesDir(null), "update.apk").delete();
+                } catch (Throwable ignored) {
+                }
+            } else {
+                android.widget.Toast.makeText(context, "نصب آپدیت انجام نشد"
+                        + " (" + status + ")", android.widget.Toast.LENGTH_LONG).show();
+            }
+        }
+    };
     @Override
     protected void onResume() {
         super.onResume();
