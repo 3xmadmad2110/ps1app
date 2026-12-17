@@ -83,6 +83,13 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         cbp.topMargin = NetplayUiKit.dpI(c, 8);
         mButtonColumn.addView(chatBtn, cbp);
 
+        // PS1App: touch-pad model picker straight from the HUD
+        View padBtn = makeIcon(c, "🎮", this::openPadPicker);
+        LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pbp.topMargin = NetplayUiKit.dpI(c, 8);
+        mButtonColumn.addView(padBtn, pbp);
+
         // fading message pills (right of the roster column)
         mToastBox = new LinearLayout(c);
         mToastBox.setOrientation(LinearLayout.VERTICAL);
@@ -99,13 +106,15 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mChatPanel.addView(chatCard, cardParams(c));
         chatCard.addView(makeHead(c, "چت اتاق", () -> mChatPanel.setVisibility(View.GONE)),
                 rowParams());
+        // PS1App: quick messages + input live on TOP of the card so the
+        // keyboard / screen bottom can never hide them
+        addQuickRow(c, chatCard);
+        chatCard.addView(makeInputRow(c), rowParams());
         mList = new LinearLayout(c);
         mList.setOrientation(LinearLayout.VERTICAL);
         mScroll = new ScrollView(c);
         mScroll.addView(mList);
         chatCard.addView(mScroll, fillParams());
-        addQuickRow(c, chatCard);
-        chatCard.addView(makeInputRow(c), rowParams());
 
         // presence panel
         mMembersPanel = makePanel(c);
@@ -320,6 +329,26 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private void openChatPanel() {
         mClient = NetplayOnlineClient.get(getContext());
         mChatPanel.setVisibility(View.VISIBLE);
+    }
+
+    /** PS1App: pick one of the editable touch-pad models in-game. */
+    private void openPadPicker() {
+        final android.content.Context ctx = getContext();
+        final int idx = PadStyles.indexOf(PadStyles.getActiveId(ctx));
+        androidx.appcompat.app.AlertDialog.Builder b =
+                new androidx.appcompat.app.AlertDialog.Builder(ctx);
+        b.setTitle(R.string.ps1_pad_pick_title);
+        b.setSingleChoiceItems(PadStyles.NAMES, idx, (d, which) -> {
+            PadStyles.setActive(ctx, PadStyles.IDS[which]);
+            android.widget.Toast.makeText(ctx,
+                    "مدل «" + PadStyles.NAMES[which] + "» فعال شد",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            if (ctx instanceof EmulationActivity)
+                ((EmulationActivity) ctx).updateControllers();
+            d.dismiss();
+        });
+        b.setNegativeButton("بستن", null);
+        b.show();
     }
 
     private void openMembersPanel() {
