@@ -2485,6 +2485,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                 .getBoolean("declined_" + ver, false);
     }
     private void setupUpdateUi() {
+        android.util.Log.i("PS1Update", "setupUpdateUi: receiver + button + check");
         try {
             registerReceiver(updateReceiver,
                     new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE));
@@ -2528,6 +2529,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void maybeShowAppUpdate() {
         try {
             String url = pendingUpdateUrl();
+            android.util.Log.i("PS1Update", "maybeShowAppUpdate: url=" + (url == null ? "null" : "set") + " force=" + pendingUpdateForced() + " ver=" + SiteConfig.gameUpdateVersion(this));
             if (url == null) return;
             boolean force = pendingUpdateForced();
             if (!force && updateDeclined()) return;
@@ -2551,6 +2553,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
     }
     private void startUpdateDownload(String url) {
+        android.util.Log.i("PS1Update", "startUpdateDownload: " + url);
         try {
             android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
             android.app.DownloadManager.Request req =
