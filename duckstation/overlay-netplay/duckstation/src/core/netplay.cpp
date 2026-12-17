@@ -239,6 +239,8 @@ static void OnNetplayMessage(std::string message);
 
 static SessionState s_state = SessionState::Inactive;
 static bool send_desync_notifications = true;
+// PS1App: OSD flood guard - show at most one desync notice per ~7.5s (full detail stays in logcat)
+static u32 s_lastDesyncOsdFrame = 0;
 
 /// Enet
 struct Peer
@@ -2652,6 +2654,11 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
     case GGPOEventCode::GGPO_EVENTCODE_DESYNC:
       if (!send_desync_notifications)
         break;
+
+      // PS1App: rate-limit the OSD - a constant desync used to flood the screen
+      if (CurrentFrame() - s_lastDesyncOsdFrame < 450)
+        break;
+      s_lastDesyncOsdFrame = CurrentFrame();
 
       OnNetplayMessage(fmt::format("Desync Detected: Current Frame: {}, Desync Frame: {}, Diff: {}, L:{}, R:{}",
                                    CurrentFrame(), ev->u.desync.nFrameOfDesync,
