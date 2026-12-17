@@ -2503,20 +2503,22 @@ public class GameLauncherActivity extends AppCompatActivity {
             if (panel == null || settings == null || panel.findViewWithTag("ps1_update_btn") != null)
                 return;
             String ver = SiteConfig.gameUpdateVersion(this).trim();
-            String verTxt = ver.isEmpty() ? "نسخه جدید" : "نسخه جدید (" + ver + ")";
+            String verTxt = ver.isEmpty() ? "آپدیت نسخه جدید" : "آپدیت نسخه جدید (" + ver + ")";
             Button ub = new Button(this);
             ub.setTag("ps1_update_btn");
             ub.setText("⬇ " + verTxt);
             ub.setAllCaps(false);
             ub.setTextColor(0xFF06231E);
-            ub.setTextSize(12);
+            ub.setTextSize(13);
             ub.setTypeface(null, android.graphics.Typeface.BOLD);
             ub.setBackgroundResource(R.drawable.ps1_btn_green);
             ub.setOnClickListener(v -> startUpdateDownload(url));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    (int) (30 * getResources().getDisplayMetrics().density + 0.5f));
-            lp.topMargin = (int) (6 * getResources().getDisplayMetrics().density + 0.5f);
+            // هم‌اندازهٔ دقیق دکمهٔ تنظیمات (کپی هندسه از خودش)
+            android.widget.LinearLayout.LayoutParams slp =
+                    (android.widget.LinearLayout.LayoutParams) settings.getLayoutParams();
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    slp.width, slp.height);
+            lp.topMargin = slp.topMargin;
             int idx = panel.indexOfChild(settings) + 1;
             panel.addView(ub, idx, lp);
         } catch (Throwable ignored) {
