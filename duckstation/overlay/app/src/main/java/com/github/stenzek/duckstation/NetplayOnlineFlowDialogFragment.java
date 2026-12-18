@@ -516,6 +516,17 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         client().setListener(mListener);
         loadRememberMe();
         showScreen(Screen.GATEWAY);
+        // PS1App: coming back from a game into a still-running room -> land
+        // directly on the room screen (no fresh room_state will arrive, the
+        // client connection never dropped)
+        try {
+            org.json.JSONObject rs = client().currentRoomState();
+            if (client().isAuthed() && rs != null && rs.optBoolean("started", false)) {
+                mRoomState = rs;
+                resetTo(Screen.ROOM);
+            }
+        } catch (Throwable ignored) {
+        }
         // Animate the card (first child of mRoot is cardFrame)
         if (mRoot.getChildCount() > 0) {
             NetplayUiKit.animateIn(mRoot.getChildAt(0));
