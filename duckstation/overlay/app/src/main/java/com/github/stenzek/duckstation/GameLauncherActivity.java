@@ -2472,6 +2472,19 @@ public class GameLauncherActivity extends AppCompatActivity {
     // already-downloaded data.
     // PS1App: guard so a completed download only triggers one install attempt
     private boolean mInstallLaunched;
+    // PS1App: download progress window + polling
+    private android.app.ProgressDialog mUpdateDlg;
+    private long mUpdateDlId = -1;
+    private boolean mUpdatePolling;
+    private final Runnable mUpdatePoller = new Runnable() {
+        @Override
+        public void run() {
+            if (!mUpdatePolling)
+                return;
+            pollUpdateProgress();
+            handler.postDelayed(this, 500);
+        }
+    };
     private final android.content.BroadcastReceiver updateReceiver = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(android.content.Context context, Intent intent) {
@@ -2584,11 +2597,97 @@ public class GameLauncherActivity extends AppCompatActivity {
             // shared Downloads folder
             req.setDestinationInExternalFilesDir(this, null, "update.apk");
             long id = dm.enqueue(req);
+            mUpdateDlId = id;
             getSharedPreferences("farsipsx_update", MODE_PRIVATE).edit().putLong("dl_id", id).apply();
-            android.widget.Toast.makeText(this, "دانلود آپدیت شروع شد", android.widget.Toast.LENGTH_SHORT).show();
+            openUpdateProgressDialog();
+            startUpdatePolling();
         } catch (Throwable ignored) {
         }
     }
+    /** PS1App: in-app download window (percent + MB) while DownloadManager runs. */
+    private void openUpdateProgressDialog() {
+        closeUpdateDialog();
+        android.app.ProgressDialog dlg = new android.app.ProgressDialog(this);
+        dlg.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        dlg.setTitle("دانلود آپدیت");
+        dlg.setMessage("در حال دریافت…");
+        dlg.setMax(100);
+        dlg.setCancelable(false);
+        dlg.setButton(android.app.ProgressDialog.BUTTON_NEGATIVE, "لغو",
+                (d, w) -> cancelUpdateDownload());
+        mUpdateDlg = dlg;
+        dlg.show();
+    }
+
+    private void startUpdatePolling() {
+        stopUpdatePolling();
+        mUpdatePolling = true;
+        handler.post(mUpdatePoller);
+    }
+
+    private void stopUpdatePolling() {
+        mUpdatePolling = false;
+        handler.removeCallbacks(mUpdatePoller);
+    }
+
+    private void pollUpdateProgress() {
+        if (mUpdateDlId < 0)
+            return;
+        try {
+            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            android.database.Cursor c = dm.query(new android.app.DownloadManager.Query()
+                    .setFilterById(mUpdateDlId));
+            if (c == null)
+                return;
+            if (c.moveToFirst()) {
+                int status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                int sofar = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                int total = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                if (total > 0) {
+                    int percent = sofar * 100 / total;
+                    if (mUpdateDlg != null && mUpdateDlg.isShowing()) {
+                        mUpdateDlg.setProgress(percent);
+                        mUpdateDlg.setMessage("در حال دریافت… " + percent + "٪ ("
+                                + (sofar / 1048576) + " از " + (total / 1048576) + " مگابایت)");
+                    }
+                }
+                if (status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                    stopUpdatePolling();
+                    closeUpdateDialog();
+                    openUpdateApk(mUpdateDlId);
+                    return;
+                }
+                if (status == android.app.DownloadManager.STATUS_FAILED) {
+                    stopUpdatePolling();
+                    closeUpdateDialog();
+                    android.widget.Toast.makeText(this, "دانلود آپدیت ناموفق بود",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }
+            c.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void cancelUpdateDownload() {
+        stopUpdatePolling();
+        try {
+            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            if (mUpdateDlId >= 0)
+                dm.remove(mUpdateDlId);
+        } catch (Throwable ignored) {
+        }
+        closeUpdateDialog();
+    }
+
+    private void closeUpdateDialog() {
+        if (mUpdateDlg != null) {
+            try { mUpdateDlg.dismiss(); } catch (Throwable ignored) { }
+            mUpdateDlg = null;
+        }
+    }
+
     private void openUpdateApk(long id) {
         if (mInstallLaunched)
             return;
@@ -2923,6 +3022,8 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         try {
+            stopUpdatePolling();
+            closeUpdateDialog();
             unregisterReceiver(updateReceiver);
         } catch (Throwable ignored) {
         }
