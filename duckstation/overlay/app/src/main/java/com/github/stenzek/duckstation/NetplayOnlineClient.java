@@ -112,7 +112,7 @@ public final class NetplayOnlineClient {
     }
 
     private static final String PREFS = "NetplayOnline";
-    private static final String DEFAULT_SERVER = "188.213.196.103";
+    private static final String DEFAULT_SERVER = "95.38.233.86";
     private static final int DEFAULT_PORT = 8100;
 
     private static NetplayOnlineClient sInstance;
