@@ -2799,6 +2799,22 @@ public class GameLauncherActivity extends AppCompatActivity {
         super.onResume();
         // forced updates re-show on every return to the launcher until installed
         if (pendingUpdateForced()) maybeShowAppUpdate();
+
+        // PS1App: coming back from a netplay game while the room is still
+        // running -> land straight in that room (rejoin prompt included)
+        try {
+            NetplayOnlineClient cl = NetplayOnlineClient.peek();
+            org.json.JSONObject rs = cl == null ? null : cl.currentRoomState();
+            if (rs != null && rs.optBoolean("started", false)
+                    && getSupportFragmentManager().findFragmentByTag("NetplayFlow") == null) {
+                android.os.Bundle args = new android.os.Bundle();
+                args.putString("game", BuildConfig.GAME_NAME);
+                NetplayOnlineFlowDialogFragment flow = new NetplayOnlineFlowDialogFragment();
+                flow.setArguments(args);
+                flow.show(getSupportFragmentManager(), "NetplayFlow");
+            }
+        } catch (Throwable ignored) {
+        }
     }
     private void startEmulation() {
         File cue = cueFile();

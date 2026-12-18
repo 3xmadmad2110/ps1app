@@ -423,6 +423,15 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         // stop feeding chat/ping into a dead activity
         NetplayOnlineClient.setChatHook(null);
 
+        // PS1App: leaving a netplay game returns us to the room lobby with
+        // a rejoin prompt (seat kept; host migrates if we owned it)
+        if (mNetplaySession) {
+            try {
+                NetplayOnlineClient.get(this).exitGame();
+            } catch (Throwable ignored) {
+            }
+        }
+
         unregisterInputDeviceListener();
     }
 

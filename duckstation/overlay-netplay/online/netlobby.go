@@ -478,6 +478,8 @@ func handleLine(c *Client, line []byte) {
 		opJoin(c, m)
 	case "leave":
 		opLeave(c)
+	case "exitgame":
+		opExitGame(c)
 	case "ready":
 		opReady(c, m)
 	case "chat":
@@ -1527,6 +1529,43 @@ func opPromoteRequest(c *Client) {
 			"op": "promote_request", "from": c.User.Username, "from_display": c.User.Display,
 		})
 	}
+	r.broadcastState()
+}
+
+// opExitGame: the user closed the game but keeps the lobby connection. Their
+// seat stays, they get flagged for rejoin, and if they owned a started room
+// the host role moves to another connected player - so when they come back
+// they rejoin as a player (request: exiting players land back in the room).
+func opExitGame(c *Client) {
+	if c.Room == nil || c.Memb == nil || !c.Room.Started {
+		return
+	}
+	r := c.Room
+	if c.Memb == r.Owner {
+		newOwner := (*Member)(nil)
+		for _, x := range r.Members {
+			if x != c.Memb && x.Cl != nil && x.isPlayer() {
+				newOwner = x
+				break
+			}
+		}
+		if newOwner == nil {
+			for _, x := range r.Members {
+				if x != c.Memb && x.Cl != nil {
+					newOwner = x
+					break
+				}
+			}
+		}
+		if newOwner != nil {
+			newOwner.Ready = true
+			r.Owner = newOwner
+			roomSysMsg(r, "«"+newOwner.Display+"» میزبان جدید شد")
+			log.Printf("exitgame: host of %s moved to %s", r.Code, newOwner.Display)
+		}
+	}
+	c.Memb.NeedRejoin = true
+	roomSysMsg(r, "«"+c.User.Display+"» از بازی خارج شد و به اتاق برگشت")
 	r.broadcastState()
 }
 

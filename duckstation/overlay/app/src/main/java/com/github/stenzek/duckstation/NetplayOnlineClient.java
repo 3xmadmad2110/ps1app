@@ -117,6 +117,11 @@ public final class NetplayOnlineClient {
 
     private static NetplayOnlineClient sInstance;
 
+    /** Existing instance or null - never creates/connects. */
+    public static synchronized NetplayOnlineClient peek() {
+        return sInstance;
+    }
+
     public static synchronized NetplayOnlineClient get(Context ctx) {
         if (sInstance == null)
             sInstance = new NetplayOnlineClient(ctx.getApplicationContext());
@@ -574,6 +579,15 @@ public final class NetplayOnlineClient {
     }
 
     /** Boots back into a running game after a drop (server re-sends game_start). */
+    /** PS1App: user closed the game but stays in the lobby; keep the seat
+     *  flagged for rejoin (server migrates the host if we owned it). */
+    public void exitGame() {
+        try {
+            send(new JSONObject().put("op", "exitgame"));
+        } catch (Exception ignored) {
+        }
+    }
+
     public void rejoin() {
         try {
             send(new JSONObject().put("op", "rejoin"));
