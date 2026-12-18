@@ -41,8 +41,6 @@ public class TouchscreenControllerView extends FrameLayout {
     private int mControllerIndex;
     private String mControllerType;
     private String mViewType;
-    // PS1App: key namespace of the active pad style (see PadStyles)
-    private String mKeyPrefix = "TouchscreenController";
     private View mMainView;
     private ArrayList<TouchscreenControllerButtonView> mButtonViews = new ArrayList<>();
     private ArrayList<TouchscreenControllerAxisView> mAxisViews = new ArrayList<>();
@@ -76,19 +74,19 @@ public class TouchscreenControllerView extends FrameLayout {
     }
 
     private String getConfigKeyForXTranslation(String name) {
-        return String.format("TouchscreenController/%s/%s%sXTranslation", mKeyPrefix, name, mLayoutOrientation);
+        return String.format("TouchscreenController/%s/%s%sXTranslation", mViewType, name, mLayoutOrientation);
     }
 
     private String getConfigKeyForYTranslation(String name) {
-        return String.format("TouchscreenController/%s/%s%sYTranslation", mKeyPrefix, name, mLayoutOrientation);
+        return String.format("TouchscreenController/%s/%s%sYTranslation", mViewType, name, mLayoutOrientation);
     }
 
     private String getConfigKeyForScale(String name) {
-        return String.format("TouchscreenController/%s/%s%sScale", mKeyPrefix, name, mLayoutOrientation);
+        return String.format("TouchscreenController/%s/%s%sScale", mViewType, name, mLayoutOrientation);
     }
 
     private String getConfigKeyForVisibility(String name) {
-        return String.format("TouchscreenController/%s/%s%sVisible", mKeyPrefix, name, mLayoutOrientation);
+        return String.format("TouchscreenController/%s/%s%sVisible", mViewType, name, mLayoutOrientation);
     }
 
     private void saveSettingsForButton(String name, View view) {
@@ -196,14 +194,14 @@ public class TouchscreenControllerView extends FrameLayout {
     private void setOpacity(int opacity) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
         final SharedPreferences.Editor editor = prefs.edit();
-        editor.putInt(mKeyPrefix + "/Opacity", opacity);
+        editor.putInt("TouchscreenController/Opacity", opacity);
         editor.commit();
 
         updateOpacity();
     }
 
     private void updateOpacity() {
-        mOpacity = PreferenceManager.getDefaultSharedPreferences(getContext()).getInt(mKeyPrefix + "/Opacity", DEFAULT_OPACITY);
+        mOpacity = PreferenceManager.getDefaultSharedPreferences(getContext()).getInt("TouchscreenController/Opacity", DEFAULT_OPACITY);
 
         float alpha = (float)mOpacity / 100.0f;
         alpha = (alpha < 0.0f) ? 0.0f : ((alpha > 1.0f) ? 1.0f : alpha);
@@ -245,12 +243,6 @@ public class TouchscreenControllerView extends FrameLayout {
     public void init(int controllerIndex, String controllerType, String viewType, boolean hapticFeedback, boolean gliding) {
         mControllerIndex = controllerIndex;
         mControllerType = controllerType;
-        // PS1App: the active pad style decides the view type and owns the settings keys
-        if (!"none".equals(viewType)) {
-            String style = PadStyles.getActiveId(getContext());
-            viewType = PadStyles.viewTypeFor(style);
-            mKeyPrefix = PadStyles.keyPrefix(style);
-        }
         mViewType = viewType;        mHapticFeedback = hapticFeedback;
         mLayoutOrientation = getOrientationString();
 

@@ -346,9 +346,7 @@
     <string name="emulation_menu_patch_codes">کدهای پچ</string>
     <string name="emulation_menu_change_disc">تغییر دیسک</string>
     <string name="emulation_menu_touchscreen_controller_settings">دسته تاچ (انتخاب مدل و ویرایش)</string>
-    <string name="ps1_pad_pick_title">انتخاب مدل دسته</string>
     <string name="ps1_pad_button">دسته تاچ</string>
-    <string name="ps1_pad_hint">برای جابه‌جایی، اندازه، شفافیت و حذف دکمه‌ها، داخل بازی از منو گزینه «دسته تاچ» را بزنید. ویرایش هر مدل جداگانه ذخیره می‌شود.</string>
     <string name="emulation_menu_toggle_analog_mode">تغییر حالت آنالوگ کنترلر</string>
     <string name="emulation_menu_reset_console">راهاندازی مجدد کنسول</string>
     <string name="emulation_menu_exit_game">خروج از بازی</string>

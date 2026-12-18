@@ -634,9 +634,10 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         builder.setTitle(R.string.dialog_touchscreen_controller_settings);
         builder.setItems(R.array.emulation_touchscreen_menu, (dialogInterface, i) -> {
             switch (i) {
-                case 0:     // PS1App: pick touch-pad style
+                case 0:     // Change Type
                 {
-                    // PS1App: switching mid-netplay desyncs the session
+                    // PS1App: switching the touchscreen controller mid-netplay
+                    // rebuilds the input layer and desyncs the session
                     if (isNetplaySession()) {
                         android.widget.Toast.makeText(this,
                                 "در بازی آنلاین نمی‌توان مدل دسته را عوض کرد؛ از صفحه اصلی برنامه تغییر بدهید",
@@ -644,11 +645,20 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
                         onMenuClosed();
                         break;
                     }
-                    final int currentIndex = PadStyles.indexOf(PadStyles.getActiveId(this));
+                    final String currentValue = getStringSetting("Controller1/TouchscreenControllerView", "");
+                    final String[] values = getResources().getStringArray(R.array.settings_touchscreen_controller_view_values);
+                    int currentIndex = -1;
+                    for (int k = 0; k < values.length; k++) {
+                        if (currentValue.equals(values[k])) {
+                            currentIndex = k;
+                            break;
+                        }
+                    }
+
                     final AlertDialog.Builder subBuilder = new AlertDialog.Builder(this);
-                    subBuilder.setTitle(R.string.ps1_pad_pick_title);
-                    subBuilder.setSingleChoiceItems(PadStyles.NAMES, currentIndex, (dialog, j) -> {
-                        PadStyles.setActive(EmulationActivity.this, PadStyles.IDS[j]);
+                    subBuilder.setTitle(R.string.dialog_touchscreen_controller_type);
+                    subBuilder.setSingleChoiceItems(R.array.settings_touchscreen_controller_view_entries, currentIndex, (dialog, j) -> {
+                        setStringSetting("Controller1/TouchscreenControllerView", values[j]);
                         updateControllers();
                     });
                     subBuilder.setNegativeButton(R.string.dialog_done, (dialog, which) -> {

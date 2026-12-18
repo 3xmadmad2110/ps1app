@@ -56,12 +56,6 @@
                 android:value="com.github.stenzek.duckstation.GameLauncherActivity" />
         </activity>
         <activity
-            android:name=".PadEditorActivity"
-            android:label="ویرایش دسته تاچ"
-            android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
-            android:theme="@style/AppTheme.NoActionBar" />
-
-        <activity
             android:name=".ControllerSettingsActivity"
             android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
             android:label="@string/controller_mapping_activity_title"
