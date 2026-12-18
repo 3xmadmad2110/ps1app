@@ -312,6 +312,18 @@ public class ControllerSettingsCollectionFragment extends Fragment {
                 mSettingsCategory.addPreference(cbp);
                 parent.preferences.add(cbp);
             }
+            // PS1App: standalone touchscreen layout editor, available before the game
+            if (controllerIndex == 0) {
+                final Preference layoutEditorPreference = new Preference(getContext());
+                layoutEditorPreference.setTitle(R.string.ps1_pad_edit_layout);
+                layoutEditorPreference.setSummary(R.string.ps1_pad_edit_layout_summary);
+                layoutEditorPreference.setIconSpaceReserved(false);
+                layoutEditorPreference.setOnPreferenceClickListener(preference -> {
+                    getContext().startActivity(new android.content.Intent(getContext(), PadEditorActivity.class));
+                    return true;
+                });
+                mSettingsCategory.addPreference(layoutEditorPreference);
+            }
 
             if (controllerType.equals("AnalogController")) {
                 mSettingsCategory.addPreference(

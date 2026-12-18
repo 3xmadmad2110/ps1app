@@ -347,6 +347,8 @@
     <string name="emulation_menu_change_disc">تغییر دیسک</string>
     <string name="emulation_menu_touchscreen_controller_settings">دسته تاچ (انتخاب مدل و ویرایش)</string>
     <string name="ps1_pad_button">دسته تاچ</string>
+    <string name="ps1_pad_edit_layout">ویرایش چیدمان دسته تاچ</string>
+    <string name="ps1_pad_edit_layout_summary">جابه‌جایی، اندازه، شفافیت و حذف/افزودن دکمه‌های روی صفحه (همان ادیتور داک‌استیشن، قبل از بازی)</string>
     <string name="emulation_menu_toggle_analog_mode">تغییر حالت آنالوگ کنترلر</string>
     <string name="emulation_menu_reset_console">راهاندازی مجدد کنسول</string>
     <string name="emulation_menu_exit_game">خروج از بازی</string>
