@@ -344,6 +344,7 @@ func (r *Room) openRelay() error {
 
 func (r *Room) closeRelay() {
 	if r.conn != nil {
+		log.Printf("room %s relay closed", r.Code)
 		_ = r.conn.Close()
 		r.conn = nil
 	}
@@ -361,6 +362,11 @@ func (r *Room) relayLoop() {
 		e, ok := r.eps[key]
 		now := time.Now()
 		if !ok || now.Sub(e.last) > 8*time.Second {
+			if !ok {
+				// PS1App diagnostics: first datagram from each device - proves
+				// whether that phone can actually reach the relay over UDP
+				log.Printf("room %s relay endpoint #%d %s", r.Code, len(r.eps)+1, key)
+			}
 			e = &epEntry{addr: from, last: now}
 			r.eps[key] = e
 		} else {
@@ -1689,7 +1695,12 @@ func handleConn(conn net.Conn) {
 					roomSysMsg(r, "«"+newOwner.Display+"» میزبان جدید شد")
 				}
 			}
-			roomSysMsg(r, "«"+m.Display+"» اتصالش قطع شد")
+				if r.Started {
+			if c.User != nil {
+				log.Printf("%s disconnected mid-game from room %s", c.User.Username, r.Code)
+			}
+		}
+		roomSysMsg(r, "«"+m.Display+"» اتصالش قطع شد")
 			r.broadcastState()
 		}
 		delete(gClients, c)

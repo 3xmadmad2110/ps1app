@@ -2637,16 +2637,22 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
   {
     case GGPOEventCode::GGPO_EVENTCODE_CONNECTED_TO_PEER:
       Log_InfoPrintf("GGPO connected to player: %d", ev->u.connected.player);
+      // PS1App: connection phase status on screen
+      OnNetplayMessage("اتصال به بازیکن برقرار شد");
       break;
     case GGPOEventCode::GGPO_EVENTCODE_SYNCHRONIZING_WITH_PEER:
       Log_InfoPrintf("GGPO synchronizing with player %d: %d/%d", ev->u.synchronizing.player, ev->u.synchronizing.count,
                      ev->u.synchronizing.total);
+      OnNetplayMessage(fmt::format("در حال همگام‌سازی {}/{} تا شروع بازی…",
+                                   ev->u.synchronizing.count, ev->u.synchronizing.total));
       break;
     case GGPOEventCode::GGPO_EVENTCODE_SYNCHRONIZED_WITH_PEER:
       Log_InfoPrintf("GGPO synchronized with player: %d", ev->u.synchronized.player);
+      OnNetplayMessage("همگام‌سازی کامل شد");
       break;
     case GGPOEventCode::GGPO_EVENTCODE_RUNNING:
       Log_InfoPrintf("GGPO running");
+      OnNetplayMessage("بازی آنلاین با موفقیت شروع شد");
       break;
     case GGPOEventCode::GGPO_EVENTCODE_TIMESYNC:
       HandleTimeSyncEvent(ev->u.timesync.frames_ahead, ev->u.timesync.timeSyncPeriodInFrames);
