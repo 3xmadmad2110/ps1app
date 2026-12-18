@@ -138,6 +138,20 @@ public class ControllerSettingsCollectionFragment extends Fragment {
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.controllers_preferences, rootKey);
 
+            // PS1App: layout editor entry right on the first settings tab so it
+            // is immediately visible (not buried in the port binding lists)
+            final Preference padLayoutPreference = new Preference(getContext());
+            padLayoutPreference.setKey("ps1_pad_edit_layout");
+            padLayoutPreference.setTitle(R.string.ps1_pad_edit_layout);
+            padLayoutPreference.setSummary(R.string.ps1_pad_edit_layout_summary);
+            padLayoutPreference.setIconSpaceReserved(false);
+            padLayoutPreference.setOrder(0);
+            padLayoutPreference.setOnPreferenceClickListener(preference -> {
+                getContext().startActivity(new android.content.Intent(getContext(), PadEditorActivity.class));
+                return true;
+            });
+            getPreferenceScreen().addPreference(padLayoutPreference);
+
             final Preference multitapModePreference = getPreferenceScreen().findPreference(MULTITAP_MODE_SETTINGS_KEY);
             if (multitapModePreference != null) {
                 multitapModePreference.setOnPreferenceChangeListener((pref, newValue) -> {
