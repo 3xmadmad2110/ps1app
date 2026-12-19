@@ -239,6 +239,11 @@ public final class NetplayOnlineClient {
     private volatile String mGsIp;
     private volatile int mGsPort;
     private volatile String mGsRole;
+    private volatile String mPlayedRoom = "";
+
+    boolean playedInRoom(String code) {
+        return !code.isEmpty() && code.equals(mPlayedRoom);
+    }
     private volatile String mLastRoomPassword = "";
 
     public void setLastRoomPassword(String pass) {
@@ -525,6 +530,7 @@ public final class NetplayOnlineClient {
                            boolean spectAllowed) {
         try {
             JSONObject o = new JSONObject();
+            setLastRoomPassword(priv ? password : "");
             o.put("op", "create");
             o.put("priv", priv);
             if (priv && password != null && !password.isEmpty())
@@ -540,6 +546,7 @@ public final class NetplayOnlineClient {
     public void joinRoom(String code, String password, String role) {
         try {
             JSONObject o = new JSONObject();
+            setLastRoomPassword(password);
             o.put("op", "join");
             o.put("code", code);
             if (password != null && !password.isEmpty())
@@ -574,6 +581,38 @@ public final class NetplayOnlineClient {
     }
 
     /** Boots back into a running game after a drop (server re-sends game_start). */
+    public void exitGame() {
+        try {
+            send(new JSONObject().put("op", "exitgame"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    // Only the lobby elects the owner. Native code applies this at a frame boundary.
+    void publishGameRoster(JSONObject room) {
+        if (room == null || !room.optBoolean("started") || mGsPort <= 0) return;
+        JSONArray members = room.optJSONArray("members");
+        if (members == null) return;
+        String me = savedUsername();
+        JSONObject self = null;
+        boolean other = false;
+        for (int i = 0; i < members.length(); ++i) {
+            JSONObject m = members.optJSONObject(i);
+            if (m == null || m.optBoolean("offline") || m.optBoolean("rejoin")
+                    || !"player".equals(m.optString("role"))) continue;
+            if (me.equals(m.optString("username"))) self = m;
+            else other = true;
+        }
+        if (self == null) return;
+        boolean owner = self.optBoolean("host");
+        AndroidHostInterface hi = AndroidHostInterface.getInstance();
+        if (hi != null) {
+            hi.netplayRoomRole(mGsPort, owner, other);
+            mGsRole = owner ? "host" : "player";
+            NetplayAutoStart.setRoleLabel(owner ? "میزبان" : "مهمان");
+        }
+    }
+
     public void rejoin() {
         try {
             send(new JSONObject().put("op", "rejoin"));
@@ -791,8 +830,10 @@ public final class NetplayOnlineClient {
                     if (l != null)
                         l.onRoomState(m);
                     ChatHook hr = sChatHook;
-                    if (hr != null)
+                    if (hr != null) {
+                        publishGameRoster(m);
                         hr.onRoomState(m);
+                    }
                     break;
                 case "promote_request":
                     if (l != null)
@@ -816,6 +857,8 @@ public final class NetplayOnlineClient {
                     mGsIp = m.optString("ip", "");
                     mGsPort = m.optInt("port", 0);
                     mGsRole = m.optString("role", "player");
+                    JSONObject activeRoom = mCurrentRoom;
+                    if (activeRoom != null) mPlayedRoom = activeRoom.optString("code");
                     if (l != null)
                         l.onGameStart(mGsIp, mGsPort, mGsRole);
                     break;
@@ -826,6 +869,8 @@ public final class NetplayOnlineClient {
                     mGsIp = null;
                     mGsPort = 0;
                     mGsRole = null;
+                    mLastRoomPassword = "";
+                    if (!op.equals("left_room")) mPlayedRoom = "";
                     if (l != null) {
                         if (op.equals("kicked"))
                             l.onKicked();

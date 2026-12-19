@@ -53,6 +53,8 @@ bool JoinSession(std::string nickname, const std::string& hostname, s32 port, st
 // Online play: tells the core to announce this device's endpoint to the UDP
 // relay (netlobby) from the real ENet socket, so the relay learns our NAT
 // mapping before the first guest datagram arrives. Host side only.
+// May be called from Android's lobby thread. Consumed on the emulation thread.
+void UpdateRoomRole(int relay_port, bool owner, bool other_player);
 void SetRelayTarget(const std::string& addr, u16 port);
 
 // True while a session is active (connecting/resetting/running).

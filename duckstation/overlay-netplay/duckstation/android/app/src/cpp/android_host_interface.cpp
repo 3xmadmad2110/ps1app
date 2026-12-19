@@ -2443,6 +2443,11 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplaySetRelayTarget, jobject
   hi->NetplaySetRelayTarget(std::move(address_str), static_cast<u16>(port));
 }
 
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayRoomRole, jobject obj, jint port, jboolean owner, jboolean other)
+{
+  Netplay::UpdateRoomRole(port, owner, other);
+}
+
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayCloseSession, jobject obj)
 {
   AndroidHelpers::GetNativeClass(env, obj)->NetplayCloseSession();

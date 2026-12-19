@@ -240,10 +240,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             if (!isAdded()) return;
             mSoundManager.playGameStart();
             mLaunching = true;
-            // Host detection: the server sends role "player" for everyone (older
-            // builds), so trust the room_state's host flag first, with the role
-            // string as a fallback for newer servers.
-            boolean host = isMeHost() || "host".equals(role);
+            // game_start is authoritative; room_state may still list the previous host.
+            boolean host = "host".equals(role);
             boolean spect = !host && "spectator".equals(role);
             NetplayAutoStart.Pending p;
             if (host) {
@@ -254,7 +252,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                         8123, 1, ip, port, false);
             } else {
                 p = new NetplayAutoStart.Pending(false, spect ? "Spectator" : "Guest",
-                        ip, roomPassword(), port, 1, null, 0, spect);
+                        ip, roomPassword(), port, 1, ip, port, spect);
             }
             NetplayAutoStart.set(p);
             android.util.Log.i("NPOnline", "game_start role=" + role + " host=" + host
@@ -927,7 +925,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     String roomPassword() {
-        return mRoomPassword;
+        return client().lastRoomPassword();
     }
 
     boolean isMeHost() {

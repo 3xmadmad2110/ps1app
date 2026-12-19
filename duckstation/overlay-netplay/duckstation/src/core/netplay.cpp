@@ -107,6 +107,7 @@ static void NpDbgFile(const char* fmt, ...)
 #include "fmt/format.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bitset>
 #include <cinttypes>
 #include <cmath>
@@ -279,6 +280,20 @@ static u16 s_relay_announce_port = 0;
 static ENetAddress s_relay_announce_eaddr = {};
 static bool s_relay_announce_active = false;
 static Common::Timer s_relay_announce_timer;
+static double s_last_announce = -100.0;
+static std::atomic<int> s_room_role{0};
+static std::atomic<int> s_ping{-1};
+static bool s_swap_ports = false;
+static bool s_live_state = false;
+static bool s_waiting_for_owner = false;
+static Common::Timer s_owner_wait;
+static Common::Timer s_ping_timer;
+
+void Netplay::UpdateRoomRole(int relay_port, bool owner, bool other_player)
+{
+  if (relay_port > 0 && relay_port <= 65535)
+    s_room_role.store((relay_port << 2) | (owner ? 1 : 0) | (other_player ? 2 : 0));
+}
 
 /// GGPO
 static std::string s_local_nickname;
@@ -379,13 +394,16 @@ static void SendControlPacketToAll(const PacketWrapper<T>& pkt, bool send_to_spe
       continue;
 
     ENetPacket* pkt_to_send = enet_packet_create(pkt.pkt->data, pkt.pkt->dataLength, pkt.pkt->flags);
+    if (!pkt_to_send)
+      continue;
     const int rc = enet_peer_send(peer_to_send, ENET_CHANNEL_CONTROL, pkt_to_send);
     if (rc != 0)
     {
       Log_ErrorPrintf("enet_peer_send() to player %d failed: %d", i, rc);
-      enet_packet_destroy(pkt.pkt);
+      enet_packet_destroy(pkt_to_send);
     }
   }
+  enet_packet_destroy(pkt.pkt);
 }
 template<typename T>
 static const T* CheckReceivedPacket(s32 player_id, const ENetPacket* pkt)
@@ -461,6 +479,11 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   s_enet_host->mtu = 1200;
   NpDbgFile("NP: enet host created ok");
 
+  s_swap_ports = false;
+  s_live_state = is_hosting;
+  s_waiting_for_owner = false;
+  s_last_announce = -100.0;
+  s_num_players = 0;
   s_host_player_id = 0;
   s_local_nickname = std::move(nickname);
   s_local_delay = ldelay;
@@ -554,6 +577,10 @@ void Netplay::CloseSession()
 
   DestroyGGPOSession();
   ShutdownEnetHost();
+  s_room_role.store(0);
+  s_ping.store(-1);
+  s_relay_announce_addr.clear();
+  s_relay_announce_port = 0;
   s_relay_announce_active = false;
 
   // Restore original settings and memory cards.
@@ -752,9 +779,9 @@ void Netplay::HandleEnetEvent(const ENetEvent* event)
         CloseSessionWithError("Failed to connect to host");
         return;
       }
-      else if (s_state == SessionState::Resetting)
+      else if (s_state == SessionState::Resetting && player_id < 0 && spectator_slot < 0)
       {
-        // let the timeout deal with it
+        // Unassigned transport peer.
         Log_DevPrintf("Ignoring disconnection from %d while synchronizing", player_id);
         return;
       }
@@ -800,6 +827,11 @@ void Netplay::HandleEnetEvent(const ENetEvent* event)
       else if (event->channelID == ENET_CHANNEL_GGPO)
       {
         Log_TracePrintf("Received %zu ggpo bytes from player %d", event->packet->dataLength, player_id);
+        if (!s_ggpo)
+        {
+          enet_packet_destroy(event->packet);
+          return;
+        }
         const int rc = ggpo_handle_packet(s_ggpo, event->peer, event->packet);
         if (rc != GGPO_OK)
           Log_ErrorPrintf("Failed to process GGPO packet!");
@@ -842,22 +874,13 @@ void Netplay::PollEnet(Common::Timer::Value until_time)
 
   u64 current_time = Common::Timer::GetValue();
 
-  // Relay announce: the host's ENet socket never sends first, so the online
-  // relay cannot learn our NAT endpoint by observation. Send a tiny datagram
-  // from the REAL ENet socket on an interval until a peer connects (or give
-  // up after 60s). Function-statics match the existing debug counters above.
-  if (s_relay_announce_active && s_enet_host)
+  // Keep the relay endpoint alive while alone, including after a long match.
+  if (s_relay_announce_active && s_enet_host && s_enet_host->connectedPeers == 0)
   {
-    static double s_last_relay_announce = -100.0;
-    const double announce_now = s_relay_announce_timer.GetTimeSeconds();
-    if (s_enet_host->connectedPeers > 0 || announce_now > 60.0)
+    const double now = s_relay_announce_timer.GetTimeSeconds();
+    if (now - s_last_announce >= (now < 10.0 ? 0.4 : 5.0))
     {
-      NpDbgFile("NP: relay announce done (peers=%u t=%.1fs)", s_enet_host->connectedPeers, announce_now);
-      s_relay_announce_active = false;
-    }
-    else if (announce_now - s_last_relay_announce >= 0.4)
-    {
-      s_last_relay_announce = announce_now;
+      s_last_announce = now;
       static const char announce_payload[] = "NPOA1";
       ENetBuffer announce_buffer;
       announce_buffer.data = const_cast<char*>(announce_payload);
@@ -1295,7 +1318,13 @@ void Netplay::UpdateConnectingState()
     // too early while the host was still setting up. this gives the connection MAX_CONNECT_RETRIES tries within
     // MAX_CONNECT_TIME to establish the connection
     enet_peer_reset(s_peers[s_host_player_id].peer);
-    enet_host_connect(s_enet_host, &s_host_address, NUM_ENET_CHANNELS, static_cast<u32>(s_player_id));
+    s_peers[s_host_player_id].peer =
+      enet_host_connect(s_enet_host, &s_host_address, NUM_ENET_CHANNELS, static_cast<u32>(s_player_id));
+    if (!s_peers[s_host_player_id].peer)
+    {
+      CloseSessionWithError("Could not reconnect to host.");
+      return;
+    }
     s_last_host_connection_attempt.Reset();
   }
 
@@ -1359,7 +1388,7 @@ void Netplay::HandleMessageFromNewPeer(ENetPeer* peer, const ENetPacket* pkt)
   // Player is attempting to reconnect.
   // Hopefully both sides have disconnected completely before they reconnect.
   // If not, too bad.
-  if (msg->requested_player_id >= 0 && IsValidPlayerId(msg->requested_player_id))
+  if (msg->requested_player_id >= MAX_PLAYERS || (msg->requested_player_id >= 0 && IsValidPlayerId(msg->requested_player_id)))
   {
     Log_ErrorPrintf("Player ID %d is already in use, rejecting connection.", msg->requested_player_id);
     response->result = JoinResponseMessage::Result::PlayerIDInUse;
@@ -1476,10 +1505,19 @@ void Netplay::HandleJoinResponseMessage(s32 player_id, const ENetPacket* pkt)
   }
 
   const JoinResponseMessage* msg = CheckReceivedPacket<JoinResponseMessage>(player_id, pkt);
+  if (!msg)
+    return;
   if (msg->result != JoinResponseMessage::Result::Success)
   {
     CloseSessionWithError(
       fmt::format("Connection rejected by server with error code {}", static_cast<u32>(msg->result)));
+    return;
+  }
+
+  if ((!s_local_spectating && (msg->player_id <= 0 || msg->player_id >= MAX_PLAYERS)) ||
+      (s_local_spectating && (msg->player_id <= MAX_PLAYERS || msg->player_id > MAX_PLAYERS + MAX_SPECTATORS)))
+  {
+    CloseSessionWithError("Invalid player assignment.");
     return;
   }
 
@@ -1522,12 +1560,58 @@ void Netplay::HandlePeerDisconnectionAsHost(s32 player_id)
   DropPlayer(player_id, DropPlayerReason::DisconnectedFromHost);
 }
 
+// UDP close and the lobby election can arrive in either order. Never elect
+// ourselves on a network timeout alone or restart the emulated game.
+static bool AwaitRoomOwner()
+{
+  if (!s_live_state || !s_relay_announce_port || s_local_spectating || IsHost())
+    return false;
+  if (!s_waiting_for_owner)
+  {
+    s_waiting_for_owner = true;
+    s_owner_wait.Reset();
+    DestroyGGPOSession();
+    SetSessionState(SessionState::Resetting);
+    NpDbgFile("MIGRATE waiting for lobby");
+  }
+  return true;
+}
+
+static void TakeOverRunningGame()
+{
+  static_assert(MAX_PLAYERS == 2, "Two-player relay handoff");
+  DestroyGGPOSession();
+  // Keep this UDP socket and its NAT mapping. Remove only old ENet peers.
+  for (size_t i = 0; i < s_enet_host->peerCount; ++i)
+    enet_peer_reset(&s_enet_host->peers[i]);
+  s_peers = {};
+  s_spectators = {};
+  s_num_spectators = 0;
+  s_num_players = 1;
+  s_swap_ports = !s_swap_ports;
+  s_player_id = s_host_player_id = 0;
+  s_peers[0].nickname = s_local_nickname;
+  s_reset_players.reset();
+  s_reset_players.set(0);
+  s_reset_spectators.reset();
+  s_waiting_for_owner = false;
+  s_relay_announce_eaddr = s_host_address;
+  s_last_announce = -100.0;
+  s_relay_announce_timer.Reset();
+  s_relay_announce_active = true;
+  CreateGGPOSession();
+  SetSessionState(SessionState::Running);
+  NpDbgFile("MIGRATE host active pad=%d", int(s_swap_ports));
+  OnNetplayMessage("شما میزبان جدید بازی هستید");
+}
+
 void Netplay::HandlePeerDisconnectionAsNonHost(s32 player_id)
 {
   Log_InfoPrintf("Lost connection with player %d", player_id);
   if (player_id == s_host_player_id)
   {
-    CloseSessionWithError("Lost connection to host");
+    if (!AwaitRoomOwner())
+      CloseSessionWithError("Lost connection to host");
     return;
   }
 
@@ -1558,6 +1642,17 @@ void Netplay::Reset()
 
   Log_VerbosePrintf("Resetting...");
 
+  // No remote copy to synchronize. Keep the emulator and controller
+  // mapping intact while the other seat is empty.
+  if (s_num_players == 1 && s_num_spectators == 0)
+  {
+    DestroyGGPOSession();
+    CreateGGPOSession();
+    SetSessionState(SessionState::Running);
+    s_last_announce = -100.0;
+    return;
+  }
+
   // Use the current system state, whatever that is.
   GrowableMemoryByteStream state(nullptr, System::MAX_SAVE_STATE_SIZE);
   if (!System::SaveState(&state, 0))
@@ -1584,7 +1679,7 @@ void Netplay::Reset()
       continue;
     }
 
-    header.players[i].controller_port = static_cast<s16>(i);
+    header.players[i].controller_port = static_cast<s16>(i ^ int(s_swap_ports));
     StringUtil::Strlcpy(header.players[i].nickname, s_peers[i].nickname, std::size(header.players[i].nickname));
 
     if (i == s_player_id)
@@ -1665,7 +1760,8 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
   const auto* decoded = NetplaySync::Decode(pkt->data + sizeof(ResetMessage),
                                             pkt->dataLength - sizeof(ResetMessage), msg->state_data_size,
                                             System::MAX_SAVE_STATE_SIZE, storage);
-  if (!decoded || msg->header.size != pkt->dataLength)
+  if (!decoded || msg->header.size != pkt->dataLength || msg->num_players > MAX_PLAYERS ||
+      msg->num_players < (s_local_spectating ? 1 : 2) || s_player_id < 0)
   {
     NpDbgFile("SYNC invalid state cookie=%u", msg->cookie);
     CloseSessionWithError("Invalid synchronization payload.");
@@ -1753,6 +1849,8 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
   }
 
   SetSessionState(SessionState::Resetting);
+  s_swap_ports = (msg->players[0].controller_port == 1);
+  s_live_state = true;
   s_reset_cookie = msg->cookie;
   s_reset_players.reset();
   s_reset_spectators.reset();
@@ -1774,7 +1872,7 @@ void Netplay::HandleResetCompleteMessage(s32 player_id, const ENetPacket* pkt)
   if (!msg)
     return;
 
-  if (s_state != SessionState::Resetting || player_id == s_host_player_id)
+  if (s_state != SessionState::Resetting || player_id == s_host_player_id || player_id < 0 || player_id == MAX_PLAYERS || player_id > MAX_PLAYERS + MAX_SPECTATORS)
   {
     Log_ErrorPrintf("Received unexpected reset complete from player %d", player_id);
     return;
@@ -1988,7 +2086,9 @@ void Netplay::HandleDropPlayerMessage(s32 player_id, const ENetPacket* pkt)
     return;
   }
 
-  DropPlayer(player_id, msg->reason);
+  if (msg->player_id >= 0 && msg->player_id < MAX_PLAYERS && msg->player_id != s_player_id &&
+      msg->player_id != s_host_player_id && s_peers[msg->player_id].peer)
+    DropPlayer(msg->player_id, msg->reason);
 }
 
 void Netplay::HandleCloseSessionMessage(s32 player_id, const ENetPacket* pkt)
@@ -1997,6 +2097,8 @@ void Netplay::HandleCloseSessionMessage(s32 player_id, const ENetPacket* pkt)
   if (!msg)
     return;
 
+  if (player_id != s_host_player_id || AwaitRoomOwner())
+    return;
   g_host_interface->ReportMessage(std::string(msg->ReasonToString()).c_str());
   RequestCloseSession(msg->reason);
 }
@@ -2309,7 +2411,8 @@ void Netplay::GenerateChecksumForFrame(int* checksum, int frame, unsigned char* 
 s32 Netplay::CurrentFrame()
 {
   s32 current = -1;
-  ggpo_get_current_frame(s_ggpo, current);
+  if (s_ggpo)
+    ggpo_get_current_frame(s_ggpo, current);
   return current;
 }
 
@@ -2358,9 +2461,7 @@ GGPOErrorCode Netplay::AddLocalInput(Netplay::Input input)
 
 s32 Netplay::GetPing()
 {
-  const int handle = s_local_handle == 1 ? 2 : 1;
-  ggpo_get_network_stats(s_ggpo, handle, &s_last_net_stats);
-  return s_last_net_stats.network.ping;
+  return s_ping.load();
 }
 
 u32 Netplay::GetMaxPrediction()
@@ -2382,7 +2483,7 @@ void Netplay::SetInputs(Netplay::Input inputs[2])
     if (!cont)
       continue;
 
-    std::bitset<sizeof(u32) * 8> button_bits(inputs[i].button_data);
+    std::bitset<sizeof(u32) * 8> button_bits(inputs[i ^ unsigned(s_swap_ports)].button_data);
     for (u32 j = 0; j < (u32)DigitalController::Button::Count; j++)
       cont->SetButtonState(static_cast<s32>(j), button_bits.test(j));
   }
@@ -2446,6 +2547,33 @@ bool Netplay::JoinSession(std::string nickname, const std::string& hostname, s32
 
 void Netplay::RunFrame()
 {
+  // Consume the roster only at a frame boundary, outside GGPO callbacks.
+  const int role = s_room_role.load();
+  if (IsActive() && s_live_state && !s_local_spectating && s_relay_announce_port &&
+      (role >> 2) == s_relay_announce_port && (role & 1))
+  {
+    if (!IsHost())
+      TakeOverRunningGame();
+    else if (!(role & 2) && s_peers[1].peer)
+      HandlePeerDisconnectionAsHost(1);
+  }
+  if (s_waiting_for_owner && IsActive())
+  {
+    if (s_owner_wait.GetTimeSeconds() >= MAX_CONNECT_TIME)
+      CloseSessionWithError("Timed out waiting for lobby host handoff.");
+    else
+      PollEnet(Common::Timer::GetValue() + Common::Timer::ConvertMillisecondsToValue(16));
+    return;
+  }
+  if (!s_ggpo || s_num_players < 2 || s_local_spectating)
+    s_ping.store(-1);
+  else if (s_ping_timer.GetTimeSeconds() >= 0.5)
+  {
+    const int handle = s_local_handle == 1 ? 2 : 1;
+    if (ggpo_get_network_stats(s_ggpo, handle, &s_last_net_stats) == GGPO_OK)
+      s_ping.store(s_last_net_stats.network.ping);
+    s_ping_timer.Reset();
+  }
   static u32 s_dbg_rf = 0;
   const bool dbg = (s_dbg_rf < 400) && IsActive();
   if (IsActive())

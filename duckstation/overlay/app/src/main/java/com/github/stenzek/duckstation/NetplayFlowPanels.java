@@ -564,8 +564,10 @@ final class NetplayFlowPanels {
         card.addView(info, marginTop(c, 4));
 
         TextView join;
-        if (started) {
-            // spectators are disabled for now: a running room is join-free
+        if (started && players < capacity && f.client().playedInRoom(code)) {
+            join = NetplayUiKit.button(c, "بازگشت به بازی", NetplayUiKit.BTN_GREEN,
+                    v -> joinPrompt(f, r, "player"));
+        } else if (started) {
             join = NetplayUiKit.button(c, "بازی در حال اجراست…", NetplayUiKit.BTN_GHOST, v -> { });
             join.setEnabled(false);
         } else {
@@ -717,11 +719,22 @@ final class NetplayFlowPanels {
         p.addView(f.mMemberActions, marginTop(c, 8));
 
         // rejoin: this device dropped from a running game and came back
-        if (f.isMyRejoin()) {
+        { // The exit acknowledgement may arrive after the room view is built.
             TextView rejoin = NetplayUiKit.button(c, "پیوستن مجدد", NetplayUiKit.BTN_GREEN, v -> {
+                if (f.mRoomState != null && f.mRoomState.optBoolean("priv")
+                        && f.client().lastRoomPassword().isEmpty()) {
+                    f.showMini("اتاق خصوصی", "رمز اتاق را وارد کن:", null, "بازگشت", () -> {
+                        if (f.mMiniInput == null) return;
+                        f.client().setLastRoomPassword(f.mMiniInput.getText().toString());
+                        f.client().rejoin();
+                        f.showLoading(true);
+                    }, "انصراف", null);
+                    return;
+                }
                 f.client().rejoin();
                 f.showLoading(true);
             });
+            rejoin.setVisibility(f.isMyRejoin() ? View.VISIBLE : View.GONE);
             f.mReEnterBtn = rejoin;
             p.addView(rejoin, marginTop(c, 10));
         }

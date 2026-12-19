@@ -409,6 +409,11 @@ public class NetplayDialogFragment extends DialogFragment {
     }
 
     private void closeSession() {
+        if (getActivity() instanceof EmulationActivity &&
+                ((EmulationActivity)getActivity()).isOnlineGame()) {
+            getActivity().finish();
+            return;
+        }
         final AndroidHostInterface hi = AndroidHostInterface.getInstance();
         if (hi != null)
             hi.netplayCloseSession();

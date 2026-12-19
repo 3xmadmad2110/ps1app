@@ -162,10 +162,46 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
      * running: the host starts the GGPO session, the guest joins it. Both are
      * retried for a while, since the other side may still be booting.
      */
+    public boolean isOnlineGame() { return mOnlineGame; }
+
+    private volatile boolean mOnlineGame;
+    private volatile boolean mStopNetplayStart;
+
+    // A disconnected device must return to the existing seat, not keep
+    // playing an offline copy after the other device has taken over.
+    private void watchOnlineSession() {
+        if (mStopNetplayStart || isDestroyed() || isFinishing() || !mOnlineGame) return;
+        NetplayOnlineClient c = NetplayOnlineClient.get(this);
+        org.json.JSONObject room = c.currentRoomState();
+        if (room == null || !room.optBoolean("started")) {
+            mOnlineGame = false;
+            finish();
+            return;
+        }
+        org.json.JSONArray ms = room.optJSONArray("members");
+        if (ms != null) {
+            for (int i = 0; i < ms.length(); ++i) {
+                org.json.JSONObject m = ms.optJSONObject(i);
+                if (m != null && c.savedUsername().equals(m.optString("username")) && m.optBoolean("rejoin")) {
+                    mOnlineGame = false; // already flagged by the server
+                    finish();
+                    return;
+                }
+            }
+        }
+        AndroidHostInterface hi = AndroidHostInterface.getInstance();
+        if (hi == null || !hi.netplayIsActive()) {
+            finish();
+            return;
+        }
+        getWindow().getDecorView().postDelayed(this::watchOnlineSession, 1000);
+    }
+
     private void maybeAutoStartNetplay() {
         final NetplayAutoStart.Pending pending = NetplayAutoStart.consume();
         if (pending == null)
             return;
+        mOnlineGame = pending.relayAddr != null && pending.relayPort > 0;
         final AndroidHostInterface hi = AndroidHostInterface.getInstance();
         if (hi == null) {
             // keep the request alive so a later emulation start can consume it
@@ -181,14 +217,22 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             NetplayAutoStart.setRoleLabel(pending.host ? "میزبان" : (pending.spectator ? "تماشاگر" : "مهمان"));
             boolean ok = false;
             for (int attempt = 0; attempt < 10 && !ok; attempt++) {
+                if (mStopNetplayStart || isFinishing() || isDestroyed()) return;
+                if (mOnlineGame)
+                    hi.netplaySetRelayTarget(pending.relayAddr, pending.relayPort);
                 if (pending.host) {
-                    if (pending.relayAddr != null && !pending.relayAddr.isEmpty())
-                        hi.netplaySetRelayTarget(pending.relayAddr, pending.relayPort);
                     ok = hi.netplayHostSession(pending.nickname, pending.port, pending.password,
                             pending.inputDelay);
                 } else {
                     ok = hi.netplayJoinSession(pending.nickname, pending.address, pending.port,
                             pending.password, pending.inputDelay, pending.spectator);
+                }
+                if (ok && mOnlineGame && !mStopNetplayStart) {
+                    runOnUiThread(() -> {
+                        if (mStopNetplayStart) return;
+                        NetplayOnlineClient c = NetplayOnlineClient.get(this);
+                        c.publishGameRoster(c.currentRoomState());
+                    });
                 }
                 if (!ok) {
                     try {
@@ -197,6 +241,10 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
                         return;
                     }
                 }
+            }
+            if (mOnlineGame && !mStopNetplayStart) {
+                if (ok) runOnUiThread(this::watchOnlineSession);
+                else runOnUiThread(this::finish);
             }
         }, "NetplayAutoStart").start();
     }
@@ -398,6 +446,9 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
 
     @Override
     protected void onDestroy() {
+        mStopNetplayStart = true;
+        if (mOnlineGame && !isChangingConfigurations())
+            NetplayOnlineClient.get(this).exitGame();
         super.onDestroy();
         Log.i("EmulationActivity", "OnStop");
         if (mEmulationThread != null) {
