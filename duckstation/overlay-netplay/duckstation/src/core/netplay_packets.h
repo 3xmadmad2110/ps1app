@@ -128,6 +128,7 @@ struct JoinRequestMessage
   {
     Player,
     Spectator,
+    PlayerZlib, // Legacy hosts treat non-spectator modes as players.
   };
 
   ControlMessageHeader header;
@@ -199,7 +200,7 @@ struct ResetMessage
   s32 num_players;
   PlayerAddress players[MAX_PLAYERS];
   u32 state_data_size;
-  // state_data_size bytes of state data follows
+  // Uncompressed length. PlayerZlib may receive a shorter compressed payload.
 
   static ControlMessage MessageType() { return ControlMessage::Reset; }
 };

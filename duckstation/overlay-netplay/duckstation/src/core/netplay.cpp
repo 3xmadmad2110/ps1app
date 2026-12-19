@@ -117,6 +117,7 @@ static void NpDbgFile(const char* fmt, ...)
 #include <memory>
 
 #include "xxhash.h"
+#include "netplay_sync.h"
 Log_SetChannel(Netplay);
 
 #ifdef _WIN32
@@ -138,6 +139,8 @@ struct Input
 
 // TODO: Might be a bit generous... should we move this to config?
 static constexpr float MAX_CONNECT_TIME = 30.0f;
+// Bulk state transfer has a separate deadline from initial connection.
+static constexpr float MAX_SYNC_TIME = 90.0f;
 static constexpr u32 MAX_CONNECT_RETRIES = 4;
 
 static bool NpAdvFrameCb(void* ctx, int flags);
@@ -248,6 +251,7 @@ struct Peer
   ENetPeer* peer;
   std::string nickname;
   GGPOPlayerHandle ggpo_handle;
+  bool supports_zlib = false;
 };
 static ENetHost* s_enet_host = nullptr;
 static ENetAddress s_host_address;
@@ -453,6 +457,8 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
     return false;
   }
   Log_ErrorPrintf("NP-DBG: enet host created ok");
+  // Leave room for mobile tunnels without IP fragmentation.
+  s_enet_host->mtu = 1200;
   NpDbgFile("NP: enet host created ok");
 
   s_host_player_id = 0;
@@ -1203,7 +1209,7 @@ void Netplay::SendConnectRequest()
   Log_DevPrintf("Sending connect request to host with player id %d", s_player_id);
 
   auto pkt = NewControlPacket<JoinRequestMessage>();
-  pkt->mode = s_local_spectating ? JoinRequestMessage::Mode::Spectator : JoinRequestMessage::Mode::Player;
+  pkt->mode = s_local_spectating ? JoinRequestMessage::Mode::Spectator : JoinRequestMessage::Mode::PlayerZlib;
   pkt->requested_player_id = s_player_id;
   std::memset(pkt->nickname, 0, sizeof(pkt->nickname));
   std::memset(pkt->session_password, 0, sizeof(pkt->session_password));
@@ -1380,6 +1386,7 @@ void Netplay::HandleMessageFromNewPeer(ENetPeer* peer, const ENetPacket* pkt)
   // Set up their player slot.
   Assert(s_num_players < MAX_PLAYERS);
   s_peers[new_player_id].peer = peer;
+  s_peers[new_player_id].supports_zlib = (msg->mode == JoinRequestMessage::Mode::PlayerZlib);
   s_peers[new_player_id].nickname = msg->GetNickname();
   s_num_players++;
 
@@ -1479,6 +1486,7 @@ void Netplay::HandleJoinResponseMessage(s32 player_id, const ENetPacket* pkt)
   // Still need to wait for synchronization
   Log_InfoPrintf("Connected to host, we were assigned player ID %d", msg->player_id);
   s_player_id = msg->player_id;
+  s_num_players = 0; // Do not acknowledge a previous session before the new state arrives.
   SetSessionState(SessionState::Resetting);
   s_reset_players.reset();
   s_reset_spectators.reset();
@@ -1560,9 +1568,9 @@ void Netplay::Reset()
   }
 
   const u32 state_data_size = static_cast<u32>(state.GetPosition());
+  const auto packed = NetplaySync::Pack(state.GetMemoryPointer(), state_data_size);
   ResetMessage header = {};
   header.header.type = ControlMessage::Reset;
-  header.header.size = sizeof(ResetMessage) + state_data_size;
   header.state_data_size = state_data_size;
   header.cookie = ++s_reset_cookie;
 
@@ -1601,14 +1609,24 @@ void Netplay::Reset()
     if (!peer_to_send)
       continue;
 
-    ENetPacket* pkt = enet_packet_create(nullptr, sizeof(header) + state_data_size, ENET_PACKET_FLAG_RELIABLE);
+    const bool compressed = i < MAX_PLAYERS && s_peers[i].supports_zlib && !packed.empty();
+    const u32 bytes = compressed ? static_cast<u32>(packed.size()) : state_data_size;
+    header.header.size = sizeof(header) + bytes;
+    NpDbgFile("SYNC send cookie=%u raw=%u wire=%u", header.cookie, state_data_size, bytes);
+    ENetPacket* pkt = enet_packet_create(nullptr, header.header.size, ENET_PACKET_FLAG_RELIABLE);
+    if (!pkt)
+    {
+      CloseSessionWithError("Failed to allocate synchronization packet.");
+      return;
+    }
     std::memcpy(pkt->data, &header, sizeof(header));
-    std::memcpy(pkt->data + sizeof(header), state.GetMemoryPointer(), state_data_size);
-
-    // This should never fail, we get errors back later..
-    const int rc = enet_peer_send(peer_to_send, ENET_CHANNEL_CONTROL, pkt);
-    if (rc != 0)
-      Log_ErrorPrintf("enet_peer_send() for synchronization request failed: %d", rc);
+    std::memcpy(pkt->data + sizeof(header), compressed ? packed.data() : state.GetMemoryPointer(), bytes);
+    if (enet_peer_send(peer_to_send, ENET_CHANNEL_CONTROL, pkt) != 0)
+    {
+      enet_packet_destroy(pkt);
+      CloseSessionWithError("Failed to queue synchronization packet.");
+      return;
+    }
   }
 
   // Do a full state reload on the host as well, that way everything (including the GPU)
@@ -1637,13 +1655,23 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
     return;
   }
 
-  const ResetMessage* msg = reinterpret_cast<const ResetMessage*>(pkt->data);
-  if (pkt->dataLength < sizeof(ResetMessage) || pkt->dataLength < (sizeof(ResetMessage) + msg->state_data_size))
+  if (pkt->dataLength < sizeof(ResetMessage))
   {
-    CloseSessionWithError(fmt::format("Invalid synchronization request: expected {} bytes, got {} bytes",
-                                      sizeof(ResetMessage) + msg->state_data_size, pkt->dataLength));
+    CloseSessionWithError("Truncated synchronization header.");
     return;
   }
+  const ResetMessage* msg = reinterpret_cast<const ResetMessage*>(pkt->data);
+  std::vector<uint8_t> storage;
+  const auto* decoded = NetplaySync::Decode(pkt->data + sizeof(ResetMessage),
+                                            pkt->dataLength - sizeof(ResetMessage), msg->state_data_size,
+                                            System::MAX_SAVE_STATE_SIZE, storage);
+  if (!decoded || msg->header.size != pkt->dataLength)
+  {
+    NpDbgFile("SYNC invalid state cookie=%u", msg->cookie);
+    CloseSessionWithError("Invalid synchronization payload.");
+    return;
+  }
+  NpDbgFile("SYNC received cookie=%u bytes=%u", msg->cookie, msg->state_data_size);
 
   DestroyGGPOSession();
 
@@ -1701,7 +1729,7 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
     // 0.
     if (i > s_player_id)
     {
-      Log_DevPrintf("Not connecting to player %d, as they have a higher ID than us (%d)", i);
+      Log_DevPrintf("Not connecting to player %d, as they have a higher ID than us (%d)", i, s_player_id);
       continue;
     }
 
@@ -1716,9 +1744,10 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
 
   // Load state from packet.
   Log_VerbosePrintf("Loading state from host");
-  ReadOnlyMemoryByteStream stream(pkt->data + sizeof(ResetMessage), msg->state_data_size);
+  ReadOnlyMemoryByteStream stream(decoded, msg->state_data_size);
   if (!System::LoadState(&stream, true))
   {
+    NpDbgFile("SYNC load failed");
     CloseSessionWithError("Failed to load the host's game state.");
     return;
   }
@@ -1769,6 +1798,7 @@ void Netplay::HandleResetCompleteMessage(s32 player_id, const ENetPacket* pkt)
   }
 
   Log_DevPrintf("Player %d is now reset and ready", player_id);
+  NpDbgFile("SYNC acknowledged cookie=%u", msg->cookie);
   s_reset_players.set(player_id);
 }
 
@@ -1805,9 +1835,9 @@ void Netplay::UpdateResetState()
     }
 
     // connect timeout exceeded?
-    if (s_reset_start_time.GetTimeSeconds() >= MAX_CONNECT_TIME)
+    if (s_reset_start_time.GetTimeSeconds() >= MAX_SYNC_TIME)
     {
-      // TODO: this should be tweaked, maybe only drop one at a time?
+      NpDbgFile("SYNC timeout cookie=%u", s_reset_cookie);
       Log_InfoPrintf("Reset timeout, dropping any players who aren't connected");
       for (s32 i = 0; i < MAX_PLAYERS; i++)
       {
@@ -1848,12 +1878,13 @@ void Netplay::UpdateResetState()
         // now connected to all!
         Log_InfoPrintf("Connected to %d players, waiting for host...", s_num_players);
         auto pkt = NewControlPacket<ResetCompleteMessage>();
+        NpDbgFile("SYNC sending ack cookie=%u", s_reset_cookie);
         pkt->cookie = s_reset_cookie;
         SendControlPacket(s_host_player_id, pkt);
       }
     }
     // cancel ourselves if we didn't get another synchronization request from the host
-    if (s_reset_start_time.GetTimeSeconds() >= (MAX_CONNECT_TIME * 2.0f))
+    if (s_reset_start_time.GetTimeSeconds() >= (MAX_SYNC_TIME + 15.0f))
     {
       CloseSessionWithError("Failed to connect within timeout");
       return;
