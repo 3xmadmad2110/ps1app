@@ -172,6 +172,7 @@ static bool InitializeEnet();
 static void ShutdownEnetHost();
 static std::string PeerAddressString(const ENetPeer* peer);
 static void HandleEnetEvent(const ENetEvent* event);
+static bool AwaitRoomOwner();
 static void PollEnet(Common::Timer::Value until_time);
 
 // Player management
@@ -313,7 +314,13 @@ int Netplay::OnlineStats() { return s_metrics.load(); }
 void Netplay::LobbyLink(int port, int event)
 {
   if (port > 0 && port <= 65535 && event >= 1 && event <= 3)
+  {
+    // The guest verdict can reach the emulation thread before the full roster.
+    // Invalidate the previous owner bit before it can trigger a false takeover.
+    if (event == 3)
+      s_room_role.store((port << 2) | 2);
     s_link_event.store((port << 2) | event);
+  }
 }
 
 void Netplay::UpdateRoomRole(int relay_port, bool owner, bool other_player)
@@ -967,8 +974,8 @@ std::string Netplay::PeerAddressString(const ENetPeer* peer)
 
 void Netplay::HandleEnetEvent(const ENetEvent* event)
 {
-  Log_ErrorPrintf("NP-DBG: enet event type=%d", (int)event->type);
-  NpDbgFile("NP: enet event type=%d", (int)event->type);
+  if (event->type != ENET_EVENT_TYPE_RECEIVE)
+    NpDbgFile("NP: enet event type=%d", (int)event->type);
   switch (event->type)
   {
     case ENET_EVENT_TYPE_CONNECT:
@@ -989,7 +996,10 @@ void Netplay::HandleEnetEvent(const ENetEvent* event)
 
       if (s_state == SessionState::Connecting)
       {
-        CloseSessionWithError("Failed to connect to host");
+        if (event->peer != s_peers[s_host_player_id].peer)
+          return;
+        if (!AwaitRoomOwner())
+          CloseSessionWithError("Failed to connect to host");
         return;
       }
       else if (s_state == SessionState::Resetting && player_id < 0 && spectator_slot < 0)
@@ -1068,21 +1078,6 @@ void Netplay::HandleEnetEvent(const ENetEvent* event)
 
 void Netplay::PollEnet(Common::Timer::Value until_time)
 {
-  static u32 dbg_poll_count = 0;
-  if ((dbg_poll_count++ % 250) == 0)
-  {
-    Log_ErrorPrintf("NP-DBG: PollEnet alive (count=%u)", dbg_poll_count);
-    NpDbgFile("NP: PollEnet alive (count=%u)", dbg_poll_count);
-  }
-
-  static u32 s_dbg_pe = 0;
-  const bool dbg = (s_dbg_pe < 300);
-  if (dbg)
-  {
-    s_dbg_pe++;
-    NpDbgFile("PE: enter to=%.2fms", Common::Timer::ConvertValueToMilliseconds(until_time));
-  }
-
   ENetEvent event;
 
   u64 current_time = Common::Timer::GetValue();
@@ -1112,16 +1107,10 @@ void Netplay::PollEnet(Common::Timer::Value until_time)
     Assert(s_enet_host);
 
     // might need resending
-    if (dbg)
-      NpDbgFile("PE: pre-gni to=%u", enet_timeout);
     if (s_ggpo)
       ggpo_network_idle(s_ggpo);
-    if (dbg)
-      NpDbgFile("PE: pre-svc to=%u", enet_timeout);
 
     const int res = enet_host_service(s_enet_host, &event, enet_timeout);
-    if (dbg)
-      NpDbgFile("PE: post-svc res=%d", res);
     if (res > 0)
     {
       HandleEnetEvent(&event);
@@ -1140,8 +1129,6 @@ void Netplay::PollEnet(Common::Timer::Value until_time)
       break;
   }
 
-  if (dbg)
-    NpDbgFile("PE: exit");
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1264,6 +1251,10 @@ void Netplay::CreateGGPOSession()
   }
 
   ggpo_set_frame_delay(s_ggpo, s_local_handle, s_local_delay);
+  // Both peers start the repair cooldown at resume, excluding transfer time.
+  s_sync_timer.Reset();
+  s_resync_pending = false;
+  s_lastDesyncOsdFrame = 0;
   InitializeFramePacing();
   Log_ErrorPrintf("NP-DBG: CreateGGPOSession exit");
   NpDbgFile("NP: CreateGGPOSession exit");
@@ -2300,6 +2291,7 @@ void Netplay::HandleResetRequestMessage(s32 player_id, const ENetPacket* pkt)
     return;
 
   ++s_repairs;
+  NpDbgFile("SYNC peer requested repair frame=%d", int(CurrentFrame()));
   Log_InfoPrintf("Received reset request from player %d due to %s", player_id, msg->ReasonToString());
   Reset();
 }
@@ -2633,7 +2625,7 @@ void Netplay::Throttle()
     return;
 
   static u32 s_dbg_thr = 0;
-  const bool dbg = (s_dbg_thr < 400);
+  const bool dbg = (s_dbg_thr < 3);
   if (dbg)
   {
     s_dbg_thr++;
@@ -2675,6 +2667,16 @@ void Netplay::Throttle()
     if (current_time >= s_next_frame_time)
       break;
 
+    // ENet accepts whole milliseconds. Avoid repeatedly polling with zero
+    // timeout during the fractional tail of every frame.
+    const auto left = s_next_frame_time - current_time;
+    if (left < Common::Timer::ConvertMillisecondsToValue(1))
+    {
+      const auto us = static_cast<unsigned>(Common::Timer::ConvertValueToMilliseconds(left) * 1000.0);
+      if (us > 0)
+        usleep(us);
+      break;
+    }
     PollEnet(std::min(current_time + sleep_period, s_next_frame_time));
   }
 
@@ -2844,7 +2846,12 @@ static void ReconnectGuest()
 {
   DestroyGGPOSession();
   if (IsHost())
+  {
     s_host_address = s_relay_announce_eaddr;
+    // Now a guest. Preserve our physical controller if elected again before
+    // the new host finishes sending its controller map.
+    s_swap_ports = !s_swap_ports;
+  }
   else if (s_peers[s_host_player_id].peer &&
            s_peers[s_host_player_id].peer->state == ENET_PEER_STATE_CONNECTED)
     enet_peer_disconnect_now(s_peers[s_host_player_id].peer, 0);
@@ -2855,7 +2862,10 @@ static void ReconnectGuest()
   s_num_players = s_num_spectators = 0;
   s_resync_pending = false;
   s_delay_samples = 0;
-  s_relay_announce_active = s_waiting_for_owner = s_live_state = false;
+  // The last loaded state remains usable during a second outage. A fresh
+  // join still starts with s_live_state=false until the first successful load.
+  s_relay_announce_active = s_waiting_for_owner = false;
+  NpDbgFile("RECOVERY reconnect guest live=%d", int(s_live_state));
   s_player_id = -1;
   s_host_player_id = 0;
   s_peers[0].peer = enet_host_connect(s_enet_host, &s_host_address, NUM_ENET_CHANNELS, static_cast<u32>(-1));
@@ -2904,6 +2914,7 @@ void Netplay::RunFrame()
   {
     if ((link & 3) == 1 && !s_recovering)
     {
+      NpDbgFile("RECOVERY lobby lost host=%d", int(IsHost()));
       s_recovery_timer.Reset();
       s_recovering = true;
       s_checkpoint = std::make_unique<System::MemorySaveState>();
@@ -2915,6 +2926,7 @@ void Netplay::RunFrame()
     // frames. The final roster is authoritative even without a checkpoint.
     else if ((link & 3) >= 2)
     {
+      NpDbgFile("RECOVERY lobby restored role=%d", link & 3);
       s_recovering = false;
       s_resync_pending = false;
       if ((link & 3) == 2)
@@ -2967,6 +2979,7 @@ void Netplay::RunFrame()
   {
     s_resync_pending = false;
     ++s_repairs;
+    NpDbgFile("SYNC repair host=%d frame=%d", int(IsHost()), int(CurrentFrame()));
     s_sync_timer.Reset();
     OnNetplayMessage("اختلاف وضعیت شناسایی شد؛ همگام‌سازی دوباره…");
     if (IsHost())
@@ -3009,7 +3022,7 @@ void Netplay::RunFrame()
     s_ping_timer.Reset();
   }
   static u32 s_dbg_rf = 0;
-  const bool dbg = (s_dbg_rf < 400) && IsActive();
+  const bool dbg = (s_dbg_rf < 3) && IsActive();
   if (IsActive())
     s_dbg_rf++;
   if (dbg)
@@ -3155,7 +3168,7 @@ bool Netplay::NpSaveFrameCb(void* ctx, unsigned char** buffer, int* len, int* ch
 {
   (void)ctx;
   static u32 s_save_dbg_count = 0;
-  const bool save_dbg = (s_save_dbg_count < 60);
+  const bool save_dbg = (s_save_dbg_count < 3);
   if (save_dbg)
   {
     s_save_dbg_count++;

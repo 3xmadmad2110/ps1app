@@ -616,17 +616,9 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
       }
     }
 
-    if (Netplay::IsActive() || Netplay::IsClosing())
-    {
-      static u32 s_dbg_iter = 0;
-      NpDbgFile("ITER %u: locking", s_dbg_iter++);
-    }
-
     // run any events
     {
       std::unique_lock<std::mutex> lock(m_mutex);
-      if (Netplay::IsActive() || Netplay::IsClosing())
-        NpDbgFile("DRAIN: locked q=%d", (int)m_callback_queue.size());
       for (;;)
       {
         if (!m_callback_queue.empty())
@@ -636,9 +628,7 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
             auto callback = std::move(m_callback_queue.front());
             m_callback_queue.pop_front();
             lock.unlock();
-            NpDbgFile("CB: exec begin");
             callback();
-            NpDbgFile("CB: exec end");
             lock.lock();
           } while (!m_callback_queue.empty());
           m_callbacks_outstanding.store(false);
@@ -699,9 +689,7 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
         // it during netplay frames, deadlocking the emu thread.
         if (m_audio_stream)
           m_audio_stream->PauseOutput(false);
-        NpDbgFile("RF: call enter");
         Netplay::RunFrame();
-        NpDbgFile("RF: call done");
       }
       else if (System::IsRunning())
       {
@@ -751,9 +739,7 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
 
         if (Netplay::IsActive())
         {
-          NpDbgFile("THR: call enter");
           Netplay::Throttle();
-          NpDbgFile("THR: call done");
         }
         else if (m_throttler_enabled)
           System::Throttle();
