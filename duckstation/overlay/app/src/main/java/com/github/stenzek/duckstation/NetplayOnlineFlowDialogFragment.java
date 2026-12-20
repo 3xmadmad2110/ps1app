@@ -300,11 +300,12 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         // ------------------------------------------------------------ friends
         @Override
         public void onFriends(JSONObject data) {
-            if (!isAdded()) return;
+            if (!isAdded() || data == null) return;
             if (mScreen == Screen.FRIENDS && mFriendsList != null)
                 NetplayFlowPanels.renderFriends(NetplayOnlineFlowDialogFragment.this, data);
             if (data.has("incoming")) {
-                mIncomingCount = data.optInt("incoming", 0);
+                JSONArray requests = data.optJSONArray("incoming");
+                mIncomingCount = requests != null ? requests.length() : data.optInt("incoming", 0);
                 updateGatewayBadge();
             }
         }

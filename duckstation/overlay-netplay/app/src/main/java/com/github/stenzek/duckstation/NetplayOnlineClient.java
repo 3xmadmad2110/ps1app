@@ -906,6 +906,7 @@ public final class NetplayOnlineClient {
                     break;
                 }
                 case "auth_ok": {
+                    mFriends = null;
                     mAuthed = true;
                     String tk = m.optString("token", "");
                     String un = m.optString("username", "");
@@ -914,6 +915,7 @@ public final class NetplayOnlineClient {
                             .putString("display", dp).apply();
                     if (l != null)
                         l.onAuthOk(tk, un, dp);
+                    friendsList();
                     break;
                 }
                 case "auth_expired":
@@ -1034,34 +1036,26 @@ public final class NetplayOnlineClient {
                     friendsList();
                     break;
                 case "friend_update": {
-                    // merge the fresh presence into the cached snapshot
+                    // Presence can arrive before the first full list on either device.
                     JSONObject snap = mFriends;
-                    if (snap != null) {
+                    if (snap == null) break; // auth_ok already requested the snapshot
+                    JSONArray fl = snap.optJSONArray("friends");
+                    JSONObject pr = m.optJSONObject("presence");
+                    String un = m.optString("username", "");
+                    if (fl == null || pr == null || un.isEmpty() || !pr.has("state")) break;
+                    for (int i = 0; i < fl.length(); i++) {
+                        JSONObject fr = fl.optJSONObject(i);
+                        if (fr == null || !un.equals(fr.optString("username"))) continue;
+                        // The server omits room fields after a friend leaves.
                         try {
-                            JSONArray fl = snap.optJSONArray("friends");
-                            String un = m.optString("username", "");
-                            if (fl != null) {
-                                for (int i = 0; i < fl.length(); i++) {
-                                    JSONObject fr = fl.optJSONObject(i);
-                                    if (fr != null && un.equals(fr.optString("username"))) {
-                                        JSONObject pr = m.optJSONObject("presence");
-                                        if (pr != null) {
-                                            // replace presence keys in place
-                                            java.util.Iterator<String> it = pr.keys();
-                                            while (it.hasNext()) {
-                                                String k = it.next();
-                                                fr.put(k, pr.opt(k));
-                                            }
-                                        }
-                                        break;
-                                    }
-                                }
-                            }
-                        } catch (Exception ignored) {
+                            for (String key : new String[]{"state", "game", "code", "priv", "started"})
+                                fr.put(key, pr.opt(key));
+                        } catch (org.json.JSONException invalidPresence) {
+                            break;
                         }
+                        if (l != null) l.onFriends(snap);
+                        break;
                     }
-                    if (l != null)
-                        l.onFriends(mFriends);
                     break;
                 }
                 case "dm":
