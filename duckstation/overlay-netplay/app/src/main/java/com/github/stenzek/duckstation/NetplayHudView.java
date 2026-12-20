@@ -56,6 +56,17 @@ public class NetplayHudView extends View {
     private int mState = 0;
     private int mPlayers = 0;
     private int mPing = -1;
+    private int mQuality = -1, progress = -1;
+    private boolean direct;
+    private static final String[] FAILURES = {"", "تفاوت نسخهٔ بازی", "پایان مهلت اتصال",
+            "رد درخواست ورود", "دادهٔ همگام‌سازی نامعتبر", "خطای ذخیره یا بازیابی وضعیت",
+            "قطع ارتباط با میزبان", "خطای نشست بازی"};
+    private String previousPause = "";
+    private long lastWarning;
+    private NetplayOnlineClient online() {
+        return getContext() instanceof EmulationActivity && ((EmulationActivity)getContext()).isOnlineGame()
+                ? NetplayOnlineClient.get(getContext()) : null;
+    }
     private boolean mExpanded = false;
 
     // Derived metrics, updated in pollOnce()
@@ -86,6 +97,7 @@ public class NetplayHudView extends View {
 
     private void pollOnce() {
         int state = 0;
+        int failure = 0;
         boolean active = false;
         int players = 0;
         int ping = -1;
@@ -93,16 +105,39 @@ public class NetplayHudView extends View {
             final AndroidHostInterface hi = AndroidHostInterface.getInstance();
             if (hi != null) {
                 active = hi.netplayIsActive();
+                int snapshot = hi.netplayProgress();
+                failure = snapshot >>> 9;
                 if (active) {
                     state = hi.netplayGetSessionState();
                     players = hi.netplayGetConnectedPlayerCount();
                     ping = hi.netplayGetPing();
+                    mQuality = hi.netplayOnlineStats();
+                    progress = (snapshot & 255) - 1;
+                    direct = (snapshot & 256) != 0;
                 }
             }
         } catch (Throwable ignored) {
             active = false;
         }
 
+        NetplayOnlineClient client = online();
+        if (client != null) {
+            if (active && (state != mState || players != mPlayers)) {
+                mPlayers = players;
+                client.record("وضعیت " + stateLabel(state) + (ping < 0 ? "" : " • " + ping + " ms"));
+            }
+            if (!active && mActive)
+                client.record((failure > 0 && failure < FAILURES.length ? FAILURES[failure] : "پایان اتصال بازی")
+                        + (progress < 0 ? "" : " • پیشرفت " + progress + "٪")
+                        + (mPing < 0 ? "" : " • " + mPing + " ms"));
+            if (active && mQuality >= 0 && (ping >= 200 || ((mQuality >> 10)&1023) >= 50)
+                    && android.os.SystemClock.elapsedRealtime()-lastWarning > 15000) {
+                lastWarning = android.os.SystemClock.elapsedRealtime();
+                client.record("افت کیفیت • " + ping + " ms • افت بسته " + ((mQuality>>10)&1023)/10.0 + "٪");
+            }
+            if (!client.pauseBy.equals(previousPause) && !client.pauseBy.isEmpty()) mExpanded=true;
+            previousPause=client.pauseBy;
+        }
         mActive = active;
         mState = state;
         mPlayers = players;
@@ -154,8 +189,10 @@ public class NetplayHudView extends View {
         }
     }
 
-    private String stateLabel() {
-        switch (mState) {
+    private String stateLabel() { return stateLabel(mState); }
+
+    private String stateLabel(int state) {
+        switch (state) {
             case STATE_INITIALIZING:
                 return "در حال آماده‌سازی…";
             case STATE_CONNECTING:
@@ -163,7 +200,7 @@ public class NetplayHudView extends View {
             case STATE_RESETTING:
                 return "در حال همگام‌سازی…";
             case STATE_RUNNING:
-                return "در حال بازی";
+                return mPlayers < 2 ? "منتظر بازیکن دوم" : "در حال بازی";
             case STATE_CLOSING:
                 return "در حال بستن…";
             default:
@@ -193,8 +230,8 @@ public class NetplayHudView extends View {
             w = 0;
             h = 0;
         } else if (mExpanded) {
-            w = (int) (dp(196));
-            h = (int) (dp(96));
+            w = (int) (dp(260));
+            h = (int) dp(online()==null ? 114 : 170);
         } else {
             w = (int) (dp(74));
             h = (int) (dp(34));
@@ -214,7 +251,8 @@ public class NetplayHudView extends View {
         // Pill background
         mRect.set(0, 0, w, h);
         mBgPaint.setColor(Color.argb(140, 0, 0, 0));
-        canvas.drawRoundRect(mRect, h / 2f, h / 2f, mBgPaint);
+        float radius = mExpanded ? dp(16) : h / 2f;
+        canvas.drawRoundRect(mRect, radius, radius, mBgPaint);
 
         if (!mExpanded) {
             // Wi-Fi icon: base dot + up to 4 arcs, bottom-center of icon zone.
@@ -225,7 +263,7 @@ public class NetplayHudView extends View {
             // Ping text
             mTextPaint.setTextSize(dp(13));
             mTextPaint.setColor(mColor);
-            canvas.drawText(pingLabel(), iconCx + dp(28), h / 2f + dp(4.5f), mTextPaint);
+            canvas.drawText(mState == STATE_RESETTING && progress > 0 ? progress + "٪" : pingLabel(), iconCx + dp(28), h / 2f + dp(4.5f), mTextPaint);
         } else {
             // Expanded: big icon on the right (RTL), details on the left.
             final float iconCx = w - dp(22);
@@ -240,9 +278,34 @@ public class NetplayHudView extends View {
             canvas.drawText("پینگ: " + pingLabel() + "  —  بازیکن‌ها: " + mPlayers,
                     w - dp(44), dp(34), mSubTextPaint);
             mSubTextPaint.setColor(Color.argb(220, 190, 190, 200));
-            canvas.drawText("نقش: " + roleLabel(), w - dp(44), dp(51), mSubTextPaint);
+            canvas.drawText(roleLabel() + (online()==null ? "" : direct ? " • مستقیم" : " • سرور واسط"), w - dp(44), dp(51), mSubTextPaint);
             mSubTextPaint.setColor(Color.argb(160, 190, 190, 200));
-            canvas.drawText("(برای بستن لمس کن)", w - dp(44), dp(78), mSubTextPaint);
+            if (mState == STATE_RESETTING) {
+                mSubTextPaint.setColor(Color.WHITE);
+                canvas.drawText(progress > 0 ? "دریافت وضعیت بازی " + progress + "٪" : "در انتظار تأیید همگام‌سازی…",
+                        w - dp(16),dp(77),mSubTextPaint);
+            } else if (mQuality >= 0) {
+                int jitter = mQuality & 1023;
+                int loss = (mQuality >> 10) & 1023;
+                int delay = mQuality >> 20;
+                mSubTextPaint.setColor(Color.WHITE);
+                canvas.drawText("نوسان " + jitter + " ms   •   افت " + (loss / 10) + "." + (loss % 10) + "٪",
+                        w - dp(16), dp(72), mSubTextPaint);
+                canvas.drawText("تأخیر دسته " + delay + " فریم", w - dp(16), dp(94), mSubTextPaint);
+            } else {
+                canvas.drawText("در انتظار آمار اتصال…", w - dp(16), dp(80), mSubTextPaint);
+            }
+            NetplayOnlineClient c = online();
+            if (c != null) {
+                boolean incoming = !c.pauseBy.isEmpty() && !c.pauseBy.equals(c.savedUsername());
+                mSubTextPaint.setColor(0xFFFFCF78);
+                canvas.drawText(c.gamePaused ? "ادامهٔ بازی" : incoming ? "قبول توقف حریف       رد درخواست" :
+                        c.pauseBy.isEmpty() ? "درخواست توقف توافقی" : "لغو درخواست توقف",
+                        w-dp(16),dp(122),mSubTextPaint);
+                mSubTextPaint.setColor(0xFF74EDCE);
+                canvas.drawText(c.directAllowed ? "غیرفعال کردن مسیر مستقیم" : "اجازهٔ اتصال مستقیم",
+                        w-dp(16),dp(151),mSubTextPaint);
+            }
         }
     }
 
@@ -270,6 +333,18 @@ public class NetplayHudView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getAction() == MotionEvent.ACTION_UP) {
+            NetplayOnlineClient c = online();
+            if (mExpanded && c != null && event.getY() >= dp(102)) {
+                if (event.getY() >= dp(135)) {
+                    if (c.directAllowed) c.setDirect(false);
+                    else new android.app.AlertDialog.Builder(getContext()).setTitle("اتصال مستقیم")
+                        .setMessage("در صورت موافقت هر دو بازیکن، نشانی اینترنتی شما برای حریف قابل مشاهده است. مسیر سریع‌تر به‌طور خودکار انتخاب می‌شود.")
+                        .setNegativeButton("انصراف",null).setPositiveButton("موافقم",(dlg,which)->c.setDirect(true)).show();
+                } else if (c.gamePaused || c.pauseBy.equals(c.savedUsername())) c.pause("cancel");
+                else if (c.pauseBy.isEmpty()) c.pause("request");
+                else c.pause(event.getX()>getWidth()/2f ? "accept" : "cancel");
+                return true;
+            }
             // second tap while expanded: hand over to the in-game chat overlay
             if (mExpanded && mSecondTap != null) {
                 mExpanded = false;

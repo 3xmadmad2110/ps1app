@@ -126,10 +126,9 @@ public final class NetplayOnlineClient {
     private final Context mCtx;
     private final Handler mMain = new Handler(Looper.getMainLooper());
 
-    private Socket mSocket;
-    private BufferedWriter mWriter;
-    private final Object mWriteLock = new Object();
-    private final java.util.List<JSONObject> mPendingSends = new java.util.ArrayList<>();
+    private volatile Socket mSocket;
+    private java.util.concurrent.BlockingQueue<JSONObject> mSendQueue =
+            new java.util.concurrent.LinkedBlockingQueue<>(64);
     private volatile Listener mListener;
 
     /** In-game chat hook: receives room chat while the netplay dialog is closed. */
@@ -145,19 +144,153 @@ public final class NetplayOnlineClient {
 
     public static void setChatHook(ChatHook h) {
         sChatHook = h;
+        if (sInstance != null) {
+            NetplayOnlineClient c = sInstance;
+            if (h == null) {
+                c.mRecoverSince = 0;
+                c.directAllowed = false;
+                c.routeKey = "";
+                c.pauseBy = "";
+                c.gamePaused = false;
+            } else if (c.mGsPort > 0) c.features();
+        }
     }
     private volatile boolean mWantConnected = false;
+    boolean gamePaused, directAllowed;
+    String pauseBy = "", routeKey = "";
+    private long testing;
+    private int count, worst, best;
+    private long lastFailure;
+    void record(String event) {
+        String prev = prefs().getString("connection_history", "");
+        String row = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date()) + "   " + event + "\n";
+        String lines = row + prev;
+        if (lines.length() > 4096) lines = lines.substring(0,4096);
+        prefs().edit().putString("connection_history", lines).apply();
+    }
+    void showReport(Context ctx) {
+        String log = prefs().getString("connection_history", "هنوز رویدادی ثبت نشده");
+        new android.app.AlertDialog.Builder(ctx).setTitle("گزارش محلی اتصال")
+                .setMessage(log).setPositiveButton("بستن", null)
+                .setNeutralButton("پاک کردن", (dlg,w) -> prefs().edit().remove("connection_history").apply()).show();
+    }
+    private void updateOptions() {
+        AndroidHostInterface hi = AndroidHostInterface.getInstance();
+        if (hi != null && sChatHook != null)
+            hi.netplayOptions(gamePaused, directAllowed ? routeKey : "");
+    }
+    void features() {
+        try {
+            send(new JSONObject().put("op","features").put("direct",directAllowed));
+        } catch (Exception ignored) {}
+    }
+    void setDirect(boolean value) {
+        directAllowed = value;
+        if (!value) routeKey = "";
+        updateOptions();
+        features();
+    }
+    void pause(String action) {
+        try { send(new JSONObject().put("op","pause").put("action",action)); }
+        catch (Exception ignored) {}
+    }
+    void preflight(Context ctx, Runnable proceed) {
+        if (testing != 0 || mCurrentRoom == null) return;
+        final String code = mCurrentRoom.optString("code");
+        testing = SystemClock.elapsedRealtime();
+        final long start = testing;
+        count = worst = 0;
+        best = Integer.MAX_VALUE;
+        android.widget.Toast.makeText(ctx, "در حال سنجش کیفیت اتصال…", android.widget.Toast.LENGTH_SHORT).show();
+        for (int i=0;i<3;i++) mMain.postDelayed(() -> {
+            if (testing != start) return;
+            try { send(new JSONObject().put("op","ping").put("t", SystemClock.elapsedRealtime())); }
+            catch(Exception ignored) {}
+        }, i*300);
+        mMain.postDelayed(() -> {
+            if (testing != start) return;
+            testing = 0;
+            if (!mAuthed || mCurrentRoom == null || !code.equals(mCurrentRoom.optString("code"))) return;
+            if (ctx instanceof android.app.Activity && (((android.app.Activity)ctx).isFinishing()
+                    || ((android.app.Activity)ctx).isDestroyed())) return;
+            int other = -1;
+            JSONArray ms = mCurrentRoom.optJSONArray("members");
+            if (ms != null) for (int i=0;i<ms.length();i++) {
+                JSONObject m = ms.optJSONObject(i);
+                if (m != null && !m.optBoolean("offline") && !savedUsername().equals(m.optString("username")))
+                    other=Math.max(other,m.optInt("ping",-1));
+            }
+            if (count >= 3 && worst < 180 && worst-best < 70 && other < 180) {
+                proceed.run();
+                return;
+            }
+            String detail = (count < 3 ? "پاسخ کامل دریافت نشد" :
+                    "بیشترین پینگ شما " + worst + " و اختلاف نمونه‌ها " + (worst-best) + " میلی‌ثانیه")
+                    + (other >= 0 ? "\nپینگ حریف تا لابی " + other + " میلی‌ثانیه" : "");
+            record(detail);
+            new android.app.AlertDialog.Builder(ctx).setTitle("احتمال تأخیر در بازی")
+                .setMessage(detail).setNegativeButton("انصراف", null)
+                .setPositiveButton("ادامه", (dlg,w) -> {
+                    if (mCurrentRoom != null && code.equals(mCurrentRoom.optString("code")) && mAuthed)
+                        proceed.run();
+                }).show();
+        },1500);
+    }
+    private long mRecoverSince;
+    private long mRetryAt;
+    boolean recoveringGame() {
+        return mRecoverSince != 0 && SystemClock.elapsedRealtime() - mRecoverSince < 110000;
+    }
+
+    private void beginRecovery() {
+        testing = 0;
+        record("قطع ارتباط با لابی");
+        routeKey = pauseBy = "";
+        gamePaused = false;
+        updateOptions();
+        AndroidHostInterface hi = AndroidHostInterface.getInstance();
+        if (sChatHook == null || mGsPort <= 0 || hi == null || !hi.netplayIsActive()
+                || "spectator".equals(mGsRole)) return;
+        if (mRecoverSince == 0) {
+            mRecoverSince = SystemClock.elapsedRealtime();
+            hi.netplayLobbyLink(mGsPort, 1);
+        }
+        mRetryAt = 0;
+    }
+
+    void recoverSeat(JSONObject room) {
+        if (!recoveringGame() || !mAuthed || sChatHook == null || room == null ||
+                !mPlayedRoom.equals(room.optString("code"))) return;
+        JSONArray list = room.optJSONArray("members");
+        if (list == null) return;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject member = list.optJSONObject(i);
+            if (member == null || !savedUsername().equals(member.optString("username"))) continue;
+            if (member.optBoolean("rejoin")) {
+                if (SystemClock.elapsedRealtime() >= mRetryAt) {
+                    mRetryAt = SystemClock.elapsedRealtime() + 5000;
+                    rejoin();
+                }
+            } else {
+                AndroidHostInterface hi = AndroidHostInterface.getInstance();
+                if (hi != null) hi.netplayLobbyLink(mGsPort, member.optBoolean("host") ? 2 : 3);
+                mRecoverSince = 0;
+                record("اتصال دوباره به اتاق برقرار شد");
+                features();
+            }
+            return;
+        }
+    }
+
     private volatile boolean mAuthed = false;
     private volatile int mRtt = -1;
     private volatile org.json.JSONObject mCurrentRoom;
     private volatile long mLastPong = 0;
     /** Bumped on every startReader(); stale threads' reconnects are ignored. */
     private volatile int mReaderGen = 0;
-    private Thread mReaderThread;
-    private Thread mHeartThread;
+    private volatile Thread mHeartThread;
     private Thread mSenderThread;
-    private final java.util.concurrent.BlockingQueue<JSONObject> mSendQueue = new java.util.concurrent.LinkedBlockingQueue<>();
-    private volatile boolean mSenderRunning = false;
 
     private NetplayOnlineClient(Context ctx) {
         mCtx = ctx;
@@ -284,183 +417,160 @@ public final class NetplayOnlineClient {
         mGsIp = null;
         mGsPort = 0;
         mGsRole = null;
-        mReaderGen++;              // orphan any live reader thread
-        mHeartThread = null;       // let the next connect() start a fresh heartbeat
-        closeSocket();
+        mReaderGen++;
+        mRecoverSince = 0;
+        if (mHeartThread != null) mHeartThread.interrupt();
+        mHeartThread = null;
+        detach();
     }
 
-    private void closeSocket() {
+    private static void closeLink(Socket socket) {
         try {
-            Socket s = mSocket;
-            mSocket = null;
-            if (s != null)
-                s.close();
-        } catch (Exception ignored) {
-        }
-        mWriter = null;
+            if (socket != null) socket.close();
+        } catch (java.io.IOException ignored) {}
     }
 
-    private void startReader() {
+    // Caller holds this monitor. A new connection never inherits the old
+    // sender or commands that may already have run on the server.
+    private void detach() {
+        Socket old = mSocket;
+        mSocket = null;
+        if (mSenderThread != null) mSenderThread.interrupt();
+        mSenderThread = null;
+        mSendQueue = new java.util.concurrent.LinkedBlockingQueue<>(64);
+        mLastPong = 0;
+        mRtt = -1;
+        mAuthed = false;
+        closeLink(old);
+    }
+
+    private synchronized void startReader() {
+        if (!mWantConnected || mSocket != null) return;
         final String host = server();
         final int port = serverPort();
         final int gen = ++mReaderGen;
-        mReaderThread = new Thread(() -> {
-            boolean ok = false;
+        final Socket link = new Socket();
+        new Thread(() -> {
+            boolean opened = false;
             try {
-                Socket s = new Socket();
-                s.connect(new InetSocketAddress(host, port), 6000);
-                s.setSoTimeout(20000);
-                mSocket = s;
-                synchronized (mWriteLock) {
-                    mWriter = new BufferedWriter(new OutputStreamWriter(s.getOutputStream()));
-                    flushPendingLocked();
+                link.connect(new InetSocketAddress(host, port), 6000);
+                link.setSoTimeout(20000);
+                link.setTcpNoDelay(true);
+                final BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
+                        link.getOutputStream(), java.nio.charset.StandardCharsets.UTF_8));
+                synchronized (this) {
+                    if (!mWantConnected || gen != mReaderGen) return;
+                    mSocket = link;
+                    mLastPong = SystemClock.elapsedRealtime();
+                    opened = true;
                 }
-                ok = true;
-                Log.i("NPOnline", "connected to " + host + ":" + port);
-
-                // resume stored token (server falls back to auth_expired)
+                // Restore identity before releasing any queued room operations.
                 String tk = token();
                 if (!tk.isEmpty()) {
-                    JSONObject o = new JSONObject();
-                    o.put("op", "resume");
-                    o.put("ver", PROTO_VER);
-                    o.put("token", tk);
-                    send(o);
+                    writer.write(new JSONObject().put("op", "resume").put("ver", PROTO_VER)
+                            .put("token", tk).toString());
+                    writer.newLine();
+                    writer.flush();
+                }
+                synchronized (this) {
+                    if (gen != mReaderGen || link != mSocket) return;
+                    startSender(link, writer, mSendQueue);
                 }
                 mMain.post(() -> {
+                    if (gen != mReaderGen || mSocket != link) return;
                     Listener l = mListener;
-                    if (l != null)
-                        l.onServerState(true);
+                    if (l != null) l.onServerState(true);
                 });
-
-                // Start sender thread for this connection
-                startSender();
-
-                BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream()));
+                BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        link.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
                 String line;
-                while ((line = r.readLine()) != null) {
-                    if (line.trim().isEmpty())
-                        continue;
+                while (gen == mReaderGen && (line = reader.readLine()) != null) {
+                    if (line.trim().isEmpty()) continue;
                     try {
-                        handle(new JSONObject(line));
+                        handle(new JSONObject(line), gen);
                     } catch (Exception e) {
                         Log.w("NPOnline", "bad line: " + e);
                     }
                 }
             } catch (Exception e) {
                 Log.w("NPOnline", "reader: " + e);
-            }
-            if (ok) {
-                mAuthed = false;
-                closeSocket();
                 mMain.post(() -> {
-                    Listener l = mListener;
-                    if (l != null)
-                        l.onServerState(false);
+                    if (gen == mReaderGen && SystemClock.elapsedRealtime()-lastFailure > 5000) {
+                        record("خطای اتصال • " + e.getClass().getSimpleName());
+                        lastFailure = SystemClock.elapsedRealtime();
+                    }
                 });
+            } finally {
+                closeLink(link);
+                synchronized (this) {
+                    if (gen == mReaderGen && mWantConnected) {
+                        if (opened) {
+                            detach();
+                            mMain.post(() -> {
+                                if (gen != mReaderGen) return;
+                                mAuthed = false;
+                                beginRecovery();
+                                Listener l = mListener;
+                                if (l != null) l.onServerState(false);
+                            });
+                        }
+                        mMain.postDelayed(() -> {
+                            if (gen == mReaderGen) startReader();
+                        }, opened ? 1200 : 5000);
+                    }
+                }
             }
-            // Stop sender thread
-            stopSender();
-            // auto-reconnect while wanted — but only if we are still the
-            // current reader generation (avoids duplicate sockets after a
-            // shutdown()+connect() race, which the server punishes with
-            // session_kicked single-session enforcement)
-            mLastPong = 0;
-            if (mWantConnected && gen == mReaderGen) {
-                mMain.postDelayed(() -> {
-                    if (mWantConnected && mSocket == null && gen == mReaderGen)
-                        startReader();
-                }, 5000);
-            }
-        }, "np-online-reader");
-        mReaderThread.start();
+        }, "np-online-reader").start();
     }
 
-    private void startSender() {
-        mSenderRunning = true;
+    private void startSender(Socket link, BufferedWriter writer,
+                             java.util.concurrent.BlockingQueue<JSONObject> queue) {
         mSenderThread = new Thread(() -> {
-            while (mSenderRunning && mWantConnected) {
-                try {
-                    JSONObject o = mSendQueue.poll(100, java.util.concurrent.TimeUnit.MILLISECONDS);
-                    if (o == null) continue;
-                    synchronized (mWriteLock) {
-                        if (mWriter != null) {
-                            mWriter.write(o.toString());
-                            mWriter.write("\n");
-                            mWriter.flush();
-                        }
-                    }
-                } catch (InterruptedException ignored) {
-                    break;
-                } catch (Exception e) {
-                    Log.w("NPOnline", "sender: " + e);
+            try {
+                while (!link.isClosed()) {
+                    JSONObject o = queue.take();
+                    writer.write(o.toString());
+                    writer.newLine();
+                    writer.flush();
                 }
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } catch (java.io.IOException failed) {
+                closeLink(link);
             }
         }, "np-online-sender");
         mSenderThread.start();
     }
 
-    private void stopSender() {
-        mSenderRunning = false;
-        if (mSenderThread != null) {
-            mSenderThread.interrupt();
-            mSenderThread = null;
-        }
-    }
-
     private void startHeartbeat() {
-        if (mHeartThread != null)
-            return;
+        if (mHeartThread != null) return;
         mHeartThread = new Thread(() -> {
-            while (mWantConnected) {
-                SystemClock.sleep(5000);
-                if (mSocket == null)
-                    continue;
-                // pong watchdog: server must answer within ~15s
-                if (mLastPong != 0 && SystemClock.elapsedRealtime() - mLastPong > 15000) {
-                    Log.w("NPOnline", "pong watchdog fired, forcing reconnect");
-                    mLastPong = 0;
-                    closeSocket();
-                    continue;
-                }
-                try {
-                    JSONObject o = new JSONObject();
-                    o.put("op", "ping");
-                    o.put("t", SystemClock.elapsedRealtime());
-                    send(o);
-                } catch (Exception ignored) {
+            while (Thread.currentThread() == mHeartThread) {
+                try { Thread.sleep(5000); }
+                catch (InterruptedException stop) { return; }
+                synchronized (this) {
+                    if (Thread.currentThread() != mHeartThread) return;
+                    if (mSocket == null) continue;
+                    long now = SystemClock.elapsedRealtime();
+                    if (mLastPong != 0 && now - mLastPong > 15000) {
+                        closeLink(mSocket);
+                        continue;
+                    }
+                    try { send(new JSONObject().put("op", "ping").put("t", now)); }
+                    catch (Exception ignored) {}
                 }
             }
         }, "np-online-heart");
         mHeartThread.start();
     }
 
-    public void send(JSONObject o) {
-        // Always queue; sender thread handles actual I/O
-        if (mWantConnected) {
-            try {
-                if (mSendQueue.size() < 64)
-                    mSendQueue.put(o);
-            } catch (InterruptedException ignored) {
-            }
-        } else if (mPendingSends.size() < 32) {
-            mPendingSends.add(o);
+    public synchronized void send(JSONObject o) {
+        if (!mSendQueue.offer(o)) {
+            mMain.post(() -> {
+                Listener listener = mListener;
+                if (listener != null) listener.onError("صف درخواست‌ها پر است؛ دوباره تلاش کن");
+            });
         }
-    }
-
-    /** Called by reader thread after writer is ready. */
-    private void flushPendingLocked() {
-        if (mWriter == null || mPendingSends.isEmpty()) {
-            mPendingSends.clear();
-            return;
-        }
-        try {
-            for (JSONObject o : mPendingSends) {
-                mSendQueue.put(o);
-            }
-        } catch (InterruptedException ignored) {
-        }
-        mPendingSends.clear();
     }
 
     // ------------------------------------------------------------------ ops
@@ -769,15 +879,19 @@ public final class NetplayOnlineClient {
 
     // ------------------------------------------------------------------ dispatch
 
-    private void handle(JSONObject m) {
+    private void handle(JSONObject m, int gen) {
         String op = m.optString("op", "");
         mMain.post(() -> {
+            if (gen != mReaderGen) return;
             Listener l = mListener;
             switch (op) {
                 case "pong": {
                     long t = m.optLong("t", 0);
                     if (t > 0) {
                         mRtt = (int) (SystemClock.elapsedRealtime() - t);
+                        if (testing != 0 && t >= testing) {
+                            count++; worst = Math.max(worst,mRtt); best = Math.min(best,mRtt);
+                        }
                         if (mRtt < 0 || mRtt > 10000)
                             mRtt = -1;
                     }
@@ -817,7 +931,19 @@ public final class NetplayOnlineClient {
                     if (l != null)
                         l.onSessionKicked();
                     break;
+                case "route":
+                    routeKey = directAllowed ? m.optString("key") : "";
+                    updateOptions();
+                    break;
+                case "pause_state":
+                    pauseBy = m.optString("by");
+                    gamePaused = m.optBoolean("paused");
+                    updateOptions();
+                    break;
                 case "error":
+                    record("درخواست لابی رد شد");
+                    if (sChatHook != null) android.widget.Toast.makeText(mCtx, m.optString("msg"),
+                            android.widget.Toast.LENGTH_SHORT).show();
                     if (l != null)
                         l.onError(m.optString("msg", "خطای ناشناخته"));
                     break;
@@ -827,6 +953,7 @@ public final class NetplayOnlineClient {
                     break;
                 case "room_state":
                     mCurrentRoom = m;
+                    recoverSeat(m);
                     if (l != null)
                         l.onRoomState(m);
                     ChatHook hr = sChatHook;
@@ -854,17 +981,24 @@ public final class NetplayOnlineClient {
                         hc.onChat(m);
                     break;
                 case "game_start":
+                    record("ورود به بازی");
                     mGsIp = m.optString("ip", "");
                     mGsPort = m.optInt("port", 0);
                     mGsRole = m.optString("role", "player");
                     JSONObject activeRoom = mCurrentRoom;
                     if (activeRoom != null) mPlayedRoom = activeRoom.optString("code");
+                    if (recoveringGame() && sChatHook != null) break;
                     if (l != null)
                         l.onGameStart(mGsIp, mGsPort, mGsRole);
                     break;
                 case "kicked":
                 case "room_closed":
                 case "left_room":
+                    testing = 0;
+                    mRecoverSince = 0;
+                    routeKey = pauseBy = "";
+                    gamePaused = directAllowed = false;
+                    updateOptions();
                     mCurrentRoom = null;
                     mGsIp = null;
                     mGsPort = 0;

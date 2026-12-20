@@ -91,6 +91,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     LinearLayout mDmList;
     ScrollView mDmScroll;
     final java.util.ArrayList<JSONObject> mChatMsgs = new java.util.ArrayList<>();
+    String mBuiltRole = "";
     String mRoomViewCode = "";
 
     // navigation
@@ -419,8 +420,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         // RTL row: the first child renders at the RIGHT edge — the back button
         // sits top-right, exactly across from the hamburger at the top-left.
-        mBackBtn = NetplayUiKit.button(c, "→", NetplayUiKit.BTN_GHOST, v -> goBack());
-        mBackBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        mBackBtn = NetplayUiKit.backButton(c, v -> goBack());
         LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
                 NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 48));
         backLp.gravity = Gravity.CENTER_VERTICAL;

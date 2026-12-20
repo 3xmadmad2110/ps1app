@@ -62,7 +62,7 @@ final class NetplayFlowPanels {
     /**
      * Slim sub-header: back button only. The screen title lives in the main
      * top bar. In RTL the first child renders at the right edge, which is where
-     * Android puts the (mirrored) back arrow — hence "→" as the glyph.
+     * Android puts the (mirrored) back arrow.
      */
     static View header(NetplayOnlineFlowDialogFragment f, Context c) {
         LinearLayout r = row(c);
@@ -70,8 +70,7 @@ final class NetplayFlowPanels {
         int p = NetplayUiKit.dpI(c, 4);
         r.setPadding(p, p, p, p);
 
-        TextView backBtn = NetplayUiKit.button(c, "→", NetplayUiKit.BTN_GHOST, v -> f.goBack());
-        backBtn.setTextSize(22);
+        TextView backBtn = NetplayUiKit.backButton(c, v -> f.goBack());
         backBtn.setGravity(Gravity.CENTER);
         r.addView(backBtn, lp(NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 40)));
 
@@ -487,7 +486,15 @@ final class NetplayFlowPanels {
         // create room button
         TextView create = NetplayUiKit.button(c, "＋  اتاق جدید", NetplayUiKit.BTN_ACCENT, v ->
                 f.showScreen(NetplayOnlineFlowDialogFragment.Screen.CREATE));
+        GradientDrawable createBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFFFFB34C, 0xFFFFDB7A});
+        createBg.setCornerRadius(NetplayUiKit.dpI(c, 16));
+        create.setBackground(NetplayUiKit.ripple(c, createBg));
+        create.setTextColor(0xFF322000);
         p.addView(create, marginTop(c, 12));
+        TextView logs = NetplayUiKit.button(c, "گزارش اتصال", NetplayUiKit.BTN_GHOST,
+                v -> f.client().showReport(c));
+        p.addView(logs, marginTop(c, 6));
 
         // room list
         f.mRoomList = column(c);
@@ -667,6 +674,8 @@ final class NetplayFlowPanels {
         boolean started = rs.optBoolean("started", false);
         boolean host = f.isMeHost();
         String role = f.myRole();
+        f.mStartBtn = f.mReadyBtn = null;
+        f.mBuiltRole = role;
         f.mRoomViewCode = code; // used to skip full rebuilds on room-state updates
         f.mBuiltAsHost = host;  // host migration -> rebuild so the new host gets start controls
 
@@ -776,7 +785,7 @@ final class NetplayFlowPanels {
         if (host) {
             TextView start = NetplayUiKit.button(c, started ? "شروع مجدد" : "شروع بازی",
                     NetplayUiKit.BTN_ACCENT, v -> {
-                f.client().startGame();
+                f.client().preflight(c, () -> { if (f.isAdded() && v == f.mStartBtn && v.isAttachedToWindow() && f.isMeHost()) f.client().startGame(); });
             });
             f.mStartBtn = start;
             LinearLayout.LayoutParams stl = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -788,12 +797,12 @@ final class NetplayFlowPanels {
             ctl.addView(close, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
             if (!role.equals("spectator")) {
-                TextView readyBtn = NetplayUiKit.button(c,
-                        f.isMeReady() ? "لغو‌آمادگی" : "آماده شدم",
-                        f.isMeReady() ? NetplayUiKit.BTN_GHOST : NetplayUiKit.BTN_ACCENT, v -> {
+                TextView readyBtn = NetplayUiKit.button(c, "", NetplayUiKit.BTN_ACCENT, v -> {
                     // the server broadcasts room_state; the button refreshes there
-                    f.client().setReady(!f.isMeReady());
+                    if (f.isMeReady()) f.client().setReady(false);
+                    else f.client().preflight(c, () -> { if (f.isAdded() && v == f.mReadyBtn && v.isAttachedToWindow() && !f.isMeHost() && !f.isMeReady()) f.client().setReady(true); });
                 });
+                NetplayUiKit.styleReady(readyBtn, c, f.isMeReady());
                 f.mReadyBtn = readyBtn;
                 LinearLayout.LayoutParams rl = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 rl.setMarginEnd(NetplayUiKit.dpI(c, 8));
@@ -833,7 +842,7 @@ final class NetplayFlowPanels {
 
         // the host changed (migration): rebuild so the new host sees the
         // start controls instead of the ready toggle
-        if (f.isMeHost() != f.mBuiltAsHost) {
+        if (f.isMeHost() != f.mBuiltAsHost || !f.myRole().equals(f.mBuiltRole)) {
             f.renderScreen(NetplayOnlineFlowDialogFragment.Screen.ROOM);
             return;
         }
@@ -868,8 +877,7 @@ final class NetplayFlowPanels {
         // keep the ready toggle in sync with the latest state
         if (f.mReadyBtn != null) {
             boolean ready = f.isMeReady();
-            f.mReadyBtn.setText(ready ? "لغو‌آمادگی" : "آماده شدم");
-            NetplayUiKit.styleButton(f.mReadyBtn, c, ready ? NetplayUiKit.BTN_GHOST : NetplayUiKit.BTN_ACCENT);
+            NetplayUiKit.styleReady(f.mReadyBtn, c, ready);
         }
 
         // everyone's name side by side, in one horizontally scrolling row
@@ -911,6 +919,7 @@ final class NetplayFlowPanels {
         TextView name = NetplayUiKit.label(c, disp.isEmpty() ? un : disp, 12.5f, color, "Bold");
         name.setMaxLines(1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setMaxWidth(NetplayUiKit.dpI(c, 156));
         chip.addView(name);
 
         // host is always ready; the host mark already says so
@@ -919,7 +928,13 @@ final class NetplayFlowPanels {
         String mark = offline ? "  قطع"
                 : m.optBoolean("host", false) ? "👑"
                 : spectator ? "  تماشاگر"
-                : m.optBoolean("ready", false) ? "  آماده" : "";
+                : "";
+        if (mark.isEmpty()) {
+            int size = NetplayUiKit.dpI(c, 20);
+            LinearLayout.LayoutParams status = lp(size, size);
+            status.setMarginStart(NetplayUiKit.dpI(c, 5));
+            chip.addView(NetplayUiKit.readiness(c, m.optBoolean("ready", false)), status);
+        }
         if (!mark.isEmpty())
             chip.addView(NetplayUiKit.label(c, mark, 11,
                     offline ? NetplayUiKit.T.red

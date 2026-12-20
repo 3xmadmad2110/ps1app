@@ -170,6 +170,10 @@ public class AndroidHostInterface {
     public native boolean netplayHostSession(String nickname, int port, String password, int inputDelay);
     public native boolean netplayJoinSession(String nickname, String address, int port, String password,
             int inputDelay, boolean spectator);
+    public native int netplayOnlineStats();
+    public native int netplayProgress();
+    public native void netplayOptions(boolean paused, String key);
+    public native void netplayLobbyLink(int port, int event);
     public native void netplayRoomRole(int port, boolean owner, boolean otherPlayer);
     public native void netplaySetRelayTarget(String address, int port);
     public native void netplayCloseSession();

@@ -54,6 +54,10 @@ bool JoinSession(std::string nickname, const std::string& hostname, s32 port, st
 // relay (netlobby) from the real ENet socket, so the relay learns our NAT
 // mapping before the first guest datagram arrives. Host side only.
 // May be called from Android's lobby thread. Consumed on the emulation thread.
+int OnlineStats();
+int OnlineProgress();
+void OnlineOptions(bool paused, const std::string& key);
+void LobbyLink(int port, int event);
 void UpdateRoomRole(int relay_port, bool owner, bool other_player);
 void SetRelayTarget(const std::string& addr, u16 port);
 

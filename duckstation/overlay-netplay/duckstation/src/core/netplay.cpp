@@ -108,6 +108,7 @@ static void NpDbgFile(const char* fmt, ...)
 
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <bitset>
 #include <cinttypes>
 #include <cmath>
@@ -119,6 +120,7 @@ static void NpDbgFile(const char* fmt, ...)
 
 #include "xxhash.h"
 #include "netplay_sync.h"
+#include "netplay_path.h"
 Log_SetChannel(Netplay);
 
 #ifdef _WIN32
@@ -253,6 +255,8 @@ struct Peer
   std::string nickname;
   GGPOPlayerHandle ggpo_handle;
   bool supports_zlib = false;
+  bool delta = false;
+  u64 base = 0;
 };
 static ENetHost* s_enet_host = nullptr;
 static ENetAddress s_host_address;
@@ -288,6 +292,29 @@ static bool s_live_state = false;
 static bool s_waiting_for_owner = false;
 static Common::Timer s_owner_wait;
 static Common::Timer s_ping_timer;
+static std::atomic<int> s_link_event{0}, s_metrics{-1};
+static bool s_resync_pending = false, s_recovering = false;
+static Common::Timer s_delay_timer, s_sync_timer, s_recovery_timer;
+static int s_delay_candidate = 0, s_delay_samples = 0;
+static Common::Timer s_repair_window;
+static unsigned s_repairs = 0;
+
+static bool AllowRepair()
+{
+  if (s_repair_window.GetTimeSeconds() >= 60.0)
+  {
+    s_repair_window.Reset();
+    s_repairs = 0;
+  }
+  return s_repairs < 2;
+}
+static SaveStateBuffer s_checkpoint;
+int Netplay::OnlineStats() { return s_metrics.load(); }
+void Netplay::LobbyLink(int port, int event)
+{
+  if (port > 0 && port <= 65535 && event >= 1 && event <= 3)
+    s_link_event.store((port << 2) | event);
+}
 
 void Netplay::UpdateRoomRole(int relay_port, bool owner, bool other_player)
 {
@@ -302,6 +329,156 @@ static GGPOPlayerHandle s_local_handle = GGPO_INVALID_HANDLE;
 static s32 s_local_delay = 0;
 static GGPONetworkStats s_last_net_stats{};
 static GGPOSession* s_ggpo = nullptr;
+static std::atomic<int> s_progress{-1}, s_failure{0};
+static std::atomic<bool> s_direct{false}, s_pause{false}, s_options_dirty{false};
+static std::mutex s_option_lock;
+static std::string s_route_key;
+static Common::Timer s_pause_age;
+static bool s_has_paused = false;
+static_assert(MAX_NICKNAME_LENGTH >= 128, "state transfer metadata needs bytes 108..127");
+static std::vector<u8> s_baseline;
+static u64 s_base_id = 0;
+static Common::Timer s_base_age;
+static void RememberState(const u8* data, u32 size)
+{
+  s_baseline.assign(data, data + size);
+  s_base_id = XXH64(data, size, 0);
+  s_base_age.Reset();
+}
+static u64 CurrentBase()
+{
+  return s_base_age.GetTimeSeconds() < 180.0 ? s_base_id : 0;
+}
+static void XorState(std::vector<u8>& data)
+{
+  NetplayPath::Difference(data.data(),static_cast<u32>(data.size()),s_baseline.data(),static_cast<u32>(s_baseline.size()));
+}
+int Netplay::OnlineProgress() { return s_progress.load() + 1 + (s_direct.load() ? 256 : 0) + (s_failure.load() << 9); }
+void Netplay::OnlineOptions(bool paused, const std::string& key)
+{
+  s_pause.store(paused);
+  std::lock_guard<std::mutex> guard(s_option_lock);
+  s_route_key = key.size() == 32 ? key : "";
+  s_options_dirty.store(true);
+}
+
+struct PathProbe
+{
+  ENetAddress relay{}, remote{};
+  std::string key;
+  u32 tick = 0, registration = 0, lastReply = 0, lastRelay = 0;
+  int relayMs = -1, directMs = -1, wins = 0;
+};
+static PathProbe s_path;
+static bool SamePath(const ENetAddress& a, const ENetAddress& b)
+{
+  return a.port && a.port == b.port && a.host == b.host;
+}
+static void ProbeSend(ENetHost* h, const ENetAddress& dst, void* bytes, size_t count)
+{
+  ENetBuffer b;
+  b.data = bytes;
+  b.dataLength = count;
+  enet_socket_send(h->socket, &dst, &b, 1);
+}
+static int ENET_CALLBACK RoutePacket(ENetHost* h, ENetEvent*)
+{
+  auto& p = s_path;
+  const bool relay = SamePath(h->receivedAddress, p.relay);
+  const bool direct = SamePath(h->receivedAddress, p.remote);
+  if (!relay && !direct)
+    return 1;
+  u8* d = h->receivedData;
+  if (relay && h->receivedDataLength == 42 && !std::memcmp(d, "NPA1", 4))
+  {
+    if (p.key.size() == 32 && !std::memcmp(d+4, p.key.data(), 32))
+    {
+      ENetAddress addr{};
+      std::memcpy(&addr.host, d+36, 4);
+      addr.port = (d[40] << 8) | d[41];
+      if (!SamePath(p.remote, addr))
+      {
+        p.remote = addr;
+        p.wins = 0;
+        p.directMs = -1;
+        s_direct.store(false);
+        h->directAddress = {};
+      }
+    }
+    return 1;
+  }
+  if (h->receivedDataLength == 8 && !std::memcmp(d, "NPQ", 3))
+  {
+    if (p.key.empty())
+      return 1;
+    if (d[3] == '?')
+    {
+      d[3] = '!';
+      ProbeSend(h, h->receivedAddress, d, 8);
+    }
+    else if (d[3] == '!')
+    {
+      u32 stamp;
+      std::memcpy(&stamp,d+4,4);
+      const u32 now = enet_time_get();
+      if (stamp != p.tick || now-stamp > 600)
+        return 1;
+      int& avg = direct ? p.directMs : p.relayMs;
+      avg = avg < 0 ? int(now-stamp) : (3*avg + int(now-stamp))/4;
+      if (direct) p.lastReply = now;
+      else p.lastRelay = now;
+    }
+    return 1;
+  }
+  if (direct)
+    h->receivedAddress = p.relay;
+  return 0;
+}
+static void UpdatePath()
+{
+  if (!s_enet_host || !s_relay_announce_port)
+    return;
+  auto& p = s_path;
+  if (s_options_dirty.exchange(false))
+  {
+    std::lock_guard<std::mutex> guard(s_option_lock);
+    if (p.key != s_route_key)
+    {
+      p = {};
+      p.key = s_route_key;
+      s_enet_host->directAddress = {};
+      s_direct.store(false);
+    }
+  }
+  p.relay = IsHost() ? s_relay_announce_eaddr : s_host_address;
+  if (!p.relay.port)
+    return;
+  s_enet_host->intercept = RoutePacket;
+  if (p.key.empty()) return;
+  if (s_direct.load() && enet_time_get()-p.lastReply >= 1000)
+  {
+    s_enet_host->directAddress = {};
+    s_direct.store(false);
+    p.wins = 0;
+  }
+  const u32 now = enet_time_get();
+  if (!p.registration || now-p.registration > (p.remote.port ? 5000u : 800u))
+  {
+    std::string req = "NPD1" + p.key;
+    ProbeSend(s_enet_host,p.relay,req.data(),req.size());
+    p.registration=now;
+  }
+  if (!p.remote.port || now-p.tick < 650) return;
+  const bool use = NetplayPath::Select(now,p.lastReply,p.lastRelay,p.directMs,p.relayMs,s_direct.load(),
+                                        s_state == SessionState::Running && s_num_players == 2,p.wins);
+  s_enet_host->directAddress = use ? p.remote : ENetAddress{};
+  s_direct.store(use);
+  p.tick = now;
+  u8 packet[8] = {'N','P','Q','?'};
+  std::memcpy(packet+4,&now,4);
+  ProbeSend(s_enet_host,p.relay,packet,8);
+  ProbeSend(s_enet_host,p.remote,packet,8);
+}
 
 static std::deque<SaveStateBuffer> s_save_buffer_pool;
 
@@ -321,7 +498,7 @@ static bool s_settings_saved = false;
 // the duration of a session, so a netplay session can never touch real saves.
 static std::array<std::unique_ptr<MemoryCard>, NUM_CONTROLLER_AND_CARD_PORTS> s_saved_memory_cards;
 
-static constexpr float NETPLAY_MESSAGE_DURATION = 15.0f;
+static constexpr float NETPLAY_MESSAGE_DURATION = 4.0f;
 
 //////////////////////////////////////////////////////////////////////////
 // Packet helpers
@@ -479,11 +656,19 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   s_enet_host->mtu = 1200;
   NpDbgFile("NP: enet host created ok");
 
+  s_failure.store(0);
+  s_recovering = s_resync_pending = false;
+  s_repairs = 0;
+  s_repair_window.Reset();
+  s_delay_timer.Reset();
+  s_sync_timer.Reset();
+  s_delay_samples = 0;
   s_swap_ports = false;
   s_live_state = is_hosting;
   s_waiting_for_owner = false;
   s_last_announce = -100.0;
   s_num_players = 0;
+  s_host_address = {};
   s_host_player_id = 0;
   s_local_nickname = std::move(nickname);
   s_local_delay = ldelay;
@@ -532,6 +717,7 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   // for non-hosts, we don't know our player id yet until after we connect...
   s_player_id = -1;
 
+  OnNetplayMessage("در حال اتصال به میزبان…");
   // Connect to host.
   s_host_address.port = static_cast<u16>(port);
   if (enet_address_set_host(&s_host_address, remote_addr.c_str()) != 0)
@@ -578,6 +764,14 @@ void Netplay::CloseSession()
   DestroyGGPOSession();
   ShutdownEnetHost();
   s_room_role.store(0);
+  s_link_event.store(0);
+  OnlineOptions(false, "");
+  s_path = {};
+  s_has_paused = false;
+  s_progress.store(-1);
+  s_direct.store(false);
+  s_metrics.store(-1);
+  s_checkpoint.reset();
   s_ping.store(-1);
   s_relay_announce_addr.clear();
   s_relay_announce_port = 0;
@@ -597,6 +791,16 @@ void Netplay::SetSessionState(SessionState state)
 
   NpDbgFile("STATE: %d -> %d", (int)s_state, (int)state);
   s_state = state;
+  if (state == SessionState::Resetting)
+  {
+    s_progress.store(0);
+    if (s_enet_host) s_enet_host->directAddress = {};
+    s_direct.store(false);
+  }
+  else if (state == SessionState::Running)
+    s_progress.store(100);
+  else
+    s_progress.store(-1);
 
   if (!System::IsValid())
     return;
@@ -652,6 +856,15 @@ s32 Netplay::GetConnectedPlayerCount()
 
 void Netplay::CloseSessionWithError(const std::string_view& message)
 {
+  // Export only categories, never raw messages containing game or peer details.
+  const auto has = [&](const char* text) { return message.find(text) != std::string_view::npos; };
+  const int failure = has("different game") || has("hash mismatch") ? 1 :
+      has("timeout") || has("Timed out") || has("مهلت") ? 2 :
+      has("rejected") || has("assignment") ? 3 :
+      has("payload") || has("header") || has("ذخیره") ? 4 :
+      has("state") || has("بازیابی") ? 5 :
+      has("connect") || has("اتصال") ? 6 : 7;
+  s_failure.store(failure);
   NpDbgFile("CLOSE: with error: %.*s", (int)message.size(), message.data());
   g_host_interface->ReportError(std::string(message).c_str());
   SetSessionState(SessionState::ClosingSession);
@@ -1218,6 +1431,7 @@ void Netplay::HandleConnectResponseMessage(s32 player_id, const ENetPacket* pkt)
     Log_WarningPrintf("BIOS hash differs from host - BIOS mismatch ignored.");
   }
 
+  OnNetplayMessage("اتصال برقرار شد؛ بازی و تنظیمات بررسی شدند");
   // Apply the host's determinism-relevant settings.
   SetSettings(msg);
 
@@ -1238,6 +1452,13 @@ void Netplay::SendConnectRequest()
   std::memset(pkt->session_password, 0, sizeof(pkt->session_password));
   StringUtil::Strlcpy(pkt->nickname, s_local_nickname, std::size(pkt->nickname));
   StringUtil::Strlcpy(pkt->session_password, s_local_session_password, std::size(pkt->session_password));
+  // Optional capability in the unused tail of the fixed-size nickname.
+  if (!s_local_spectating && s_local_nickname.size() < 108)
+  {
+    const u64 id = CurrentBase();
+    std::memcpy(pkt->nickname+108, "DIF1", 4);
+    std::memcpy(pkt->nickname+112, &id, 8);
+  }
   SendControlPacket(s_peers[s_host_player_id].peer, pkt);
 }
 
@@ -1416,9 +1637,16 @@ void Netplay::HandleMessageFromNewPeer(ENetPeer* peer, const ENetPacket* pkt)
   Assert(s_num_players < MAX_PLAYERS);
   s_peers[new_player_id].peer = peer;
   s_peers[new_player_id].supports_zlib = (msg->mode == JoinRequestMessage::Mode::PlayerZlib);
+  auto& joining = s_peers[new_player_id];
+  joining.delta = joining.supports_zlib && msg->GetNickname().size() < 108 &&
+                  !std::memcmp(msg->nickname+108, "DIF1",4);
+  joining.base = 0;
+  if (joining.delta)
+    std::memcpy(&joining.base,msg->nickname+112,8);
   s_peers[new_player_id].nickname = msg->GetNickname();
   s_num_players++;
 
+  OnNetplayMessage("بازیکن وارد شد؛ در حال ارسال وضعیت بازی");
   // Force everyone to resynchronize with the new player.
   Reset();
 
@@ -1521,6 +1749,7 @@ void Netplay::HandleJoinResponseMessage(s32 player_id, const ENetPacket* pkt)
     return;
   }
 
+  OnNetplayMessage("درخواست ورود پذیرفته شد؛ در انتظار دریافت وضعیت بازی");
   // Still need to wait for synchronization
   Log_InfoPrintf("Connected to host, we were assigned player ID %d", msg->player_id);
   s_player_id = msg->player_id;
@@ -1588,14 +1817,16 @@ static void TakeOverRunningGame()
   s_spectators = {};
   s_num_spectators = 0;
   s_num_players = 1;
-  s_swap_ports = !s_swap_ports;
+  if (!IsHost())
+    s_swap_ports = !s_swap_ports;
   s_player_id = s_host_player_id = 0;
   s_peers[0].nickname = s_local_nickname;
   s_reset_players.reset();
   s_reset_players.set(0);
   s_reset_spectators.reset();
   s_waiting_for_owner = false;
-  s_relay_announce_eaddr = s_host_address;
+  if (s_host_address.port)
+    s_relay_announce_eaddr = s_host_address;
   s_last_announce = -100.0;
   s_relay_announce_timer.Reset();
   s_relay_announce_active = true;
@@ -1634,6 +1865,8 @@ void Netplay::PreReset()
 
 void Netplay::Reset()
 {
+  s_resync_pending = false;
+  s_sync_timer.Reset();
   // In high latency situations it smart to send a pre-reset message before sending the reset message.
   // To prepare them and not timeout.
   PreReset();
@@ -1705,7 +1938,17 @@ void Netplay::Reset()
       continue;
 
     const bool compressed = i < MAX_PLAYERS && s_peers[i].supports_zlib && !packed.empty();
-    const u32 bytes = compressed ? static_cast<u32>(packed.size()) : state_data_size;
+    std::vector<u8> delta;
+    const u64 base = CurrentBase();
+    if (compressed && s_peers[i].delta && base && s_peers[i].base == base && s_local_nickname.size()<108)
+    {
+      std::vector<u8> diff(state.GetMemoryPointer(),state.GetMemoryPointer()+state_data_size);
+      XorState(diff);
+      delta = NetplaySync::Pack(diff.data(),state_data_size);
+      if (delta.size() >= packed.size()) delta.clear();
+    }
+    const auto& payload = delta.empty() ? packed : delta;
+    const u32 bytes = compressed ? static_cast<u32>(payload.size()) : state_data_size;
     header.header.size = sizeof(header) + bytes;
     NpDbgFile("SYNC send cookie=%u raw=%u wire=%u", header.cookie, state_data_size, bytes);
     ENetPacket* pkt = enet_packet_create(nullptr, header.header.size, ENET_PACKET_FLAG_RELIABLE);
@@ -1715,7 +1958,16 @@ void Netplay::Reset()
       return;
     }
     std::memcpy(pkt->data, &header, sizeof(header));
-    std::memcpy(pkt->data + sizeof(header), compressed ? packed.data() : state.GetMemoryPointer(), bytes);
+    if (!delta.empty())
+    {
+      auto* meta = reinterpret_cast<ResetMessage*>(pkt->data)->players[0].nickname+108;
+      const u64 sum = XXH64(state.GetMemoryPointer(),state_data_size,0);
+      std::memcpy(meta,"XOR1",4);
+      std::memcpy(meta+4,&base,8);
+      std::memcpy(meta+12,&sum,8);
+    }
+    std::memcpy(pkt->data + sizeof(header), compressed ? payload.data() : state.GetMemoryPointer(), bytes);
+    if (i < MAX_PLAYERS) s_peers[i].base = 0;
     if (enet_peer_send(peer_to_send, ENET_CHANNEL_CONTROL, pkt) != 0)
     {
       enet_packet_destroy(pkt);
@@ -1724,6 +1976,7 @@ void Netplay::Reset()
     }
   }
 
+  RememberState(state.GetMemoryPointer(),state_data_size);
   // Do a full state reload on the host as well, that way everything (including the GPU)
   // has a clean slate, reducing the chance of desyncs.
   state.SeekAbsolute(0);
@@ -1767,6 +2020,22 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
     CloseSessionWithError("Invalid synchronization payload.");
     return;
   }
+  const char* meta = msg->players[0].nickname+108;
+  if (msg->players[0].GetNickname().size()<108 && !std::memcmp(meta,"XOR1",4))
+  {
+    u64 base,sum;
+    std::memcpy(&base,meta+4,8);
+    std::memcpy(&sum,meta+12,8);
+    if (!storage.empty() && base && base == s_base_id)
+      XorState(storage);
+    if (storage.empty() || !base || base != s_base_id || XXH64(storage.data(),storage.size(),0)!=sum)
+    {
+      CloseSessionWithError("نسخهٔ ذخیره متفاوت است؛ دوباره وارد بازی شو");
+      s_base_id=0;
+      return;
+    }
+  }
+  s_progress.store(98);
   NpDbgFile("SYNC received cookie=%u bytes=%u", msg->cookie, msg->state_data_size);
 
   DestroyGGPOSession();
@@ -1838,6 +2107,7 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
     }
   }
 
+  OnNetplayMessage(fmt::format("وضعیت بازی دریافت شد • {} کیلوبایت", pkt->dataLength / 1024));
   // Load state from packet.
   Log_VerbosePrintf("Loading state from host");
   ReadOnlyMemoryByteStream stream(decoded, msg->state_data_size);
@@ -1849,6 +2119,10 @@ void Netplay::HandleResetMessage(s32 player_id, const ENetPacket* pkt)
   }
 
   SetSessionState(SessionState::Resetting);
+  s_sync_timer.Reset();
+  s_resync_pending = false;
+  RememberState(decoded,msg->state_data_size);
+  s_progress.store(99);
   s_swap_ports = (msg->players[0].controller_port == 1);
   s_live_state = true;
   s_reset_cookie = msg->cookie;
@@ -1897,6 +2171,8 @@ void Netplay::HandleResetCompleteMessage(s32 player_id, const ENetPacket* pkt)
 
   Log_DevPrintf("Player %d is now reset and ready", player_id);
   NpDbgFile("SYNC acknowledged cookie=%u", msg->cookie);
+  OnNetplayMessage("بازیکن دوم دریافت وضعیت بازی را تأیید کرد");
+  s_peers[player_id].base = s_base_id;
   s_reset_players.set(player_id);
 }
 
@@ -1919,6 +2195,19 @@ void Netplay::HandleResumeSessionMessage(s32 player_id, const ENetPacket* pkt)
 
 void Netplay::UpdateResetState()
 {
+  if (!IsHost() && s_peers[0].peer && s_peers[0].peer->channelCount > ENET_CHANNEL_CONTROL)
+  {
+    auto* list = &s_peers[0].peer->channels[ENET_CHANNEL_CONTROL].incomingReliableCommands;
+    for (auto it = enet_list_begin(list); it != enet_list_end(list); it = enet_list_next(it))
+    {
+      auto* cmd = reinterpret_cast<ENetIncomingCommand*>(it);
+      if (cmd->fragmentCount > 1)
+      {
+        s_progress.store(NetplayPath::Progress(cmd->fragmentCount,cmd->fragmentsRemaining));
+        break;
+      }
+    }
+  }
   const s32 num_players = (s_local_spectating && s_num_players > 1 ? 1 : s_num_players);
   if (IsHost())
   {
@@ -2007,9 +2296,10 @@ void Netplay::RequestReset(ResetRequestMessage::Reason reason, s32 causing_playe
 void Netplay::HandleResetRequestMessage(s32 player_id, const ENetPacket* pkt)
 {
   const ResetRequestMessage* msg = CheckReceivedPacket<ResetRequestMessage>(player_id, pkt);
-  if (!msg)
+  if (!msg || !IsHost() || s_state != SessionState::Running || s_sync_timer.GetTimeSeconds() < 10.0 || !AllowRepair())
     return;
 
+  ++s_repairs;
   Log_InfoPrintf("Received reset request from player %d due to %s", player_id, msg->ReasonToString());
   Reset();
 }
@@ -2399,6 +2689,11 @@ void Netplay::Throttle()
 void Netplay::GenerateChecksumForFrame(int* checksum, int frame, unsigned char* buffer, int buffer_size)
 {
   const u32 sliding_window_size = 4096 * 4; // 4 pages.
+  if (buffer_size < sliding_window_size)
+  {
+    *checksum = XXH32(buffer, buffer_size, frame);
+    return;
+  }
   const u32 num_group_of_pages = buffer_size / sliding_window_size;
   const u32 start_position = (frame % num_group_of_pages) * sliding_window_size;
   *checksum = XXH32(buffer + start_position, sliding_window_size, frame);
@@ -2511,7 +2806,7 @@ bool Netplay::CreateSession(std::string nickname, s32 port, s32 max_players, std
     return false;
   }
 
-  OnNetplayMessage("Waiting for a player to join...");
+  OnNetplayMessage("اتاق آماده است؛ منتظر اتصال بازیکن دوم");
   return true;
 }
 
@@ -2545,8 +2840,141 @@ bool Netplay::JoinSession(std::string nickname, const std::string& hostname, s32
 // Frame loop (driven by the frontend)
 //////////////////////////////////////////////////////////////////////////
 
+static void ReconnectGuest()
+{
+  DestroyGGPOSession();
+  if (IsHost())
+    s_host_address = s_relay_announce_eaddr;
+  else if (s_peers[s_host_player_id].peer &&
+           s_peers[s_host_player_id].peer->state == ENET_PEER_STATE_CONNECTED)
+    enet_peer_disconnect_now(s_peers[s_host_player_id].peer, 0);
+  for (size_t i = 0; i < s_enet_host->peerCount; ++i)
+    enet_peer_reset(&s_enet_host->peers[i]);
+  s_peers = {};
+  s_spectators = {};
+  s_num_players = s_num_spectators = 0;
+  s_resync_pending = false;
+  s_delay_samples = 0;
+  s_relay_announce_active = s_waiting_for_owner = s_live_state = false;
+  s_player_id = -1;
+  s_host_player_id = 0;
+  s_peers[0].peer = enet_host_connect(s_enet_host, &s_host_address, NUM_ENET_CHANNELS, static_cast<u32>(-1));
+  if (!s_peers[0].peer)
+  {
+    CloseSessionWithError("اتصال مجدد به میزبان ناموفق بود");
+    return;
+  }
+  s_reset_start_time.Reset();
+  s_last_host_connection_attempt.Reset();
+  SetSessionState(SessionState::Connecting);
+  OnNetplayMessage("اتصال مجدد؛ دریافت آخرین وضعیت از میزبان…");
+}
+
+static void SampleQuality()
+{
+  ENetPeer* peer = s_peers[IsHost() ? 1 : 0].peer;
+  if (!peer || peer->state != ENET_PEER_STATE_CONNECTED)
+    return;
+  const int jitter = std::min(1023, static_cast<int>(peer->roundTripTimeVariance));
+  const int loss = static_cast<int>(peer->packetLoss * 1000ULL / ENET_PEER_PACKET_LOSS_SCALE);
+  const int rtt = static_cast<int>(peer->roundTripTime);
+  const int target = std::clamp((rtt + 2 * jitter + 25) / 55, 1, 4);
+  if (target != s_delay_candidate)
+  {
+    s_delay_candidate = target;
+    s_delay_samples = 0;
+  }
+  if (++s_delay_samples >= 5 && s_relay_announce_port && target != s_local_delay &&
+      s_delay_timer.GetTimeSeconds() >= 5.0)
+  {
+    const int next = s_local_delay + (target > s_local_delay ? 1 : -1);
+    if (ggpo_set_frame_delay(s_ggpo, s_local_handle, next) == GGPO_OK)
+      s_local_delay = next;
+    s_delay_timer.Reset();
+  }
+  s_metrics.store((s_local_delay << 20) | (loss << 10) | jitter);
+}
+
 void Netplay::RunFrame()
 {
+  UpdatePath();
+  const int link = s_link_event.exchange(0);
+  if (IsActive() && s_live_state && !s_local_spectating && s_relay_announce_port &&
+      (link >> 2) == s_relay_announce_port)
+  {
+    if ((link & 3) == 1 && !s_recovering)
+    {
+      s_recovery_timer.Reset();
+      s_recovering = true;
+      s_checkpoint = std::make_unique<System::MemorySaveState>();
+      if (!System::SaveMemoryState(s_checkpoint.get()))
+        s_checkpoint.reset();
+      OnNetplayMessage("ارتباط لابی قطع شد؛ در حال بازیابی…");
+    }
+    // A disconnect and its authenticated roster can both arrive between
+    // frames. The final roster is authoritative even without a checkpoint.
+    else if ((link & 3) >= 2)
+    {
+      s_recovering = false;
+      s_resync_pending = false;
+      if ((link & 3) == 2)
+      {
+        if (s_checkpoint && !System::LoadMemoryState(*s_checkpoint))
+        {
+          s_checkpoint.reset();
+          CloseSessionWithError("بازیابی وضعیت موقت ناموفق بود");
+          return;
+        }
+        TakeOverRunningGame();
+      }
+      else
+        ReconnectGuest();
+      s_checkpoint.reset();
+      return;
+    }
+  }
+  if (s_recovering && IsActive())
+  {
+    if (s_recovery_timer.GetTimeSeconds() >= 110.0)
+      CloseSessionWithError("مهلت بازیابی اتاق پایان یافت");
+    else
+      usleep(16000);
+    return;
+  }
+  if (s_num_players != 2 || s_waiting_for_owner)
+    s_resync_pending = false;
+  if (s_pause.load() && s_state == SessionState::Running && s_num_players == 2 && s_ggpo && s_relay_announce_port)
+  {
+    if (!s_has_paused)
+    {
+      s_pause_age.Reset();
+      s_has_paused = true;
+      OnNetplayMessage("توقف با توافق هر دو بازیکن");
+    }
+    if (s_pause_age.GetTimeSeconds() < 62.0)
+    {
+      PollEnet(Common::Timer::GetValue() + Common::Timer::ConvertMillisecondsToValue(16));
+      return;
+    }
+    s_pause.store(false);
+  }
+  if (s_has_paused)
+  {
+    s_has_paused = false;
+    InitializeFramePacing();
+  }
+  if (s_resync_pending && s_state == SessionState::Running && s_ggpo && s_num_players == 2)
+  {
+    s_resync_pending = false;
+    ++s_repairs;
+    s_sync_timer.Reset();
+    OnNetplayMessage("اختلاف وضعیت شناسایی شد؛ همگام‌سازی دوباره…");
+    if (IsHost())
+      Reset();
+    else
+      RequestReset(ResetRequestMessage::Reason::ConnectionLost);
+    return;
+  }
   // Consume the roster only at a frame boundary, outside GGPO callbacks.
   const int role = s_room_role.load();
   if (IsActive() && s_live_state && !s_local_spectating && s_relay_announce_port &&
@@ -2559,19 +2987,25 @@ void Netplay::RunFrame()
   }
   if (s_waiting_for_owner && IsActive())
   {
-    if (s_owner_wait.GetTimeSeconds() >= MAX_CONNECT_TIME)
+    if (s_owner_wait.GetTimeSeconds() >= 6.0 && (role >> 2) == s_relay_announce_port && (role & 2))
+      ReconnectGuest();
+    else if (s_owner_wait.GetTimeSeconds() >= MAX_CONNECT_TIME)
       CloseSessionWithError("Timed out waiting for lobby host handoff.");
     else
       PollEnet(Common::Timer::GetValue() + Common::Timer::ConvertMillisecondsToValue(16));
     return;
   }
   if (!s_ggpo || s_num_players < 2 || s_local_spectating)
+  {
     s_ping.store(-1);
+    s_metrics.store(-1);
+  }
   else if (s_ping_timer.GetTimeSeconds() >= 0.5)
   {
     const int handle = s_local_handle == 1 ? 2 : 1;
     if (ggpo_get_network_stats(s_ggpo, handle, &s_last_net_stats) == GGPO_OK)
       s_ping.store(s_last_net_stats.network.ping);
+    SampleQuality();
     s_ping_timer.Reset();
   }
   static u32 s_dbg_rf = 0;
@@ -2671,15 +3105,12 @@ void Netplay::AdvanceFrame()
 void Netplay::NetplayAdvanceFrame(Netplay::Input inputs[], int disconnect_flags)
 {
   (void)disconnect_flags;
-  NpDbgFile("ADV: setinputs");
   Netplay::SetInputs(inputs);
 
   // Run exactly one emulated frame, mirroring System::DoRunFrame() without
   // the audio generation or cheat application (cheats are disabled anyway).
-  NpDbgFile("ADV: restoregpu");
   g_gpu->RestoreGraphicsAPIState();
 
-  NpDbgFile("ADV: exec enter");
   switch (g_settings.cpu_execution_mode)
   {
     case CPUExecutionMode::Recompiler:
@@ -2699,13 +3130,10 @@ void Netplay::NetplayAdvanceFrame(Netplay::Input inputs[], int disconnect_flags)
       CPU::Execute();
       break;
   }
-  NpDbgFile("ADV: exec done");
 
   g_gpu->ResetGraphicsAPIState();
 
-  NpDbgFile("ADV: frame executed, incrementing");
   Netplay::AdvanceFrame();
-  NpDbgFile("ADV: incremented");
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2802,7 +3230,8 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
     case GGPOEventCode::GGPO_EVENTCODE_SYNCHRONIZING_WITH_PEER:
       Log_InfoPrintf("GGPO synchronizing with player %d: %d/%d", ev->u.synchronizing.player, ev->u.synchronizing.count,
                      ev->u.synchronizing.total);
-      OnNetplayMessage(fmt::format("در حال همگام‌سازی {}/{} تا شروع بازی…",
+      if (ev->u.synchronizing.count == 1 || ev->u.synchronizing.count == ev->u.synchronizing.total)
+        OnNetplayMessage(fmt::format("در حال همگام‌سازی {}/{} تا شروع بازی…",
                                    ev->u.synchronizing.count, ev->u.synchronizing.total));
       break;
     case GGPOEventCode::GGPO_EVENTCODE_SYNCHRONIZED_WITH_PEER:
@@ -2811,13 +3240,17 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
       break;
     case GGPOEventCode::GGPO_EVENTCODE_RUNNING:
       Log_InfoPrintf("GGPO running");
-      OnNetplayMessage("بازی آنلاین با موفقیت شروع شد");
+      if (s_num_players > 1)
+        OnNetplayMessage("بازی آنلاین با موفقیت شروع شد");
       break;
     case GGPOEventCode::GGPO_EVENTCODE_TIMESYNC:
       HandleTimeSyncEvent(ev->u.timesync.frames_ahead, ev->u.timesync.timeSyncPeriodInFrames);
       break;
     case GGPOEventCode::GGPO_EVENTCODE_DESYNC:
-      if (!send_desync_notifications)
+      // Never destroy GGPO from within one of its callbacks.
+      if (s_num_players == 2 && !s_local_spectating && s_sync_timer.GetTimeSeconds() >= 10.0 && AllowRepair())
+        s_resync_pending = true;
+      if (!send_desync_notifications || s_resync_pending)
         break;
 
       // PS1App: rate-limit the OSD - a constant desync used to flood the screen

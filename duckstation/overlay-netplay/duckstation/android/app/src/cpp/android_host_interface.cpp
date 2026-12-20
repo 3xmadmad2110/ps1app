@@ -2443,6 +2443,26 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplaySetRelayTarget, jobject
   hi->NetplaySetRelayTarget(std::move(address_str), static_cast<u16>(port));
 }
 
+DEFINE_JNI_ARGS_METHOD(jint, AndroidHostInterface_netplayProgress, jobject obj)
+{
+  return Netplay::OnlineProgress();
+}
+
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayOptions, jobject obj, jboolean paused, jstring key)
+{
+  Netplay::OnlineOptions(paused, AndroidHelpers::JStringToString(env, key));
+}
+
+DEFINE_JNI_ARGS_METHOD(jint, AndroidHostInterface_netplayOnlineStats, jobject obj)
+{
+  return Netplay::OnlineStats();
+}
+
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayLobbyLink, jobject obj, jint port, jint event)
+{
+  Netplay::LobbyLink(port, event);
+}
+
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayRoomRole, jobject obj, jint port, jboolean owner, jboolean other)
 {
   Netplay::UpdateRoomRole(port, owner, other);

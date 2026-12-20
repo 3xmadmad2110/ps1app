@@ -317,6 +317,55 @@ public final class NetplayUiKit {
 
     public static final int BTN_ACCENT = 0, BTN_GREEN = 1, BTN_GHOST = 2, BTN_DANGER = 3;
 
+    static void styleReady(TextView b, Context c, boolean ready) {
+        b.setText(ready ? "لغو آمادگی" : "اعلام آمادگی");
+        int fill = ready ? 0xFFBD2636 : 0xFF087944;
+        b.setBackground(ripple(c, grad(c, fill, fill, 14)));
+        b.setTextColor(0xFFFFFFFF);
+    }
+
+    static TextView backButton(Context c, View.OnClickListener click) {
+        TextView b = symbol(c, 0, T.txt);
+        b.setContentDescription("برگشت");
+        b.setBackground(ripple(c, grad(c, 0x18000000, 0x18000000, 24)));
+        b.setOnClickListener(click);
+        b.setFocusable(true);
+        return b;
+    }
+
+    static TextView readiness(Context c, boolean ready) {
+        TextView v = symbol(c, ready ? 1 : 2, ready ? 0xFF19BC68 : 0xFFEF414B);
+        v.setContentDescription(ready ? "آماده" : "آماده نیست");
+        return v;
+    }
+
+    private static TextView symbol(Context c, int kind, int color) {
+        return new TextView(c) {
+            final android.graphics.Paint pen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                canvas.save();
+                canvas.translate(getWidth()/2f, getHeight()/2f);
+                float unit = Math.min(dpI(c, 24), Math.min(getWidth(), getHeight())) / 24f;
+                canvas.scale(unit, unit);
+                pen.setColor(color);
+                pen.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                pen.setStrokeWidth(kind == 0 ? 2.2f : 3f);
+                if (kind == 0) {
+                    canvas.drawLine(-9,0,9,0,pen);
+                    canvas.drawLine(1,-8,9,0,pen);
+                    canvas.drawLine(1,8,9,0,pen);
+                } else if (kind == 1) {
+                    canvas.drawLine(-8,0,-3,5,pen);
+                    canvas.drawLine(-3,5,8,-6,pen);
+                } else {
+                    canvas.drawLine(-6,-6,6,6,pen);
+                    canvas.drawLine(-6,6,6,-6,pen);
+                }
+                canvas.restore();
+            }
+        };
+    }
+
     public static TextView button(Context c, String text, int style, View.OnClickListener onClick) {
         TextView tv = new TextView(c);
         tv.setText(text);

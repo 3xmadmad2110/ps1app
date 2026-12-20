@@ -187,6 +187,10 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             finish();
             return;
         }
+        if (c.recoveringGame()) {
+            getWindow().getDecorView().postDelayed(this::watchOnlineSession, 1000);
+            return;
+        }
         org.json.JSONArray ms = room.optJSONArray("members");
         if (ms != null) {
             for (int i = 0; i < ms.length(); ++i) {
@@ -218,6 +222,9 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             NetplayAutoStart.set(pending);
             return;
         }
+        if (mOnlineGame) runOnUiThread(() -> android.widget.Toast.makeText(this,
+                pending.host ? "آماده‌سازی اتاق و اتصال به سرور…" : "در حال ورود به بازی و اتصال به میزبان…",
+                android.widget.Toast.LENGTH_SHORT).show());
         new Thread(() -> {
             try {
                 Thread.sleep(5000); // give the game time to boot past early init
