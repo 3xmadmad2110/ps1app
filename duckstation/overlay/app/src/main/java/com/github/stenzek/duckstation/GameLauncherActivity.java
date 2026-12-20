@@ -209,7 +209,11 @@ public class GameLauncherActivity extends AppCompatActivity {
                 .edit().putString("Main/Language", "fa-IR").apply();
         SiteConfig.refresh(this);
         SiteConfig.refreshGameConfig(this, getString(R.string.ps1_game_slug),
-                () -> maybeShowAppUpdate());
+                () -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    addUpdateButtonIfAvailable();
+                    maybeShowAppUpdate();
+                });
         if (isAppLockedToBazaar() && !isInstalledFromBazaar() && !isDeviceUnlocked()) {
             showBazaarLockDialog();
             return;
@@ -2491,7 +2495,10 @@ public class GameLauncherActivity extends AppCompatActivity {
             long id = getSharedPreferences("farsipsx_update", MODE_PRIVATE).getLong("dl_id", -1);
             if (android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) {
                 long done = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                if (done == id) openUpdateApk(id);
+                if (done == id && id >= 0) {
+                    mUpdateDlId = id;
+                    pollUpdateProgress();
+                }
             }
         }
     };
@@ -2501,12 +2508,12 @@ public class GameLauncherActivity extends AppCompatActivity {
         String ver = SiteConfig.gameUpdateVersion(this);
         if (url == null || url.trim().isEmpty() || ver == null || ver.trim().isEmpty())
             return null;
-        if (ver.trim().equals(BuildConfig.VERSION_NAME))
-            return null; // already on this version
+        if (!UpdateVersion.isNewer(ver, BuildConfig.VERSION_NAME))
+            return null;
         return url.trim();
     }
     private boolean pendingUpdateForced() {
-        return SiteConfig.gameUpdateForce(this);
+        return pendingUpdateUrl() != null && SiteConfig.gameUpdateForce(this);
     }
     private boolean updateDeclined() {
         String ver = SiteConfig.gameUpdateVersion(this);
@@ -2529,11 +2536,12 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void addUpdateButtonIfAvailable() {
         try {
             String url = pendingUpdateUrl();
-            if (url == null) return;
             LinearLayout panel = (LinearLayout) findViewById(R.id.ps1_panel);
             Button settings = findViewById(R.id.ps1_btn_settings);
-            if (panel == null || settings == null || panel.findViewWithTag("ps1_update_btn") != null)
-                return;
+            if (panel == null || settings == null) return;
+            View previous = panel.findViewWithTag("ps1_update_btn");
+            if (previous != null) panel.removeView(previous);
+            if (url == null) return;
             String ver = SiteConfig.gameUpdateVersion(this).trim();
             String verTxt = ver.isEmpty() ? "آپدیت نسخه جدید" : "آپدیت نسخه جدید (" + ver + ")";
             Button ub = new Button(this);
@@ -2557,12 +2565,19 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
     }
     /** Update dialog: optional (now / later) or forced (blocking) per the panel. */
+    private AlertDialog mUpdatePrompt;
+    private String mPromptKey;
     private void maybeShowAppUpdate() {
         try {
             String url = pendingUpdateUrl();
             android.util.Log.i("PS1Update", "maybeShowAppUpdate: url=" + (url == null ? "null" : "set") + " force=" + pendingUpdateForced() + " ver=" + SiteConfig.gameUpdateVersion(this));
-            if (url == null) return;
             boolean force = pendingUpdateForced();
+            String key = url + "|" + SiteConfig.gameUpdateVersion(this) + "|" + force;
+            if (mUpdatePrompt != null && mUpdatePrompt.isShowing()) {
+                if (url != null && key.equals(mPromptKey)) return;
+                mUpdatePrompt.dismiss();
+            }
+            if (url == null || mUpdatePolling || mInstallLaunched) return;
             if (!force && updateDeclined()) return;
             String ver = SiteConfig.gameUpdateVersion(this).trim();
             String verTxt = ver.isEmpty() ? "نسخه جدید" : "نسخه جدید (" + ver + ")";
@@ -2579,11 +2594,13 @@ public class GameLauncherActivity extends AppCompatActivity {
                         getSharedPreferences("farsipsx_update", MODE_PRIVATE)
                                 .edit().putBoolean("declined_" + ver, true).apply());
             }
-            b.show();
+            mPromptKey = key;
+            mUpdatePrompt = b.show();
         } catch (Throwable ignored) {
         }
     }
     private void startUpdateDownload(String url) {
+        if (url == null || !url.equals(pendingUpdateUrl()) || mUpdatePolling) return;
         android.util.Log.i("PS1Update", "startUpdateDownload: " + url);
         try {
             android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
@@ -2595,13 +2612,18 @@ public class GameLauncherActivity extends AppCompatActivity {
             // PS1App: keep the APK in app-private storage - Play Protect
             // heuristics flag apps that drop installable APKs into the
             // shared Downloads folder
+            java.io.File previous = new java.io.File(getExternalFilesDir(null), "update.apk");
+            if (previous.exists() && !previous.delete())
+                throw new java.io.IOException("Cannot replace old update");
             req.setDestinationInExternalFilesDir(this, null, "update.apk");
             long id = dm.enqueue(req);
             mUpdateDlId = id;
             getSharedPreferences("farsipsx_update", MODE_PRIVATE).edit().putLong("dl_id", id).apply();
             openUpdateProgressDialog();
             startUpdatePolling();
-        } catch (Throwable ignored) {
+        } catch (Exception ex) {
+            android.widget.Toast.makeText(this, "شروع دانلود آپدیت ناموفق بود",
+                    android.widget.Toast.LENGTH_SHORT).show();
         }
     }
     /** PS1App: in-app download window (percent + MB) while DownloadManager runs. */
@@ -2635,37 +2657,37 @@ public class GameLauncherActivity extends AppCompatActivity {
             return;
         try {
             android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            android.database.Cursor c = dm.query(new android.app.DownloadManager.Query()
-                    .setFilterById(mUpdateDlId));
-            if (c == null)
-                return;
-            if (c.moveToFirst()) {
-                int status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
-                int sofar = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                int total = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-                if (total > 0) {
-                    int percent = sofar * 100 / total;
-                    if (mUpdateDlg != null && mUpdateDlg.isShowing()) {
-                        mUpdateDlg.setProgress(percent);
-                        mUpdateDlg.setMessage("در حال دریافت… " + percent + "٪ ("
-                                + (sofar / 1048576) + " از " + (total / 1048576) + " مگابایت)");
+            try (android.database.Cursor c = dm.query(new android.app.DownloadManager.Query()
+                    .setFilterById(mUpdateDlId))) {
+                if (c == null)
+                    return;
+                if (c.moveToFirst()) {
+                    int status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                    long sofar = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                    long total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    if (total > 0) {
+                        int percent = (int) Math.min(100L, sofar * 100L / total);
+                        if (mUpdateDlg != null && mUpdateDlg.isShowing()) {
+                            mUpdateDlg.setProgress(percent);
+                            mUpdateDlg.setMessage("در حال دریافت… " + percent + "٪ ("
+                                    + (sofar / 1048576) + " از " + (total / 1048576) + " مگابایت)");
+                        }
+                    }
+                    if (status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                        stopUpdatePolling();
+                        closeUpdateDialog();
+                        openUpdateApk(mUpdateDlId);
+                        return;
+                    }
+                    if (status == android.app.DownloadManager.STATUS_FAILED) {
+                        stopUpdatePolling();
+                        closeUpdateDialog();
+                        android.widget.Toast.makeText(this, "دانلود آپدیت ناموفق بود",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
                     }
                 }
-                if (status == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                    stopUpdatePolling();
-                    closeUpdateDialog();
-                    openUpdateApk(mUpdateDlId);
-                    return;
-                }
-                if (status == android.app.DownloadManager.STATUS_FAILED) {
-                    stopUpdatePolling();
-                    closeUpdateDialog();
-                    android.widget.Toast.makeText(this, "دانلود آپدیت ناموفق بود",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                    return;
-                }
             }
-            c.close();
         } catch (Throwable ignored) {
         }
     }
@@ -2689,35 +2711,22 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private void openUpdateApk(long id) {
-        if (mInstallLaunched)
-            return;
-        mInstallLaunched = true;
+        if (id < 0 || mInstallLaunched || pendingUpdateUrl() == null) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("farsipsx_update", MODE_PRIVATE);
+        if (prefs.getLong("dl_id", -1) != id) return;
+        prefs.edit().remove("dl_id").apply();
         try {
-            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            android.net.Uri uri = dm.getUriForDownloadedFile(id);
-            if (uri == null)
-                return;
-
-            // copy into app-private storage first (see startUpdateDownload)
+            // DownloadManager already wrote this file. Copying it onto itself truncates it.
             java.io.File apk = new java.io.File(getExternalFilesDir(null), "update.apk");
-            java.io.InputStream in = getContentResolver().openInputStream(uri);
-            java.io.OutputStream out = new java.io.FileOutputStream(apk);
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0)
-                out.write(buf, 0, n);
-            out.flush();
-            out.close();
-            in.close();
-
-            // remove the stale APK from the shared Downloads folder written
-            // by older app versions (a known Play Protect trigger)
-            try {
-                new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
-                        android.os.Environment.DIRECTORY_DOWNLOADS), "farsipsx-update.apk").delete();
-            } catch (Throwable ignored) {
+            android.content.pm.PackageInfo info =
+                    getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+            if (info == null || !getPackageName().equals(info.packageName)
+                    || !UpdateVersion.isNewer(info.versionName, BuildConfig.VERSION_NAME)) {
+                android.widget.Toast.makeText(this, "فایل دریافتی نسخهٔ جدیدتر این بازی نیست",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                return;
             }
-
+            mInstallLaunched = true;
             installUpdateFile(apk);
         } catch (Throwable ex) {
             mInstallLaunched = false;
