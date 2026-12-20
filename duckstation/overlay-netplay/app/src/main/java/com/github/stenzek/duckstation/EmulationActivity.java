@@ -98,6 +98,48 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         editor.apply();
     }
 
+    private android.widget.TextView gameNotice;
+    private final Runnable hideNotice = () -> {
+        if (gameNotice != null) gameNotice.setVisibility(android.view.View.GONE);
+    };
+
+    // Called from the core. Android handles Persian shaping and mixed RTL/numeric text.
+    public void showGameNotice(String message, float seconds) {
+        if (message == null || message.trim().isEmpty()) return;
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (gameNotice == null) {
+                android.widget.FrameLayout root = findViewById(android.R.id.content);
+                if (root == null) return;
+                float density = getResources().getDisplayMetrics().density;
+                int pad = Math.round(8 * density);
+                gameNotice = new android.widget.TextView(this);
+                gameNotice.setTypeface(NetplayUiKit.font(this, "Medium"));
+                gameNotice.setTextSize(13);
+                gameNotice.setTextColor(0xFFFFFFFF);
+                gameNotice.setTextDirection(android.view.View.TEXT_DIRECTION_FIRST_STRONG_RTL);
+                gameNotice.setGravity(android.view.Gravity.CENTER);
+                gameNotice.setPadding(pad*2, pad, pad*2, pad);
+                gameNotice.setMaxLines(3);
+                gameNotice.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xDD101828);
+                bg.setCornerRadius(pad*1.5f);
+                gameNotice.setBackground(bg);
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    -2, -2, android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+                lp.topMargin = pad * 2;
+                lp.leftMargin = lp.rightMargin = Math.min(pad * 14, getResources().getDisplayMetrics().widthPixels / 4);
+                root.addView(gameNotice, lp);
+            }
+            gameNotice.removeCallbacks(hideNotice);
+            gameNotice.setText(message);
+            gameNotice.setVisibility(android.view.View.VISIBLE);
+            gameNotice.bringToFront();
+            gameNotice.postDelayed(hideNotice, Math.max(1400, Math.min(4200, (int)(seconds * 1000))));
+        });
+    }
+
     private void reportErrorOnUIThread(String message) {
         // Toast.makeText(this, message, Toast.LENGTH_LONG);
         new AlertDialog.Builder(this)

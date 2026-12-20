@@ -295,8 +295,25 @@ static Common::Timer s_owner_wait;
 static Common::Timer s_ping_timer;
 static std::atomic<int> s_link_event{0}, s_metrics{-1};
 static bool s_resync_pending = false, s_recovering = false;
-static Common::Timer s_delay_timer, s_sync_timer, s_recovery_timer;
-static int s_delay_candidate = 0, s_delay_samples = 0;
+static Common::Timer s_sync_timer, s_recovery_timer;
+// Compare distinct confirmed frames, not repeated reports of one frame.
+struct MismatchWindow
+{
+  int first = -1;
+  bool Confirm(int frame)
+  {
+    if (frame < 0 || frame <= first) return false;
+    if (first < 0 || frame - first > 120)
+    {
+      first = frame;
+      return false;
+    }
+    if (frame - first < 2) return false;
+    first = frame;
+    return true;
+  }
+};
+static MismatchWindow s_mismatch;
 static Common::Timer s_repair_window;
 static unsigned s_repairs = 0;
 
@@ -516,11 +533,11 @@ static std::string_view DropPlayerReasonToString(DropPlayerReason reason)
   switch (reason)
   {
     case DropPlayerReason::ConnectTimeout:
-      return "Connection timeout";
+      return "پایان مهلت اتصال";
     case DropPlayerReason::DisconnectedFromHost:
-      return "Disconnected from host";
+      return "قطع ارتباط با میزبان";
     default:
-      return "Unknown";
+      return "علت نامشخص";
   }
 }
 
@@ -667,9 +684,7 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   s_recovering = s_resync_pending = false;
   s_repairs = 0;
   s_repair_window.Reset();
-  s_delay_timer.Reset();
   s_sync_timer.Reset();
-  s_delay_samples = 0;
   s_swap_ports = false;
   s_live_state = is_hosting;
   s_waiting_for_owner = false;
@@ -678,7 +693,9 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   s_host_address = {};
   s_host_player_id = 0;
   s_local_nickname = std::move(nickname);
-  s_local_delay = ldelay;
+  // The input wire format encodes consecutive frames. Changing delay in the
+  // middle of a stream inserts padding locally without transmitting it.
+  s_local_delay = s_relay_announce_port ? 2 : ldelay;
   s_reset_cookie = 0;
   s_reset_players.reset();
   s_reset_spectators.reset();
@@ -873,7 +890,16 @@ void Netplay::CloseSessionWithError(const std::string_view& message)
       has("connect") || has("اتصال") ? 6 : 7;
   s_failure.store(failure);
   NpDbgFile("CLOSE: with error: %.*s", (int)message.size(), message.data());
-  g_host_interface->ReportError(std::string(message).c_str());
+  const char* const descriptions[] = {
+    "", "نسخهٔ بازی دو دستگاه یکسان نیست", "مهلت اتصال یا همگام‌سازی بازی پایان یافت",
+    "درخواست ورود به بازی پذیرفته نشد", "داده‌های همگام‌سازی ناقص یا نامعتبر است",
+    "ذخیره یا بازیابی وضعیت بازی ناموفق بود", "ارتباط با بازیکن دیگر برقرار نشد",
+    "خطایی در بازی آنلاین رخ داد"
+  };
+  if (message.find_first_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") == std::string_view::npos)
+    g_host_interface->ReportError(std::string(message).c_str());
+  else
+    g_host_interface->ReportError(descriptions[failure]);
   SetSessionState(SessionState::ClosingSession);
 
   if (s_peers[s_host_player_id].peer)
@@ -1255,6 +1281,9 @@ void Netplay::CreateGGPOSession()
   s_sync_timer.Reset();
   s_resync_pending = false;
   s_lastDesyncOsdFrame = 0;
+  s_mismatch = {};
+  s_ping.store(-1);
+  s_metrics.store(-1);
   InitializeFramePacing();
   Log_ErrorPrintf("NP-DBG: CreateGGPOSession exit");
   NpDbgFile("NP: CreateGGPOSession exit");
@@ -1495,7 +1524,7 @@ void Netplay::DropSpectator(s32 slot_id, DropPlayerReason reason)
   Assert(IsHost());
   Log_InfoPrintf("Dropping Spectator %d: %s", slot_id, s_spectators[slot_id].nickname.c_str());
 
-  OnNetplayMessage(fmt::format("Spectator {} ({}) left the session: {}", slot_id, s_spectators[slot_id].nickname,
+  OnNetplayMessage(fmt::format("تماشاگر {} ({}) خارج شد، {}", slot_id, s_spectators[slot_id].nickname,
                                DropPlayerReasonToString(reason)));
 
   if (s_spectators[slot_id].peer)
@@ -1593,7 +1622,7 @@ void Netplay::HandleMessageFromNewPeer(ENetPeer* peer, const ENetPacket* pkt)
     // Force everyone to resync for now. sadly since ggpo currently only supports adding spectators during setup..
     Reset();
     // notify host that the spectator joined
-    OnNetplayMessage(fmt::format("{} is joining the session as a Spectator.", msg->GetNickname()));
+    OnNetplayMessage(fmt::format("{} به‌عنوان تماشاگر وارد می‌شود", msg->GetNickname()));
     return;
   }
 
@@ -2309,7 +2338,7 @@ void Netplay::NotifyPlayerJoined(s32 player_id)
     SendControlPacketToAll(pkt, false);
   }
 
-  OnNetplayMessage(fmt::format("{} is joining the session as player {}.", GetNicknameForPlayer(player_id),
+  OnNetplayMessage(fmt::format("{} به‌عنوان بازیکن {} وارد می‌شود", GetNicknameForPlayer(player_id),
                                player_id));
 }
 
@@ -2329,7 +2358,7 @@ void Netplay::DropPlayer(s32 player_id, DropPlayerReason reason)
 
   Log_InfoPrintf("Dropping player %d", player_id);
 
-  OnNetplayMessage(fmt::format("{} left the session: {}", GetNicknameForPlayer(player_id),
+  OnNetplayMessage(fmt::format("{} خارج شد، {}", GetNicknameForPlayer(player_id),
                                DropPlayerReasonToString(reason)));
 
   enet_peer_disconnect_now(s_peers[player_id].peer, 0);
@@ -2381,7 +2410,8 @@ void Netplay::HandleCloseSessionMessage(s32 player_id, const ENetPacket* pkt)
 
   if (player_id != s_host_player_id || AwaitRoomOwner())
     return;
-  g_host_interface->ReportMessage(std::string(msg->ReasonToString()).c_str());
+  OnNetplayMessage(msg->reason == CloseSessionMessage::Reason::HostRequest ?
+                   "میزبان بازی را پایان داد" : "اتصال میزبان قطع شد");
   RequestCloseSession(msg->reason);
 }
 
@@ -2861,7 +2891,6 @@ static void ReconnectGuest()
   s_spectators = {};
   s_num_players = s_num_spectators = 0;
   s_resync_pending = false;
-  s_delay_samples = 0;
   // The last loaded state remains usable during a second outage. A fresh
   // join still starts with s_live_state=false until the first successful load.
   s_relay_announce_active = s_waiting_for_owner = false;
@@ -2887,21 +2916,10 @@ static void SampleQuality()
     return;
   const int jitter = std::min(1023, static_cast<int>(peer->roundTripTimeVariance));
   const int loss = static_cast<int>(peer->packetLoss * 1000ULL / ENET_PEER_PACKET_LOSS_SCALE);
-  const int rtt = static_cast<int>(peer->roundTripTime);
-  const int target = std::clamp((rtt + 2 * jitter + 25) / 55, 1, 4);
-  if (target != s_delay_candidate)
-  {
-    s_delay_candidate = target;
-    s_delay_samples = 0;
-  }
-  if (++s_delay_samples >= 5 && s_relay_announce_port && target != s_local_delay &&
-      s_delay_timer.GetTimeSeconds() >= 5.0)
-  {
-    const int next = s_local_delay + (target > s_local_delay ? 1 : -1);
-    if (ggpo_set_frame_delay(s_ggpo, s_local_handle, next) == GGPO_OK)
-      s_local_delay = next;
-    s_delay_timer.Reset();
-  }
+  // GGPO reports zero before the first quality reply. Use measured ENet RTT
+  // only once the transport has received a sample, never its initial estimate.
+  if (s_ping.load() <= 0 && peer->lastRoundTripTime > 0 && peer->lastRoundTripTimeVariance > 0)
+    s_ping.store(static_cast<int>(peer->roundTripTime));
   s_metrics.store((s_local_delay << 20) | (loss << 10) | jitter);
 }
 
@@ -3015,9 +3033,10 @@ void Netplay::RunFrame()
   }
   else if (s_ping_timer.GetTimeSeconds() >= 0.5)
   {
-    const int handle = s_local_handle == 1 ? 2 : 1;
+    const int handle = s_peers[IsHost() ? 1 : 0].ggpo_handle;
+    s_ping.store(-1);
     if (ggpo_get_network_stats(s_ggpo, handle, &s_last_net_stats) == GGPO_OK)
-      s_ping.store(s_last_net_stats.network.ping);
+      s_ping.store(s_last_net_stats.network.ping > 0 ? s_last_net_stats.network.ping : -1);
     SampleQuality();
     s_ping_timer.Reset();
   }
@@ -3261,6 +3280,8 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
       break;
     case GGPOEventCode::GGPO_EVENTCODE_DESYNC:
       // Never destroy GGPO from within one of its callbacks.
+      if (!s_mismatch.Confirm(ev->u.desync.nFrameOfDesync))
+        break;
       if (s_num_players == 2 && !s_local_spectating && s_sync_timer.GetTimeSeconds() >= 10.0 && AllowRepair())
         s_resync_pending = true;
       if (!send_desync_notifications || s_resync_pending)
@@ -3271,10 +3292,7 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
         break;
       s_lastDesyncOsdFrame = CurrentFrame();
 
-      OnNetplayMessage(fmt::format("Desync Detected: Current Frame: {}, Desync Frame: {}, Diff: {}, L:{}, R:{}",
-                                   CurrentFrame(), ev->u.desync.nFrameOfDesync,
-                                   CurrentFrame() - ev->u.desync.nFrameOfDesync, ev->u.desync.ourCheckSum,
-                                   ev->u.desync.remoteChecksum));
+      OnNetplayMessage(fmt::format("اختلاف وضعیت بازی در فریم {}", ev->u.desync.nFrameOfDesync));
       break;
     default:
       Log_ErrorPrintf("Netplay Event Code: %d", static_cast<int>(ev->code));

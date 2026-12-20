@@ -37,6 +37,7 @@ public:
 
   void ReportError(const char* message) override;
   void ReportMessage(const char* message) override;
+  void AddOSDMessage(std::string message, float duration = 2.0f) override;
 
   std::unique_ptr<ByteStream> OpenPackageFile(const char* path, u32 flags) override;
 

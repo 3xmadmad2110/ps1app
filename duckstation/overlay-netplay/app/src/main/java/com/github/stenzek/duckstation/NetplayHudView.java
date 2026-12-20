@@ -160,7 +160,10 @@ public class NetplayHudView extends View {
     private void computeIndicator(int state, int ping) {
         mColor = Color.argb(255, 130, 220, 160);
         if (state == STATE_RUNNING) {
-            if (ping < 0 || ping >= 400) {
+            if (ping <= 0) {
+                mArcsLit = 0;
+                mColor = Color.LTGRAY;
+            } else if (ping >= 400) {
                 mArcsLit = 1;
                 mColor = Color.argb(255, 240, 110, 110);
             } else if (ping >= 250) {
@@ -209,7 +212,7 @@ public class NetplayHudView extends View {
     }
 
     private String pingLabel() {
-        if (mPing < 0)
+        if (mPing <= 0)
             return "—";
         return mPing + "ms";
     }

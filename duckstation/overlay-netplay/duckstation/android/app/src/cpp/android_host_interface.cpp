@@ -46,6 +46,7 @@ static jmethodID s_AndroidHostInterface_method_reportMessage;
 static jmethodID s_AndroidHostInterface_method_openAssetStream;
 static jclass s_EmulationActivity_class;
 static jmethodID s_EmulationActivity_method_reportError;
+static jmethodID s_EmulationActivity_method_showGameNotice;
 static jmethodID s_EmulationActivity_method_onEmulationStarted;
 static jmethodID s_EmulationActivity_method_onEmulationStopped;
 static jmethodID s_EmulationActivity_method_onRunningGameChanged;
@@ -243,6 +244,28 @@ void AndroidHostInterface::ReportError(const char* message)
   else
     env->CallVoidMethod(m_java_object, s_AndroidHostInterface_method_reportError, message_jstr);
   env->DeleteLocalRef(message_jstr);
+}
+
+void AndroidHostInterface::AddOSDMessage(std::string message, float duration)
+{
+  if (message == "System resumed.") message = "بازی ادامه پیدا کرد";
+  else if (message == "System paused.") message = "بازی متوقف شد";
+  else if (message == "System reset.") message = "بازی از نو شروع شد";
+  else if (message == "Fast forwarding...") message = "پخش سریع";
+  else if (message == "Turboing...") message = "حالت توربو";
+  else if (message == "Normal speed.") message = "سرعت عادی";
+  else if (message.find("State saved to ") == 0) message = "وضعیت بازی ذخیره شد";
+  else if (message.find("Loading state from ") == 0) message = "در حال بازیابی وضعیت بازی…";
+
+  if (!IsOnEmulationThread() || !m_emulation_activity_object)
+  {
+    CommonHostInterface::AddOSDMessage(std::move(message), duration);
+    return;
+  }
+  JNIEnv* env = AndroidHelpers::GetJNIEnv();
+  LocalRefHolder<jstring> text(env, env->NewStringUTF(message.c_str()));
+  if (text.Get())
+    env->CallVoidMethod(m_emulation_activity_object, s_EmulationActivity_method_showGameNotice, text.Get(), duration);
 }
 
 void AndroidHostInterface::ReportMessage(const char* message)
@@ -1178,6 +1201,8 @@ extern "C" jint JNI_OnLoad(JavaVM* vm, void* reserved)
          s_AndroidHostInterface_class, "openAssetStream", "(Ljava/lang/String;)Ljava/io/InputStream;")) == nullptr ||
       (emulation_activity_class = env->FindClass("com/github/stenzek/duckstation/EmulationActivity")) == nullptr ||
       (s_EmulationActivity_class = static_cast<jclass>(env->NewGlobalRef(emulation_activity_class))) == nullptr ||
+      (s_EmulationActivity_method_showGameNotice =
+         env->GetMethodID(s_EmulationActivity_class, "showGameNotice", "(Ljava/lang/String;F)V")) == nullptr ||
       (s_EmulationActivity_method_reportError =
          env->GetMethodID(s_EmulationActivity_class, "reportError", "(Ljava/lang/String;)V")) == nullptr ||
       (s_EmulationActivity_method_onEmulationStarted =
