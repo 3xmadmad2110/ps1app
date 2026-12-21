@@ -18,6 +18,12 @@ final class GameCatalog {
         {"silent_hill", "سایلنت هیل", "https://cafebazaar.ir/app/com.farsipsx.ps1app.silent_hill"},
         {"xenogears_disc_1", "زنوگیرز · دیسک ۱", "https://cafebazaar.ir/app/com.farsipsx"}};
     private final Context c;
+    private final LobbyFeed feed;
+    private final LinearLayout others;
+    private TextView currentTitle;
+    private JSONObject latest;
+    private String[][] shown;
+    private final Map<String,ImageView> covers=new HashMap<>();
     private final Map<String,TextView> stats=new LinkedHashMap<>();
     private final TextView total;
     private final LinearLayout list;
@@ -63,12 +69,16 @@ final class GameCatalog {
             return im;
         }
         try(java.io.InputStream in=c.getAssets().open("catalog/"+g[0]+".jpg")){
-            im.setImageBitmap(BitmapFactory.decodeStream(in));
+            BitmapFactory.Options opt=new BitmapFactory.Options();
+            opt.inSampleSize=2;
+            im.setImageBitmap(BitmapFactory.decodeStream(in,null,opt));
         }catch(java.io.IOException e){im.setImageResource(c.getApplicationInfo().icon);}
         return im;
     }
     GameCatalog(NetplayOnlineFlowDialogFragment f,Context context,LinearLayout rooms){
         c=context;
+        feed=new LobbyFeed(c,this);
+        others=box(false);
         ScrollView sc=new ScrollView(c);
         list=box(false);
         list.setGravity(Gravity.TOP);
@@ -107,7 +117,34 @@ final class GameCatalog {
             show.run();
         }
         add(text("بازی‌های دیگر   ·   برای دانلود روی بازی بزنید",12,NetplayUiKit.T.txt2));
-        for(String[] g:games)if(!current.equals(g[0]))add(card(g,false));
+        add(others);
+        apply(games);
+        sc.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){feed.start();}
+            public void onViewDetachedFromWindow(View v){feed.stop();}
+        });
+        if(sc.isAttachedToWindow())feed.start();
+    }
+    void apply(String[][] rows){
+        String current=id(c);
+        if(!Arrays.deepEquals(rows,shown)){
+            shown=rows;
+            others.removeAllViews();
+            stats.keySet().retainAll(Collections.singleton(current));
+            covers.keySet().retainAll(Collections.singleton(current));
+            for(String[] game:rows){
+                if(current.equals(game[0])){
+                    currentTitle.setText(game[1]);
+                    continue;
+                }
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,WRAP);
+                lp.topMargin=dp(9);
+                others.addView(card(game,false),lp);
+            }
+            if(latest!=null)update(latest);
+        }
+        if(rows!=games)for(Map.Entry<String,ImageView> e:covers.entrySet())
+            feed.picture(e.getValue(),e.getKey());
     }
     private LinearLayout card(String[] g,boolean active){
         LinearLayout row=box(true);
@@ -116,12 +153,16 @@ final class GameCatalog {
             row.setBackground(NetplayUiKit.ripple(c,bg(0xff242138,0xff171a2d,0xff393449)));
             row.setOnClickListener(v->market(g));
         }
-        row.addView(cover(g,active?70:54));
+        ImageView image=cover(g,active?70:54);
+        covers.put(g[0],image);
+        row.addView(image);
         LinearLayout info=box(false);
         info.setPadding(dp(9),0,dp(4),0);
         row.addView(info,new LinearLayout.LayoutParams(0,WRAP,1));
         if(active)info.addView(text("بازی فعلی",11,0xffffbc7d));
-        info.addView(text(g[1],active?17:14,Color.WHITE));
+        TextView title=text(g[1],active?17:14,Color.WHITE);
+        if(active)currentTitle=title;
+        info.addView(title);
         TextView count=text("…",12,0xff72e5bf);
         info.addView(count);
         stats.put(g[0],count);
@@ -138,6 +179,7 @@ final class GameCatalog {
     }
     private String counts(int r,int p){return String.format(new Locale("fa","IR"),"%d اتاق   ·   %d نفر آنلاین",r,p);}
     void update(JSONObject data){
+        latest=data;
         int rooms=0,players=0;
         boolean complete=true;
         for(Map.Entry<String,TextView> e:stats.entrySet()){
@@ -156,7 +198,10 @@ final class GameCatalog {
         body.setGravity(Gravity.CENTER_HORIZONTAL);
         body.setPadding(dp(20),dp(22),dp(20),dp(16));
         body.setBackground(bg(0xff292239,0xff141728,0xff493950));
-        body.addView(cover(g,88));
+        ImageView art=cover(g,88);
+        ImageView source=covers.get(g[0]);
+        if(source!=null && source.getDrawable()!=null && source.getDrawable().getConstantState()!=null)art.setImageDrawable(source.getDrawable().getConstantState().newDrawable());
+        body.addView(art);
         body.addView(text(g[1],18,Color.WHITE));
         TextView note=text("برای دیدن اتاق‌ها و پیوستن به بازیکن‌ها، این بازی رو از کافه‌بازار نصب کن.",14,0xffddd7ef);
         note.setGravity(Gravity.CENTER);
