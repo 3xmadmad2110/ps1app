@@ -58,6 +58,10 @@ final class GameCatalog {
         im.setBackground(bg(0xff282039,0xff152135,0));
         im.setClipToOutline(true);
         im.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+        if(g[0].equals(id(c)) && g[2].isEmpty()){
+            im.setImageResource(R.drawable.ps1_cover);
+            return im;
+        }
         try(java.io.InputStream in=c.getAssets().open("catalog/"+g[0]+".jpg")){
             im.setImageBitmap(BitmapFactory.decodeStream(in));
         }catch(java.io.IOException e){im.setImageResource(c.getApplicationInfo().icon);}
@@ -74,7 +78,11 @@ final class GameCatalog {
         total=text("در حال دریافت آمار…",13,NetplayUiKit.T.txt);
         add(total);
         String current=id(c);
-        for(String[] g:games)if(current.equals(g[0])){
+        String name=BuildConfig.GAME_NAME_FA.isEmpty()?BuildConfig.GAME_NAME:BuildConfig.GAME_NAME_FA;
+        String[] selected={current,name,""};
+        for(String[] item:games)if(current.equals(item[0]))selected=item;
+        {
+            String[] g=selected;
             LinearLayout holder=box(false);
             holder.setPadding(dp(10),dp(10),dp(10),dp(10));
             holder.setBackground(bg(0xff422340,0xff211c36,0xffff8365));
