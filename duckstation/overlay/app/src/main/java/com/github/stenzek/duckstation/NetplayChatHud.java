@@ -82,6 +82,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cbp.topMargin = NetplayUiKit.dpI(c, 8);
         mButtonColumn.addView(chatBtn, cbp);
+        mButtonColumn.addView(NetplayOnlineClient.get(c).voice.button(c,true));
 
 
         // fading message pills (right of the roster column)

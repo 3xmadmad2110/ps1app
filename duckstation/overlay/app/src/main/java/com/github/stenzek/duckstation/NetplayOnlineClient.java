@@ -299,7 +299,14 @@ public final class NetplayOnlineClient {
     private volatile Thread mHeartThread;
     private Thread mSenderThread;
 
+    final RoomVoice voice;
+    synchronized void offerVoice(JSONObject packet, int id) {
+        if (mSocket==null || !mAuthed || mSendQueue.size()>=2 || !voice.sending(id)) return;
+        try { mSendQueue.offer(packet.put("_capture",id)); } catch (org.json.JSONException ignored) {}
+    }
+
     private NetplayOnlineClient(Context ctx) {
+        voice=new RoomVoice(this,ctx);
         mCtx = ctx;
     }
 
@@ -440,6 +447,7 @@ public final class NetplayOnlineClient {
     // Caller holds this monitor. A new connection never inherits the old
     // sender or commands that may already have run on the server.
     private void detach() {
+        voice.reset();
         Socket old = mSocket;
         mSocket = null;
         if (mSenderThread != null) mSenderThread.interrupt();
@@ -536,6 +544,10 @@ public final class NetplayOnlineClient {
             try {
                 while (!link.isClosed()) {
                     JSONObject o = queue.take();
+                    if (o.has("_capture")) {
+                        if (!voice.sending(o.optInt("_capture"))) continue;
+                        o.remove("_capture");
+                    }
                     writer.write(o.toString());
                     writer.newLine();
                     writer.flush();
@@ -682,6 +694,7 @@ public final class NetplayOnlineClient {
     }
 
     public void leaveRoom() {
+        voice.reset();
         try {
             send(new JSONObject().put("op", "leave"));
         } catch (Exception ignored) {
@@ -895,6 +908,10 @@ public final class NetplayOnlineClient {
     // ------------------------------------------------------------------ dispatch
 
     private void handle(JSONObject m, int gen) {
+        if ("voice".equals(m.optString("op"))) {
+            if (gen==mReaderGen) voice.receive(m);
+            return;
+        }
         String op = m.optString("op", "");
         mMain.post(() -> {
             if (gen != mReaderGen) return;
@@ -970,6 +987,7 @@ public final class NetplayOnlineClient {
                     break;
                 case "room_state":
                     mCurrentRoom = m;
+                    voice.room(m);
                     recoverSeat(m);
                     if (l != null)
                         l.onRoomState(m);
@@ -1033,6 +1051,7 @@ public final class NetplayOnlineClient {
                     routeKey = pauseBy = "";
                     gamePaused = directAllowed = false;
                     updateOptions();
+                    voice.reset();
                     mCurrentRoom = null;
                     mGsIp = null;
                     mGsPort = 0;

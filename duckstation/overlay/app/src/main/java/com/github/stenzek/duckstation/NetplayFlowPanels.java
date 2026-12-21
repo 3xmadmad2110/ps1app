@@ -777,6 +777,7 @@ final class NetplayFlowPanels {
                 input.setText("");
             }
         });
+        inputRow.addView(f.client().voice.button(c,false));
         inputRow.addView(send, lp(NetplayUiKit.dpI(c, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
         p.addView(inputRow, marginTop(c, 10));
 
