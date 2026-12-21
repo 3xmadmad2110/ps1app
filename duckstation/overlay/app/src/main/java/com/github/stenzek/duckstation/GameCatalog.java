@@ -10,7 +10,8 @@ import org.json.JSONObject;
 import java.util.*;
 
 final class GameCatalog {
-    private static final String[][] games = {{"wining_eleven_3", "وینینگ الون ۳", "https://cafebazaar.ir/app/com.farsipsx.ps1app.wining_eleven_3"},
+    private static final String[][] games = {{"tekken_3", "تیکن ۳", "https://cafebazaar.ir/app/com.farsipsx.ps1app.tekken_3"},
+        {"wining_eleven_3", "وینینگ الون ۳", "https://cafebazaar.ir/app/com.farsipsx.ps1app.wining_eleven_3"},
         {"harvest_moon_back_to_nature", "هاروست مون", "https://cafebazaar.ir/app/com.farsipsx2"},
         {"driver_2_disc_1", "درایور ۲ · دیسک ۱", "https://cafebazaar.ir/app/com.farsipsx.ps1app.driver_2_disc_1"},
         {"medal_of_honor", "مدال افتخار", "https://cafebazaar.ir/app/com.farsipsx.ps1app.medal_of_honor"},

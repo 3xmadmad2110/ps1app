@@ -31,10 +31,10 @@ def escapeJavaString = { String value ->
     if (value == null) return ''
     return value.replace('\\', '\\\\')
             .replace('"', '\\"')
-            .replace('\r\n', '\n')
-            .replace('\n', '\n')
-            .replace('\r', '\n')
-            .replace('\t', '\t')
+            .replace('\r\n', '\\n')
+            .replace('\n', '\\n')
+            .replace('\r', '\\n')
+            .replace('\t', '\\t')
 }
 
 def keystoreFile = rootProject.file('release.jks')
@@ -60,7 +60,7 @@ android {
         // versionName: the update version typed in the panel rides on
         // -PappVersionName so update APKs are identifiable after install.
         def appVN = (project.findProperty('appVersionName') ?: '').toString().trim()
-        versionName appVN.isEmpty() ? "4.28" : appVN
+        versionName appVN.isEmpty() ? "4.29" : appVN
         // Only the two ARM ABIs: halves the APK size (x86/x86_64 were
         // emulator-only variants; BlueStacks 5 runs arm64 through translation).
         ndk {
