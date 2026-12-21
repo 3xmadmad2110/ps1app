@@ -89,7 +89,8 @@ public class NetplayHudView extends View {
         mSubTextPaint.setTextAlign(Paint.Align.RIGHT);
         setFocusable(false);
         setClickable(true);
-        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        setContentDescription("نمایش جزئیات پینگ");
     }
 
     //////////////////////////////////////////////////////////////////////////
@@ -136,9 +137,12 @@ public class NetplayHudView extends View {
                 lastWarning = android.os.SystemClock.elapsedRealtime();
                 client.record("افت کیفیت • " + ping + " ms • افت بسته " + ((mQuality>>10)&1023)/10.0 + "٪");
             }
-            if (!client.pauseBy.equals(previousPause) && !client.pauseBy.isEmpty()) mExpanded=true;
+            if (active && !client.pauseBy.equals(previousPause) && !client.pauseBy.isEmpty()
+                    && !client.pauseBy.equals(client.savedUsername()) && !client.gamePaused)
+                setExpanded(true);
             previousPause=client.pauseBy;
         }
+        boolean resized = mActive != active;
         mActive = active;
         mState = state;
         mPlayers = players;
@@ -149,11 +153,9 @@ public class NetplayHudView extends View {
             setVisibility(VISIBLE);
         } else {
             setVisibility(GONE);
-            if (mExpanded) {
-                mExpanded = false;
-            }
+            collapse();
         }
-        requestLayout();
+        if (resized) requestLayout();
         invalidate();
     }
 
@@ -268,10 +270,13 @@ public class NetplayHudView extends View {
             // Ping text
             mTextPaint.setTextSize(dp(13));
             mTextPaint.setColor(Color.WHITE);
-            canvas.drawText(mState == STATE_RESETTING && progress > 0 ? progress + "٪" : pingLabel(), dp(40), h / 2f + dp(4.5f), mTextPaint);
+            canvas.drawText(mState == STATE_RESETTING && progress > 0 ? progress + "٪" : pingLabel(), dp(56), h / 2f + dp(4.5f), mTextPaint);
         } else {
+            mTextPaint.setTextSize(dp(26));
+            mTextPaint.setColor(Color.WHITE);
+            canvas.drawText("×", dp(19), dp(29), mTextPaint);
             // Expanded: bigger bars on the right (RTL), details on the left.
-            drawSignalBars(canvas, w - dp(50), dp(34), dp(4.5f), dp(3), dp(20), mArcsLit, mColor);
+            drawSignalBars(canvas, w - dp(37), dp(34), dp(4.5f), dp(3), dp(20), mArcsLit, mColor);
 
             mSubTextPaint.setTextSize(dp(12));
             mSubTextPaint.setFakeBoldText(true);
@@ -331,45 +336,72 @@ public class NetplayHudView extends View {
     // Interaction
     //////////////////////////////////////////////////////////////////////////
 
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_UP) {
+    private final int[] location = new int[2];
+    private int pointer = -1;
+    private float downX, downY;
+    private boolean wasExpanded;
+
+    private void setExpanded(boolean value) {
+        if (mExpanded == value) return;
+        mExpanded = value;
+        setContentDescription(value ? "بستن جزئیات پینگ" : "نمایش جزئیات پینگ");
+        requestLayout();
+        invalidate();
+    }
+
+    boolean collapse() {
+        if (!mExpanded) return false;
+        setExpanded(false);
+        return true;
+    }
+
+    void outsideDown(MotionEvent e) {
+        if (!mExpanded) return;
+        getLocationOnScreen(location);
+        float x = e.getRawX() - location[0], y = e.getRawY() - location[1];
+        if (x < 0 || y < 0 || x >= getWidth() || y >= getHeight()) collapse();
+    }
+
+    @Override public boolean performClick() {
+        super.performClick();
+        if (mActive) setExpanded(!mExpanded);
+        return true;
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            pointer = event.getPointerId(0);
+            downX = event.getX();
+            downY = event.getY();
+            wasExpanded = mExpanded;
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            pointer = -1;
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+            int index = event.getActionIndex();
+            if (pointer != event.getPointerId(index)) return true;
+            pointer = -1;
+            float x = event.getX(index), y = event.getY(index);
+            if (wasExpanded != mExpanded || !mActive || x < 0 || x >= getWidth() || y < 0 || y >= getHeight()
+                    || Math.abs(downX-x) > dp(18) || Math.abs(downY-y) > dp(18)) return true;
             NetplayOnlineClient c = online();
-            if (mExpanded && c != null && event.getY() >= dp(102)) {
-                if (event.getY() >= dp(135)) {
+            if (mExpanded && c != null && y >= dp(102)) {
+                if (downY < dp(102) || (downY >= dp(135)) != (y >= dp(135))) return true;
+                if (y >= dp(135)) {
                     if (c.directAllowed) c.setDirect(false);
                     else new android.app.AlertDialog.Builder(getContext()).setTitle("اتصال مستقیم")
                         .setMessage("در صورت موافقت هر دو بازیکن، نشانی اینترنتی شما برای حریف قابل مشاهده است. مسیر سریع‌تر به‌طور خودکار انتخاب می‌شود.")
                         .setNegativeButton("انصراف",null).setPositiveButton("موافقم",(dlg,which)->c.setDirect(true)).show();
                 } else if (c.gamePaused || c.pauseBy.equals(c.savedUsername())) c.pause("cancel");
                 else if (c.pauseBy.isEmpty()) c.pause("request");
-                else c.pause(event.getX()>getWidth()/2f ? "accept" : "cancel");
+                else c.pause(x>getWidth()/2f ? "accept" : "cancel");
                 return true;
             }
-            // second tap while expanded: hand over to the in-game chat overlay
-            if (mExpanded && mSecondTap != null) {
-                mExpanded = false;
-                requestLayout();
-                invalidate();
-                mSecondTap.run();
-                return true;
-            }
-            mExpanded = !mExpanded;
-            requestLayout();
-            invalidate();
-            return true;
+            return performClick();
         }
-        return super.onTouchEvent(event);
+        return true;
     }
 
-    /** Runnable fired when the (already expanded) pill is tapped again. */
-    public void setSecondTap(Runnable r) {
-        mSecondTap = r;
-    }
-
-    private Runnable mSecondTap;
-
-    //////////////////////////////////////////////////////////////////////////
     // Lifecycle
     //////////////////////////////////////////////////////////////////////////
 
@@ -383,6 +415,8 @@ public class NetplayHudView extends View {
     @Override
     protected void onDetachedFromWindow() {
         mHandler.removeCallbacks(mPoller);
+        pointer = -1;
+        collapse();
         super.onDetachedFromWindow();
     }
 

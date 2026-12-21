@@ -196,17 +196,23 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 }
                 return;
             }
-            if (!isAdded() || getActivity() == null) {
-                client().seatMessage("seat_cancel", id, false);
+            if (!isAdded() || getActivity() == null || getActivity().isFinishing() || getActivity().isDestroyed()) {
+                NetplayOnlineClient active = NetplayOnlineClient.peek();
+                if (active != null) active.seatMessage("seat_cancel", id, false);
                 return;
             }
             showLoading(false);
             closeSeat(false);
             waitingId = id;
-            waitingSeat = new android.app.AlertDialog.Builder(getActivity())
+            try {
+                waitingSeat = new android.app.AlertDialog.Builder(getActivity())
                 .setMessage("منتظر تأیید میزبان هستید…")
                 .setNegativeButton("لغو درخواست", (d,w) -> closeSeat(true))
                 .setOnCancelListener(d -> closeSeat(true)).show();
+            } catch (android.view.WindowManager.BadTokenException gone) {
+                waitingId = "";
+                client().seatMessage("seat_cancel", id, false);
+            }
         }
 
         @Override
@@ -583,7 +589,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     public void onDestroyView() {
         closeSeat(true);
         stopPollers();
-        client().setListener(null);
+        client().clearListener(mListener);
         // NOTE: SoundManager is an app-wide singleton — never release it here,
         // otherwise sounds stop working after the dialog is reopened.
         mSoundManager = null;

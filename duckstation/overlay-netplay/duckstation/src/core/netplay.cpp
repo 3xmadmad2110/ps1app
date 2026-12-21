@@ -327,7 +327,6 @@ static bool AllowRepair()
   return s_repairs < 2;
 }
 static SaveStateBuffer s_checkpoint;
-static bool s_played_pair = false;
 static std::atomic<u32> s_solo_frame{0};
 bool Netplay::LiveHost()
 {
@@ -697,7 +696,6 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   s_live_state = is_hosting;
   s_waiting_for_owner = false;
   s_last_announce = -100.0;
-  s_played_pair = false;
   s_solo_frame.store(0);
   s_num_players = 0;
   s_host_address = {};
@@ -788,7 +786,6 @@ void Netplay::SystemDestroyed()
 
 void Netplay::CloseSession()
 {
-  s_played_pair = false;
   s_solo_frame.store(0);
   NpDbgFile("CLOSE: enter");
   // Start() can fail before the session is fully entered; tolerate that.
@@ -826,6 +823,8 @@ void Netplay::SetSessionState(SessionState state)
     return;
 
   NpDbgFile("STATE: %d -> %d", (int)s_state, (int)state);
+  if (state != SessionState::Running)
+    s_solo_frame.store(0);
   s_state = state;
   if (state == SessionState::Resetting)
   {
@@ -3120,10 +3119,11 @@ void Netplay::RunFrame()
         if (GGPO_SUCCEEDED(result))
         {
           NetplayAdvanceFrame(inputs, disconnect_flags);
-          if (s_num_players == 2 && s_state == SessionState::Running)
-            s_played_pair = true;
-          s_solo_frame.store(s_played_pair && s_num_players == 1 && IsHost() &&
-                             s_state == SessionState::Running && s_relay_announce_port ? enet_time_get() : 0);
+          // A host can resume an already-started room as its sole occupant.
+          // Only a completed local frame counts. The lobby checks reserved seats.
+          s_solo_frame.store(s_num_players == 1 && IsHost() && s_live_state && !s_recovering &&
+                             !s_waiting_for_owner && s_state == SessionState::Running &&
+                             s_relay_announce_port ? enet_time_get() : 0);
           if (dbg)
             NpDbgFile("RF: advanceframe done");
           s_spectating_failed_count = 0;

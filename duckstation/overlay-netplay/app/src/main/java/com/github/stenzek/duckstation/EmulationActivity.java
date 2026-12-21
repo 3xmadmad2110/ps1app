@@ -206,6 +206,8 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
      */
     public boolean isOnlineGame() { return mOnlineGame; }
 
+    private NetplayHudView pingHud;
+    private NetplayChatHud roomHud;
     private volatile boolean mOnlineGame;
     private volatile boolean mStopNetplayStart;
 
@@ -459,6 +461,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         try {
             final android.widget.FrameLayout hudRoot = (android.widget.FrameLayout) findViewById(android.R.id.content);
             final NetplayHudView hud = new NetplayHudView(this);
+            pingHud = hud;
             hud.setZ(1000f); // above the touchscreen controller overlay
             final android.widget.FrameLayout.LayoutParams hudParams =
                     new android.widget.FrameLayout.LayoutParams(
@@ -477,6 +480,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             hudRoot.addView(chatHud, new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            roomHud = chatHud;
             NetplayOnlineClient.setChatHook(chatHud);
         } catch (Throwable ignored) {
         }
@@ -506,7 +510,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             stopEmulationThread();
         }
         // stop feeding chat/ping into a dead activity
-        NetplayOnlineClient.setChatHook(null);
+        NetplayOnlineClient.clearChatHook(roomHud);
 
         unregisterInputDeviceListener();
     }
@@ -538,7 +542,16 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
     }
 
     @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (pingHud != null && event.getActionMasked() == MotionEvent.ACTION_DOWN)
+            pingHud.outsideDown(event);
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
     public void onBackPressed() {
+        if (pingHud != null && pingHud.collapse()) return;
+        if (roomHud != null && roomHud.closePanel()) return;
         showPauseMenu();
     }
 

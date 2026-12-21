@@ -140,6 +140,7 @@ public final class NetplayOnlineClient {
     /** In-game chat hook: receives room chat while the netplay dialog is closed. */
     public interface ChatHook {
         default void seatRequest(String id, String name) {}
+        default void dismissSeat() {}
         void onChat(org.json.JSONObject m);
 
         void onHistory(org.json.JSONArray msgs);
@@ -148,6 +149,10 @@ public final class NetplayOnlineClient {
     }
 
     private static volatile ChatHook sChatHook;
+
+    static void clearChatHook(ChatHook old) {
+        if (old != null && old == sChatHook) setChatHook(null);
+    }
 
     public static void setChatHook(ChatHook h) {
         sChatHook = h;
@@ -251,6 +256,8 @@ public final class NetplayOnlineClient {
     }
 
     private void beginRecovery() {
+        ChatHook hud = sChatHook;
+        if (hud != null) hud.dismissSeat();
         testing = 0;
         record("قطع ارتباط با لابی");
         routeKey = pauseBy = "";
@@ -363,6 +370,10 @@ public final class NetplayOnlineClient {
     public void logout() {
         prefs().edit().remove("token").remove("username").remove("display")
                 .remove("pw_b64").apply();
+    }
+
+    void clearListener(Listener old) {
+        if (mListener == old) mListener = null;
     }
 
     public void setListener(Listener l) {

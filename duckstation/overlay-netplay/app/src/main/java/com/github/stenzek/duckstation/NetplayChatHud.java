@@ -54,12 +54,13 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private final FrameLayout mMembersPanel;
     private EditText mInput;
     private final Handler mUi = new Handler(Looper.getMainLooper());
-    private NetplayOnlineClient mClient;
+    private final NetplayOnlineClient mClient;
     private JSONObject mRoomState;
     private final float mDens;
 
     public NetplayChatHud(Context c) {
         super(c);
+        mClient = NetplayOnlineClient.get(c);
         setClickable(false); // pass-through root
         mDens = c.getResources().getDisplayMetrics().density;
 
@@ -74,6 +75,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         addView(mButtonColumn, colLp);
 
         mRoster = new RosterView(c);
+        JSONObject initial = mClient.currentRoomState();
+        if (initial != null) onRoomState(initial);
         mButtonColumn.addView(mRoster, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -82,7 +85,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cbp.topMargin = NetplayUiKit.dpI(c, 8);
         mButtonColumn.addView(chatBtn, cbp);
-        mButtonColumn.addView(NetplayOnlineClient.get(c).voice.button(c,true));
+        mButtonColumn.addView(mClient.voice.button(c,true));
 
         // fading message pills (right of the roster column)
         mToastBox = new LinearLayout(c);
@@ -160,31 +163,55 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     private boolean liveSeat() {
         AndroidHostInterface hi = AndroidHostInterface.getInstance();
-        return isAttachedToWindow() && amHost() && hi != null && hi.netplayLiveHost();
+        if (!(getContext() instanceof android.app.Activity)) return false;
+        android.app.Activity activity = (android.app.Activity)getContext();
+        return isAttachedToWindow() && !activity.isFinishing() && !activity.isDestroyed()
+            && mClient.isAuthed() && !mClient.recoveringGame() && amHost()
+            && hi != null && hi.netplayLiveHost();
     }
 
     @Override public void seatRequest(String id, String name) {
         if (name == null && !id.equals(seatId)) return;
         if (seatDialog != null) seatDialog.dismiss();
         seatDialog = null;
-        seatId = id;
+        seatId = name == null ? "" : id;
         if (name == null) return;
         if (!liveSeat()) {
             mClient.seatMessage("seat_reply", id, false);
             return;
         }
-        seatDialog = new android.app.AlertDialog.Builder(getContext())
-            .setTitle("درخواست ادامه بازی")
-            .setMessage("بازیکن «" + name + "» به جای نفر قبلی وارد مسابقه شود؟")
-            .setPositiveButton("پذیرفتن", (d,w) -> mClient.seatMessage("seat_reply", id, liveSeat()))
-            .setNegativeButton("رد کردن", (d,w) -> mClient.seatMessage("seat_reply", id, false))
-            .setOnCancelListener(d -> mClient.seatMessage("seat_reply", id, false)).show();
-        postDelayed(() -> seatRequest(id, null), 20000);
+        try {
+            seatDialog = new android.app.AlertDialog.Builder(getContext())
+                .setTitle("درخواست ادامه بازی")
+                .setMessage("بازیکن «" + name + "» به جای نفر قبلی وارد مسابقه شود؟")
+                .setPositiveButton("پذیرفتن", (d,w) -> replySeat(id, true))
+                .setNegativeButton("رد کردن", (d,w) -> replySeat(id, false))
+                .setOnCancelListener(d -> replySeat(id, false)).show();
+            postDelayed(() -> seatRequest(id, null), 20000);
+        } catch (android.view.WindowManager.BadTokenException gone) {
+            replySeat(id, false);
+        }
+    }
+
+    private void replySeat(String id, boolean accept) {
+        if (!id.equals(seatId)) return;
+        seatId = "";
+        seatDialog = null;
+        mClient.seatMessage("seat_reply", id, accept && liveSeat());
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (seatDialog != null) {
+            seatDialog.dismiss();
+            replySeat(seatId, false);
+        }
+        super.onDetachedFromWindow();
     }
 
     private boolean amHost() {
-        JSONArray members = mRoomState == null ? null : mRoomState.optJSONArray("members");
-        String me = mClient == null ? "" : mClient.savedUsername();
+        JSONObject room = mClient.currentRoomState();
+        JSONArray members = room == null ? null : room.optJSONArray("members");
+        String me = mClient.savedUsername();
         if (members == null) return false;
         for (int i = 0; i < members.length(); i++) {
             JSONObject m = members.optJSONObject(i);
@@ -345,9 +372,20 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         return b;
     }
 
+    boolean closePanel() {
+        if (mChatPanel.getVisibility() != View.VISIBLE && mMembersPanel.getVisibility() != View.VISIBLE)
+            return false;
+        mChatPanel.setVisibility(View.GONE);
+        mMembersPanel.setVisibility(View.GONE);
+        return true;
+    }
+
     private void openChatPanel() {
-        mClient = NetplayOnlineClient.get(getContext());
         mChatPanel.setVisibility(View.VISIBLE);
+    }
+
+    @Override public void dismissSeat() {
+        if (seatDialog != null) seatRequest(seatId, null);
     }
 
     private void openMembersPanel() {
@@ -361,7 +399,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         g.setColor(Color.argb(120, 4, 6, 14)); // translucent scrim - game visible
         p.setBackground(g);
         p.setVisibility(View.GONE);
-        p.setClickable(true);
+        p.setOnClickListener(v -> closePanel());
         addView(p, new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         return p;
@@ -369,6 +407,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     private LinearLayout makeCard(Context c) {
         LinearLayout card = new LinearLayout(c);
+        card.setClickable(true);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(NetplayUiKit.glassBg(c, 22));
         card.setElevation(NetplayUiKit.dp(c, 14));
@@ -448,8 +487,6 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     }
 
     private void sendChat(String text) {
-        if (mClient == null)
-            mClient = NetplayOnlineClient.get(getContext());
         mClient.chat(text);
     }
 
