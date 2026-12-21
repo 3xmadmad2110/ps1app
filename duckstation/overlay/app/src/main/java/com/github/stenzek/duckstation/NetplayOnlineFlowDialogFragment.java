@@ -174,7 +174,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         public void onServerState(boolean connected) {
             if (!isAdded()) return;
             // a dropped connection ends any pending wait (reconnect runs on its own)
-            if (!connected) showLoading(false);
+            if (!connected) { closeSeat(false); showLoading(false); }
             if (mScreen == Screen.LOGIN)
                 setStatusChip(connected, connected ? "متصل" : "در حال اتصال…");
             if (connected && mScreen == Screen.LOGIN && client().isAuthed())
@@ -188,7 +188,30 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         }
 
         @Override
+        public void seatWait(String id, String reason) {
+            if (reason != null) {
+                if (id.equals(waitingId)) {
+                    closeSeat(false);
+                    if (isAdded() && !reason.isEmpty()) toast(reason);
+                }
+                return;
+            }
+            if (!isAdded() || getActivity() == null) {
+                client().seatMessage("seat_cancel", id, false);
+                return;
+            }
+            showLoading(false);
+            closeSeat(false);
+            waitingId = id;
+            waitingSeat = new android.app.AlertDialog.Builder(getActivity())
+                .setMessage("منتظر تأیید میزبان هستید…")
+                .setNegativeButton("لغو درخواست", (d,w) -> closeSeat(true))
+                .setOnCancelListener(d -> closeSeat(true)).show();
+        }
+
+        @Override
         public void onRoomState(JSONObject st) {
+            closeSeat(false);
             if (!isAdded()) return;
             mRoomState = st;
             if (mScreen == Screen.ROOM) {
@@ -558,6 +581,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     @Override
     public void onDestroyView() {
+        closeSeat(true);
         stopPollers();
         client().setListener(null);
         // NOTE: SoundManager is an app-wide singleton — never release it here,
@@ -574,6 +598,16 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     // ------------------------------------------------------------------ nav & helpers
+
+    private android.app.AlertDialog waitingSeat;
+    private String waitingId = "";
+    private void closeSeat(boolean cancel) {
+        if (waitingSeat == null) return;
+        if (cancel) client().seatMessage("seat_cancel", waitingId, false);
+        waitingSeat.dismiss();
+        waitingSeat = null;
+        waitingId = "";
+    }
 
     NetplayOnlineClient client() {
         return NetplayOnlineClient.get(requireContext());

@@ -240,6 +240,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             finish();
             return;
         }
+        if (hi.netplayLiveHost()) c.seatMessage("live", "", false);
         getWindow().getDecorView().postDelayed(this::watchOnlineSession, 1000);
     }
 

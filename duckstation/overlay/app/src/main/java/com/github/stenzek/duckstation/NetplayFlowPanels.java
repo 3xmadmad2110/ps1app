@@ -571,8 +571,8 @@ final class NetplayFlowPanels {
         card.addView(info, marginTop(c, 4));
 
         TextView join;
-        if (started && players < capacity && f.client().playedInRoom(code)) {
-            join = NetplayUiKit.button(c, "بازگشت به بازی", NetplayUiKit.BTN_GREEN,
+        if (started && players < capacity && r.optBoolean("join_live")) {
+            join = NetplayUiKit.button(c, "درخواست ادامه بازی", NetplayUiKit.BTN_GREEN,
                     v -> joinPrompt(f, r, "player"));
         } else if (started) {
             join = NetplayUiKit.button(c, "بازی در حال اجراست…", NetplayUiKit.BTN_GHOST, v -> { });

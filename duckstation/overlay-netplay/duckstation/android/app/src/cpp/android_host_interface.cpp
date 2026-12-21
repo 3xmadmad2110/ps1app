@@ -2464,6 +2464,11 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayOptions, jobject obj, j
   Netplay::OnlineOptions(paused, AndroidHelpers::JStringToString(env, key));
 }
 
+DEFINE_JNI_ARGS_METHOD(jboolean, AndroidHostInterface_netplayLiveHost, jobject obj)
+{
+  return Netplay::LiveHost();
+}
+
 DEFINE_JNI_ARGS_METHOD(jint, AndroidHostInterface_netplayOnlineStats, jobject obj)
 {
   return Netplay::OnlineStats();

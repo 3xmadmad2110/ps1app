@@ -35,6 +35,7 @@ public final class NetplayOnlineClient {
     public static final int PROTO_VER = 1;
 
     public interface Listener {
+        default void seatWait(String id, String reason) {}
         default void onAuthOk(String token, String username, String display) {
         }
 
@@ -138,6 +139,7 @@ public final class NetplayOnlineClient {
 
     /** In-game chat hook: receives room chat while the netplay dialog is closed. */
     public interface ChatHook {
+        default void seatRequest(String id, String name) {}
         void onChat(org.json.JSONObject m);
 
         void onHistory(org.json.JSONArray msgs);
@@ -658,11 +660,17 @@ public final class NetplayOnlineClient {
         }
     }
 
+    void seatMessage(String op, String id, boolean accept) {
+        try {
+            send(new JSONObject().put("op", op).put("id", id).put("port", mGsPort).put("accept", accept));
+        } catch (org.json.JSONException ignored) {}
+    }
+
     public void joinRoom(String code, String password, String role) {
         try {
             JSONObject o = new JSONObject();
             setLastRoomPassword(password);
-            o.put("op", "join");
+            o.put("op", "join").put("approval", true);
             o.put("code", code);
             if (password != null && !password.isEmpty())
                 o.put("password", password);
@@ -971,6 +979,23 @@ public final class NetplayOnlineClient {
                         hr.onRoomState(m);
                     }
                     break;
+                case "seat_request":
+                case "seat_wait":
+                case "seat_end": {
+                    String id = m.optString("id");
+                    ChatHook hook = sChatHook;
+                    if ("seat_request".equals(m.optString("op"))) {
+                        if (hook != null) hook.seatRequest(id, m.optString("from"));
+                        else seatMessage("seat_reply", id, false);
+                    } else if ("seat_wait".equals(m.optString("op"))) {
+                        if (l != null) l.seatWait(id, null);
+                        else seatMessage("seat_cancel", id, false);
+                    } else {
+                        if (hook != null) hook.seatRequest(id, null);
+                        if (l != null) l.seatWait(id, m.optString("msg"));
+                    }
+                    break;
+                }
                 case "promote_request":
                     if (l != null)
                         l.onPromoteRequest(m.optString("from"), m.optString("from_display"));

@@ -327,6 +327,14 @@ static bool AllowRepair()
   return s_repairs < 2;
 }
 static SaveStateBuffer s_checkpoint;
+static bool s_played_pair = false;
+static std::atomic<u32> s_solo_frame{0};
+bool Netplay::LiveHost()
+{
+  const u32 last = s_solo_frame.load();
+  return last && enet_time_get() - last < 1500;
+}
+
 int Netplay::OnlineStats() { return s_metrics.load(); }
 void Netplay::LobbyLink(int port, int event)
 {
@@ -689,6 +697,8 @@ bool Netplay::Start(bool is_hosting, std::string nickname, const std::string& re
   s_live_state = is_hosting;
   s_waiting_for_owner = false;
   s_last_announce = -100.0;
+  s_played_pair = false;
+  s_solo_frame.store(0);
   s_num_players = 0;
   s_host_address = {};
   s_host_player_id = 0;
@@ -778,6 +788,8 @@ void Netplay::SystemDestroyed()
 
 void Netplay::CloseSession()
 {
+  s_played_pair = false;
+  s_solo_frame.store(0);
   NpDbgFile("CLOSE: enter");
   // Start() can fail before the session is fully entered; tolerate that.
   if (s_state == SessionState::Inactive)
@@ -3108,6 +3120,10 @@ void Netplay::RunFrame()
         if (GGPO_SUCCEEDED(result))
         {
           NetplayAdvanceFrame(inputs, disconnect_flags);
+          if (s_num_players == 2 && s_state == SessionState::Running)
+            s_played_pair = true;
+          s_solo_frame.store(s_played_pair && s_num_players == 1 && IsHost() &&
+                             s_state == SessionState::Running && s_relay_announce_port ? enet_time_get() : 0);
           if (dbg)
             NpDbgFile("RF: advanceframe done");
           s_spectating_failed_count = 0;

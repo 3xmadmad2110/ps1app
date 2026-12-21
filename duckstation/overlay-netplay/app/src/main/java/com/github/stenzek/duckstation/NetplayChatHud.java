@@ -154,6 +154,33 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     // ------------------------------------------------------------ internals
 
+    private android.app.AlertDialog seatDialog;
+    private String seatId = "";
+
+    private boolean liveSeat() {
+        AndroidHostInterface hi = AndroidHostInterface.getInstance();
+        return isAttachedToWindow() && amHost() && hi != null && hi.netplayLiveHost();
+    }
+
+    @Override public void seatRequest(String id, String name) {
+        if (name == null && !id.equals(seatId)) return;
+        if (seatDialog != null) seatDialog.dismiss();
+        seatDialog = null;
+        seatId = id;
+        if (name == null) return;
+        if (!liveSeat()) {
+            mClient.seatMessage("seat_reply", id, false);
+            return;
+        }
+        seatDialog = new android.app.AlertDialog.Builder(getContext())
+            .setTitle("درخواست ادامه بازی")
+            .setMessage("بازیکن «" + name + "» به جای نفر قبلی وارد مسابقه شود؟")
+            .setPositiveButton("پذیرفتن", (d,w) -> mClient.seatMessage("seat_reply", id, liveSeat()))
+            .setNegativeButton("رد کردن", (d,w) -> mClient.seatMessage("seat_reply", id, false))
+            .setOnCancelListener(d -> mClient.seatMessage("seat_reply", id, false)).show();
+        postDelayed(() -> seatRequest(id, null), 20000);
+    }
+
     private boolean amHost() {
         JSONArray members = mRoomState == null ? null : mRoomState.optJSONArray("members");
         String me = mClient == null ? "" : mClient.savedUsername();
