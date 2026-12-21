@@ -208,6 +208,11 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
 
     private NetplayHudView pingHud;
     private NetplayChatHud roomHud;
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode==RoomVoice.REQUEST) RoomVoice.permissionResult(this);
+    }
+
     private volatile boolean mOnlineGame;
     private volatile boolean mStopNetplayStart;
 

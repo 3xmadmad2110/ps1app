@@ -382,6 +382,8 @@ public class GameLauncherActivity extends AppCompatActivity {
         drawerScrim = findViewById(R.id.ps1_scrim);
         drawerView = findViewById(R.id.ps1_drawer);
         panelView = findViewById(R.id.ps1_panel);
+        int panelWidth = Math.min((int) dp(340), getResources().getDisplayMetrics().widthPixels - (int) dp(24));
+        if (panelWidth > 0) panelView.getLayoutParams().width = panelWidth;
         stackView = findViewById(R.id.ps1_stack);
         suggestView = findViewById(R.id.ps1_suggest);
         suggestRow = findViewById(R.id.ps1_suggest_row);
@@ -861,12 +863,12 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
         if (manualObbStatus != null) {
             manualObbStatus.setText(obbOk
-                    ? ("???? ????: ????? (" + obb.getName() + ")")
+                    ? getString(R.string.ps1_manual_data_ready)
                     : getString(R.string.ps1_manual_obb_status));
         }
         if (manualBiosStatus != null) {
             manualBiosStatus.setText(biosReady()
-                    ? "???? ?????: ?????"
+                    ? getString(R.string.ps1_manual_bios_ready)
                     : getString(R.string.ps1_manual_bios_status));
         }
     }
@@ -910,12 +912,12 @@ public class GameLauncherActivity extends AppCompatActivity {
                     try { tmp.delete(); } catch (Exception ignored) {}
                 }
                 final boolean finalOk = ok;
-                final String finalErr = err;
+                if (!ok && err != null) android.util.Log.w("PS1Data", "Manual import failed: " + err);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        if (!uiAlive()) return;
                         if (finalOk) {
-                            showToast(getString(R.string.ps1_manual_obb_ok));
                             refreshManualSheetState();
                             if (!busy && !setupInProgress) {
                                 // If BIOS is already ready, this will extract the OBB and finish setup.
@@ -923,8 +925,8 @@ public class GameLauncherActivity extends AppCompatActivity {
                             }
                             refreshState();
                         } else {
-                            showToast(getString(R.string.ps1_manual_obb_bad) + (finalErr != null ? (": " + finalErr) : ""));
                             refreshManualSheetState();
+                            manualObbStatus.setText(R.string.ps1_manual_obb_bad);
                         }
                     }
                 });
@@ -982,12 +984,12 @@ public class GameLauncherActivity extends AppCompatActivity {
                     }
                 } catch (Exception e) { err = e.getMessage(); }
                 final boolean finalOk = ok;
-                final String finalErr = err;
+                if (!ok && err != null) android.util.Log.w("PS1Data", "Manual import failed: " + err);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        if (!uiAlive()) return;
                         if (finalOk) {
-                            showToast(getString(R.string.ps1_manual_bios_ok));
                             refreshManualSheetState();
                             if (!busy && !setupInProgress) {
                                 // If OBB is already present, extract/setup now.
@@ -995,8 +997,8 @@ public class GameLauncherActivity extends AppCompatActivity {
                             }
                             refreshState();
                         } else {
-                            showToast(getString(R.string.ps1_manual_bios_bad) + (finalErr != null ? (": " + finalErr) : ""));
                             refreshManualSheetState();
+                            manualBiosStatus.setText(R.string.ps1_manual_bios_bad);
                         }
                     }
                 });
@@ -1650,6 +1652,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode==RoomVoice.REQUEST) { RoomVoice.permissionResult(this); return; }
         if (requestCode == REQUEST_NOTIFICATIONS) {
             pendingDownloadStart = false;
             startDownloads();
@@ -1812,8 +1815,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                 // فایل ناقص است و باید از نقطهٔ قطع ادامه پیدا کند.
             }
         }
-        boolean biosReady = AndroidHostInterface.hasInstance()
-                && AndroidHostInterface.getInstance().hasAnyBIOSImages();
+        boolean biosReady = biosReady();
         boolean gameReady = cueFile() != null;
         android.util.Log.i("PS1Data", "state obb=" + obbReady + " bios=" + biosReady
                 + " game=" + gameReady + " userDir=" + AndroidHostInterface.getUserDirectory());
@@ -1871,24 +1873,14 @@ public class GameLauncherActivity extends AppCompatActivity {
         // Keep the button available while a download is active: closing the bottom
         // sheet must not hide the only way back to its progress.
         downloadButton.setVisibility((downloadEnabled || busy) ? View.VISIBLE : View.GONE);
-        // Hide manual import button when both OBB and BIOS are ready (game ready to play)
-        boolean obbReady = false;
-        File obb = obbFile();
-        if (obb != null && obb.isFile() && obb.length() > 0L) {
-            try { ObbData.readMeta(obb, getPackageName()); obbReady = true; } catch (Exception ignored) {}
-        }
-        boolean biosReady = AndroidHostInterface.hasInstance() && AndroidHostInterface.getInstance().hasAnyBIOSImages();
-        boolean manualReady = obbReady && biosReady;
-        if (manualButton != null) {
-            manualButton.setVisibility(manualReady ? View.GONE : View.VISIBLE);
-        }
+        // Progress changes must not rescan the disc or BIOS directory.
+        if (manualButton != null)
+            manualButton.setVisibility(!playEnabled && !busy && !setupInProgress ? View.VISIBLE : View.GONE);
+        playButton.setVisibility(playEnabled ? View.VISIBLE : View.GONE);
         playButton.setEnabled(playEnabled);
         dlgPause.setEnabled(pauseEnabled);
         dlgCancel.setEnabled(cancelEnabled);
         dlgPlay.setVisibility(playEnabled ? View.VISIBLE : View.GONE);
-        // Stacked full-width buttons: only visibility changes here - sizes come
-        // from the layout, never from weighted row params (those collapsed the
-        // buttons to zero height in the vertical stack).
         updatePauseLabel();
     }
     private void setStatus(String message) {
@@ -2220,6 +2212,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
         final boolean biosOk = biosReady();
         final boolean gameOk = cueFile() != null;
+        if (obbReady && biosOk) hideManualSheet();
         if (obbReady && biosOk && !gameOk) {
             // Reuse the existing flow: it will skip OBB/BIOS downloads and go
             // straight to extraction/import.
@@ -2517,14 +2510,11 @@ public class GameLauncherActivity extends AppCompatActivity {
             ub.setTypeface(null, android.graphics.Typeface.BOLD);
             ub.setBackgroundResource(R.drawable.ps1_btn_green);
             ub.setOnClickListener(v -> startUpdateDownload(url));
-            // هم‌اندازهٔ دقیق دکمهٔ تنظیمات (کپی هندسه از خودش)
-            android.widget.LinearLayout.LayoutParams slp =
-                    (android.widget.LinearLayout.LayoutParams) settings.getLayoutParams();
+            ub.setMinHeight((int) dp(48));
             android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
-                    slp.width, slp.height);
-            lp.topMargin = slp.topMargin;
-            int idx = panel.indexOfChild(settings) + 1;
-            panel.addView(ub, idx, lp);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = (int) dp(8);
+            panel.addView(ub, lp);
         } catch (Throwable ignored) {
         }
     }

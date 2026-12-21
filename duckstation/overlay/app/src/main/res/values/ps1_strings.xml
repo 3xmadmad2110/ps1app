@@ -115,6 +115,10 @@
     <string name="ps1_store_retry">تلاش دوباره</string>
     <string name="ps1_detail_no_desc">توضیحی برای این بازی ثبت نشده است.</string>
 
+    <string name="ps1_touch_action">دستهٔ لمسی</string>
+    <string name="ps1_online_action">بازی آنلاین</string>
+    <string name="ps1_manual_data_ready">دیتای بازی آماده است</string>
+    <string name="ps1_manual_bios_ready">بایوس آماده است</string>
     <string name="ps1_manual_add">افزودن دستی دیتا و بایوس</string>
     <string name="ps1_manual_title">افزودن دستی دیتا و بایوس</string>
     <string name="ps1_manual_desc">اگر دانلود خودکار ممکن نیست، فایل دیتای بازی (OBB) و فایل بایوس را دستی انتخاب کنید.</string>

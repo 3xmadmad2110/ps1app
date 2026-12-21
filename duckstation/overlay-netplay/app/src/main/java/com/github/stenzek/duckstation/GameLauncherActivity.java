@@ -1517,6 +1517,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode==RoomVoice.REQUEST) { RoomVoice.permissionResult(this); return; }
         if (requestCode == REQUEST_NOTIFICATIONS) {
             pendingDownloadStart = false;
             startDownloads();

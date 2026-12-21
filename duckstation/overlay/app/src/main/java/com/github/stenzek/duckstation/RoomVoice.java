@@ -31,6 +31,32 @@ final class RoomVoice {
     private volatile int volume=90;
     private volatile RoomAudioPacket tx, rx;
     private int generation;
+    private boolean waitingMic;
+    private java.lang.ref.WeakReference<Activity> permissionOwner;
+    private boolean enableAfterGrant;
+    private boolean denied;
+
+    private boolean allowed() {
+        return app.checkSelfPermission(MIC)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    static void permissionResult(Activity activity) {
+        NetplayOnlineClient c=NetplayOnlineClient.peek();
+        if (c!=null) c.voice.finishPermission(activity);
+    }
+
+    private void finishPermission(Activity activity) {
+        if (permissionOwner==null || permissionOwner.get()!=activity) return;
+        permissionOwner=null;
+        boolean enable=enableAfterGrant;
+        enableAfterGrant=false;
+        denied=!allowed();
+        if (denied) {
+            toast("مجوز میکروفون داده نشد. از تنظیمات برنامه می‌توانید فعالش کنید.");
+        } else if (enable && visible && !activity.isFinishing() && !activity.isDestroyed()) {
+            startMic(activity);
+        }
+    }
     private KeyPair pair;
     private final java.util.Set<View> controls = new java.util.HashSet<>();
 
@@ -75,7 +101,10 @@ final class RoomVoice {
             user=m.optString("username"); key=m.optString("voice_key"); break;
         }
         if (!user.equals(peer) || !key.equals(remoteKey)) {
-            stopMic(); tx=rx=null; peer=user; remoteKey=key;
+            // A pending switch can wait for the first peer or their key.
+            // A departure, replacement or key change always requires fresh consent.
+            if (!peer.isEmpty() && (!peer.equals(user) || !remoteKey.isEmpty())) stopMic();
+            tx=rx=null; peer=user; remoteKey=key;
             restartOutput(); connect();
         }
     }
@@ -91,6 +120,7 @@ final class RoomVoice {
                 ui.post(() -> {
                     if (pair!=kp || !remoteKey.equals(pub) || !peer.equals(other)) return;
                     tx=send; rx=receive; restartOutput();
+                    if (waitingMic && visible && allowed()) startMic(app);
                 });
             } catch(Exception e) { toast("اتصال صوتی به بازیکن برقرار نشد"); }
         });
@@ -131,19 +161,46 @@ final class RoomVoice {
             finally { if (track!=null) { try { track.pause(); track.flush(); } catch(Exception ignored) {} track.release(); } }
         });
     }
-    private void stopMic() { mic=false; captureId++; }
+    private void stopMic() {
+        mic=false; waitingMic=false; captureId++;
+        enableAfterGrant=false; permissionOwner=null;
+    }
     private void startMic(Context context) {
+        startMic(context,false);
+    }
+
+    private void startMic(Context context, boolean temporary) {
         if (mic || !visible) return;
-        if (tx==null) { toast("منتظر اتصال صوتی هم‌اتاقی باشید"); return; }
-        if (app.checkSelfPermission(MIC)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (code.isEmpty()) { toast("ابتدا به اتاق آنلاین وصل شوید"); return; }
+        if (!allowed()) {
             Context c=context;
             while (!(c instanceof Activity) && c instanceof ContextWrapper) c=((ContextWrapper)c).getBaseContext();
-            if (c instanceof Activity) {
-                toast("بعد از دادن اجازه، دوباره میکروفون را فعال کنید");
-                ((Activity)c).requestPermissions(new String[]{MIC},REQUEST);
+            if (!(c instanceof Activity)) return;
+            Activity activity=(Activity)c;
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (denied && !activity.shouldShowRequestPermissionRationale(MIC)) {
+                new AlertDialog.Builder(activity).setTitle("اجازهٔ میکروفون")
+                    .setMessage("در تنظیمات برنامه، بخش مجوزها، میکروفون را فعال کنید و دوباره کلید را بزنید.")
+                    .setNegativeButton("انصراف",null)
+                    .setPositiveButton("تنظیمات برنامه",(dialog,which)->{
+                        try { activity.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:"+app.getPackageName()))); }
+                        catch (ActivityNotFoundException e) { toast("تنظیمات برنامه را از تنظیمات گوشی باز کنید"); }
+                    }).show();
+                return;
             }
+            if (permissionOwner!=null && permissionOwner.get()!=null) return;
+            permissionOwner=new java.lang.ref.WeakReference<>(activity);
+            enableAfterGrant=!temporary;
+            activity.requestPermissions(new String[]{MIC},REQUEST);
             return;
         }
+        if (tx==null) {
+            if (temporary) toast("هنوز کسی برای گفت‌وگو متصل نشده است");
+            else waitingMic=true;
+            return;
+        }
+        waitingMic=false;
         final int id=++captureId;
         final RoomAudioPacket encoder=tx;
         final String room=code, dst=peer;
@@ -210,7 +267,7 @@ final class RoomVoice {
                     if (!isAttachedToWindow()) return;
                     visibility();
                     boolean talking=audible() && SystemClock.elapsedRealtime()<speakingUntil;
-                    String label=mic ? "🎙 روشن" : "🎙 خاموش";
+                    String label=mic ? "🎙 روشن" : waitingMic ? "🎙 آماده" : "🎙 خاموش";
                     if (talking) label+="  🔊";
                     else if (!listening || muted.contains(peer)) label+="  🔇";
                     if (!label.contentEquals(getText())) {
@@ -237,7 +294,7 @@ final class RoomVoice {
             }
             {
                 setOnLongClickListener(v -> {
-                    if (!mic) { startMic(c);held=mic; }
+                    if (!mic && !waitingMic) { startMic(c,true);held=mic; }
                     return true;
                 });
             }
@@ -256,10 +313,11 @@ final class RoomVoice {
         self.setText("میکروفون من"); all.setText("شنیدن صدای اتاق");
         final String user=peer;
         one.setText("شنیدن صدای «"+user+"»");
-        self.setChecked(mic);all.setChecked(listening);one.setChecked(!muted.contains(user));
-        self.setOnCheckedChangeListener((v,on)-> {
+        self.setChecked(mic || waitingMic);all.setChecked(listening);one.setChecked(!muted.contains(user));
+        self.setOnClickListener(v -> {
+            boolean on=self.isChecked();
             if (on && user.equals(peer)) startMic(c); else stopMic();
-            v.setChecked(mic);
+            self.setChecked(mic || waitingMic);
         });
         all.setOnCheckedChangeListener((v,on)->{listening=on;restartOutput();});
         one.setOnCheckedChangeListener((v,on)->{
@@ -293,9 +351,12 @@ final class RoomVoice {
             public void run() {
                 if (!dialog.isShowing()) return;
                 if (!visible || !peer.equals(user)) { dialog.dismiss();return; }
-                if (self.isChecked()!=mic) self.setChecked(mic);
-                self.setEnabled(tx!=null);
-                hint.setText(tx==null ? "منتظر هم‌اتاقی با نسخهٔ ۴.۲۶ یا جدیدتر…" :
+                if (self.isChecked()!=(mic || waitingMic)) self.setChecked(mic || waitingMic);
+                self.setText(waitingMic ? "میکروفون من • آماده" : "میکروفون من");
+                hint.setText(code.isEmpty() ? "در انتظار اتصال به اتاق…" :
+                    !allowed() && tx!=null ? "برای دادن اجازهٔ میکروفون، کلید را بزنید." :
+                    tx==null ? (peer.isEmpty() ? "هنوز هم‌اتاقی متصل نیست. " : "منتظر اتصال صوتی هم‌اتاقی هستید. ") +
+                    "اگر کلید روشن باشد، با اتصال هم‌اتاقی ارسال صدا شروع می‌شود." :
                     "برای صحبت موقت، دکمهٔ میکروفون را نگه دارید. قطع صدا فقط برای شماست.");
                 box.postDelayed(this,300);
             }

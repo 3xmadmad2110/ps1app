@@ -35,7 +35,14 @@ static void NpDbgRing(const char* line, size_t len)
   static size_t s_ring_size = 0;
   if (!s_ring)
   {
-    const char* path = "/storage/emulated/0/Android/data/com.farsipsx.ps1app.wining_eleven_3/files/np_ring.bin";
+#ifndef PS1_APP_ID
+#define PS1_APP_ID com.farsipsx.ps1app
+#endif
+#define PS1_STRING_INNER(id) #id
+#define PS1_STRING(id) PS1_STRING_INNER(id)
+    const char* path = "/storage/emulated/0/Android/data/" PS1_STRING(PS1_APP_ID) "/files/np_ring.bin";
+#undef PS1_STRING
+#undef PS1_STRING_INNER
     const size_t kSize = 512 * 1024;
     int fd = open(path, O_RDWR | O_CREAT, 0644);
     if (fd < 0)

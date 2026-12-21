@@ -60,7 +60,7 @@ android {
         // versionName: the update version typed in the panel rides on
         // -PappVersionName so update APKs are identifiable after install.
         def appVN = (project.findProperty('appVersionName') ?: '').toString().trim()
-        versionName appVN.isEmpty() ? "3.2" : appVN
+        versionName appVN.isEmpty() ? "4.28" : appVN
         // Only the two ARM ABIs: halves the APK size (x86/x86_64 were
         // emulator-only variants; BlueStacks 5 runs arm64 through translation).
         ndk {
@@ -77,6 +77,7 @@ android {
                 // 16KB page alignment: Android 15/16 devices with 16KB-page
                 // kernels (e.g. Galaxy A54) cannot load 4KB-aligned .so files,
                 // which crashed the game right after tapping play.
+                cppFlags "-DPS1_APP_ID=${finalPackage}"
                 arguments "-DANDROID_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
             }
         }

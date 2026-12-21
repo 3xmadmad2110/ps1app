@@ -38,18 +38,23 @@
         android:layout_height="match_parent" />
 
     <!-- محتوای اصلی -->
-    <!-- محتوای اصلی — هندسهٔ دقیق پیشنمایش ۳۹۰×۸۲۳ -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginBottom="48dp"
+        android:fillViewport="true"
+        android:scrollbars="none">
     <LinearLayout
         android:id="@+id/ps1_stack"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
         <LinearLayout
             android:id="@+id/ps1_panel"
             android:layout_width="340dp"
-            android:layout_height="470dp"
+            android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="60dp"
             android:background="@drawable/ps1_panel_glass"
@@ -90,7 +95,7 @@
             <TextView
                 android:id="@+id/ps1_game_name"
                 android:layout_width="match_parent"
-                android:layout_height="21dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:ellipsize="end"
                 android:gravity="center"
@@ -116,83 +121,92 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
-            <!-- ستون دکمههای اصلی — ترتیب دقیق:
-                 دریافت دیتا، اجرای بازی، افزودن دستی، مولتیپلیر، تنظیمات -->
             <Button
                 android:id="@+id/ps1_btn_download"
-                android:layout_width="308dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="10dp"
+                android:layout_width="match_parent" android:layout_marginTop="8dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="8dp"
+                android:gravity="center"
                 android:background="@drawable/ps1_btn_download"
                 android:text="@string/ps1_download"
                 android:textAllCaps="false"
-                android:textColor="#ffffff"
-                android:textSize="13sp"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
                 android:textStyle="bold" />
-
             <Button
                 android:id="@+id/ps1_btn_play"
-                android:layout_width="308dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="5dp"
-                android:background="@drawable/ps1_btn_play"
+                android:layout_width="match_parent" android:layout_marginTop="8dp" android:visibility="gone"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="8dp"
+                android:gravity="center"
+                android:background="@drawable/ps1_btn_download"
                 android:text="@string/ps1_play"
                 android:textAllCaps="false"
-                android:textColor="#ffffff"
-                android:textSize="13sp"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
                 android:textStyle="bold" />
-
             <Button
                 android:id="@+id/ps1_btn_manual"
-                android:layout_width="308dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="5dp"
-                android:background="@drawable/ps1_btn_outline"
+                android:layout_width="match_parent" android:layout_marginTop="8dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="8dp"
+                android:gravity="center"
+                android:background="@drawable/ps1_launcher_secondary"
                 android:text="@string/ps1_manual_add"
                 android:textAllCaps="false"
-                android:textColor="#fbbf24"
-                android:textSize="12sp" />
-
+                android:textColor="#E4EBFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
             <Button
                 android:id="@+id/ps1_btn_netplay"
-                android:layout_width="308dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="5dp"
-                android:background="@drawable/ps1_btn_purple_cyan"
-                android:text="بازی مولتی‌پلیر"
+                android:layout_width="match_parent" android:layout_marginTop="8dp"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="8dp"
+                android:gravity="center"
+                android:background="@drawable/ps1_launcher_secondary"
+                android:text="@string/ps1_online_action"
                 android:textAllCaps="false"
-                android:textColor="#ffffff"
-                android:textSize="13sp"
+                android:textColor="#E4EBFF"
+                android:textSize="14sp"
                 android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/ps1_btn_pad"
-                android:layout_width="308dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="5dp"
-                android:background="@drawable/ps1_btn_outline"
-                android:text="@string/ps1_pad_button"
-                android:textAllCaps="false"
-                android:textColor="#e8edf7"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal"
+                android:baselineAligned="false">
             <Button
                 android:id="@+id/ps1_btn_settings"
-                android:layout_width="308dp"
-                android:layout_height="34dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="5dp"
-                android:background="@drawable/ps1_btn_settings"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="8dp"
+                android:gravity="center"
+                android:background="@drawable/ps1_launcher_secondary"
                 android:text="@string/ps1_settings"
                 android:textAllCaps="false"
-                android:textColor="#e8edf7"
-                android:textSize="12sp" />
+                android:textColor="#E4EBFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+                <Space android:layout_width="8dp" android:layout_height="1dp" />
+            <Button
+                android:id="@+id/ps1_btn_pad"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="8dp"
+                android:gravity="center"
+                android:background="@drawable/ps1_launcher_secondary"
+                android:text="@string/ps1_touch_action"
+                android:textAllCaps="false"
+                android:textColor="#E4EBFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -234,6 +248,8 @@
             </HorizontalScrollView>
         </LinearLayout>
     </LinearLayout>
+
+    </ScrollView>
 
     <!-- برند در پایین لانچر -->
     <LinearLayout
@@ -1570,7 +1586,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-        <!-- ?????? ???? ????/????? -->
+        <!-- افزودن دستی دیتا و بایوس -->
     <View
         android:id="@+id/ps1_manual_scrim"
         android:layout_width="match_parent"
@@ -1609,14 +1625,19 @@
                 android:textStyle="bold" />
             <Button
                 android:id="@+id/ps1_manual_close"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:contentDescription="@string/ps1_close"
                 android:background="@drawable/ps1_btn_outline"
-                android:text="?"
+                android:text="×" android:gravity="center" android:padding="0dp"
                 android:textColor="#fff5ec"
-                android:textSize="16sp" />
+                android:textSize="24sp" />
         </LinearLayout>
 
+        <ScrollView android:layout_width="match_parent" android:layout_height="wrap_content">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical">
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1634,6 +1655,7 @@
             android:layout_marginBottom="10dp">
             <TextView
                 android:id="@+id/ps1_manual_obb_status"
+                android:textDirection="rtl" android:gravity="right"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/ps1_manual_obb_status"
@@ -1642,7 +1664,7 @@
             <Button
                 android:id="@+id/ps1_manual_pick_obb"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content" android:minHeight="48dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/ps1_btn_outline"
                 android:text="@string/ps1_manual_pick_obb"
@@ -1660,6 +1682,7 @@
             android:layout_marginBottom="10dp">
             <TextView
                 android:id="@+id/ps1_manual_bios_status"
+                android:textDirection="rtl" android:gravity="right"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/ps1_manual_bios_status"
@@ -1668,7 +1691,7 @@
             <Button
                 android:id="@+id/ps1_manual_pick_bios"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content" android:minHeight="48dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/ps1_btn_outline"
                 android:text="@string/ps1_manual_pick_bios"
@@ -1697,7 +1720,7 @@
         <Button
             android:id="@+id/ps1_manual_open_link"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="wrap_content" android:minHeight="48dp"
             android:layout_marginTop="8dp"
             android:background="@drawable/ps1_btn_play"
             android:text="@string/ps1_manual_open_link"
@@ -1705,6 +1728,8 @@
             android:textColor="#ffffff"
             android:textSize="12sp"
             android:textStyle="bold" />
+            </LinearLayout>
+        </ScrollView>
     </LinearLayout>
 
 <!-- تنظیمات گرافیک -->

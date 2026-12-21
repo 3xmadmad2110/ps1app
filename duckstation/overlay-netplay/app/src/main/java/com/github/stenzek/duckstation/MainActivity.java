@@ -349,7 +349,7 @@ public class MainActivity extends AppCompatActivity {
 
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
-        if (requestCode==RoomVoice.REQUEST) return;
+        if (requestCode==RoomVoice.REQUEST) { RoomVoice.permissionResult(this); return; }
         // check that all were successful
         for (int i = 0; i < grantResults.length; i++) {
             if (grantResults[i] == PackageManager.PERMISSION_GRANTED) {
