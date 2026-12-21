@@ -1,0 +1,175 @@
+package com.github.stenzek.duckstation;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+import org.json.JSONObject;
+import java.util.*;
+
+final class GameCatalog {
+    private static final String[][] games = {{"wining_eleven_3", "وینینگ الون ۳", "https://cafebazaar.ir/app/com.farsipsx.ps1app.wining_eleven_3"},
+        {"harvest_moon_back_to_nature", "هاروست مون", "https://cafebazaar.ir/app/com.farsipsx2"},
+        {"driver_2_disc_1", "درایور ۲ · دیسک ۱", "https://cafebazaar.ir/app/com.farsipsx.ps1app.driver_2_disc_1"},
+        {"medal_of_honor", "مدال افتخار", "https://cafebazaar.ir/app/com.farsipsx.ps1app.medal_of_honor"},
+        {"silent_hill", "سایلنت هیل", "https://cafebazaar.ir/app/com.farsipsx.ps1app.silent_hill"},
+        {"xenogears_disc_1", "زنوگیرز · دیسک ۱", "https://cafebazaar.ir/app/com.farsipsx"}};
+    private final Context c;
+    private final Map<String,TextView> stats=new LinkedHashMap<>();
+    private final TextView total;
+    private final LinearLayout list;
+    private static final int MATCH=-1, WRAP=-2;
+    static String id(Context c) {
+        String pkg=c.getPackageName();
+        for(String[] g:games) if(pkg.equals("com.farsipsx.ps1app."+g[0])) return g[0];
+        return c.getString(R.string.ps1_game_slug);
+    }
+    private int dp(int x){return NetplayUiKit.dpI(c,x);}
+    private LinearLayout box(boolean row){
+        LinearLayout l=new LinearLayout(c);
+        l.setOrientation(row?0:1);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        return l;
+    }
+    private TextView text(String s,int size,int color){
+        TextView t=NetplayUiKit.label(c,s,size,color,"Bold");
+        t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        t.setTextDirection(View.TEXT_DIRECTION_RTL);
+        return t;
+    }
+    private GradientDrawable bg(int a,int b,int edge){
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});
+        d.setCornerRadius(dp(17));
+        if(edge!=0)d.setStroke(dp(1),edge);
+        return d;
+    }
+    private void add(View v){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,WRAP);
+        lp.topMargin=dp(9);
+        list.addView(v,lp);
+    }
+    private ImageView cover(String[] g,int size){
+        ImageView im=new ImageView(c);
+        im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        im.setBackground(bg(0xff282039,0xff152135,0));
+        im.setClipToOutline(true);
+        im.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+        try(java.io.InputStream in=c.getAssets().open("catalog/"+g[0]+".jpg")){
+            im.setImageBitmap(BitmapFactory.decodeStream(in));
+        }catch(java.io.IOException e){im.setImageResource(c.getApplicationInfo().icon);}
+        return im;
+    }
+    GameCatalog(NetplayOnlineFlowDialogFragment f,Context context,LinearLayout rooms){
+        c=context;
+        ScrollView sc=new ScrollView(c);
+        list=box(false);
+        list.setGravity(Gravity.TOP);
+        list.setPadding(dp(12),0,dp(12),dp(14));
+        sc.addView(list);
+        f.mCard.addView(sc,MATCH,MATCH);
+        total=text("در حال دریافت آمار…",13,NetplayUiKit.T.txt);
+        add(total);
+        String current=id(c);
+        for(String[] g:games)if(current.equals(g[0])){
+            LinearLayout holder=box(false);
+            holder.setPadding(dp(10),dp(10),dp(10),dp(10));
+            holder.setBackground(bg(0xff422340,0xff211c36,0xffff8365));
+            add(holder);
+            LinearLayout head=card(g,true);
+            holder.addView(head);
+            TextView toggle=text("",14,0xff261327);
+            toggle.setGravity(Gravity.CENTER);
+            toggle.setBackground(NetplayUiKit.ripple(c,bg(0xffffb35a,0xffff6590,0)));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,dp(46));
+            lp.topMargin=dp(10);
+            holder.addView(toggle,lp);
+            holder.addView(rooms,MATCH,WRAP);
+            Runnable show=()->{
+                rooms.setVisibility(f.catalogOpen?View.VISIBLE:View.GONE);
+                toggle.setText(f.catalogOpen?"بستن اتاق‌ها  ⌃":"مشاهدهٔ اتاق‌ها  ⌄");
+            };
+            View.OnClickListener click=v->{f.catalogOpen=!f.catalogOpen; show.run();
+                if(f.catalogOpen)f.client().listRooms(f.mSearchText);};
+            head.setOnClickListener(click);
+            toggle.setOnClickListener(click);
+            show.run();
+        }
+        add(text("بازی‌های دیگر   ·   برای دانلود روی بازی بزنید",12,NetplayUiKit.T.txt2));
+        for(String[] g:games)if(!current.equals(g[0]))add(card(g,false));
+    }
+    private LinearLayout card(String[] g,boolean active){
+        LinearLayout row=box(true);
+        if(!active){
+            row.setPadding(dp(10),dp(10),dp(10),dp(10));
+            row.setBackground(NetplayUiKit.ripple(c,bg(0xff242138,0xff171a2d,0xff393449)));
+            row.setOnClickListener(v->market(g));
+        }
+        row.addView(cover(g,active?70:54));
+        LinearLayout info=box(false);
+        info.setPadding(dp(9),0,dp(4),0);
+        row.addView(info,new LinearLayout.LayoutParams(0,WRAP,1));
+        if(active)info.addView(text("بازی فعلی",11,0xffffbc7d));
+        info.addView(text(g[1],active?17:14,Color.WHITE));
+        TextView count=text("…",12,0xff72e5bf);
+        info.addView(count);
+        stats.put(g[0],count);
+        if(!active){
+            ImageView dl=new ImageView(c);
+            dl.setImageResource(android.R.drawable.stat_sys_download_done);
+            dl.setColorFilter(0xffffac83);
+            dl.setContentDescription("دانلود از کافه‌بازار");
+            dl.setBackground(bg(0xff453040,0xff362739,0));
+            dl.setPadding(dp(7),dp(7),dp(7),dp(7));
+            row.addView(dl,dp(36),dp(36));
+        }
+        return row;
+    }
+    private String counts(int r,int p){return String.format(new Locale("fa","IR"),"%d اتاق   ·   %d نفر آنلاین",r,p);}
+    void update(JSONObject data){
+        int rooms=0,players=0;
+        boolean complete=true;
+        for(Map.Entry<String,TextView> e:stats.entrySet()){
+            JSONObject a=data==null?null:data.optJSONObject(e.getKey());
+            if(a==null){e.getValue().setText("آمار در دسترس نیست");complete=false;continue;}
+            int r=a.optInt("rooms"),p=a.optInt("online");
+            rooms+=r;players+=p;
+            e.getValue().setText(counts(r,p));
+        }
+        total.setText(complete?counts(rooms,players):"آمار کامل دریافت نشد");
+    }
+    private void market(String[] g){
+        Dialog d=new Dialog(c);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout body=box(false);
+        body.setGravity(Gravity.CENTER_HORIZONTAL);
+        body.setPadding(dp(20),dp(22),dp(20),dp(16));
+        body.setBackground(bg(0xff292239,0xff141728,0xff493950));
+        body.addView(cover(g,88));
+        body.addView(text(g[1],18,Color.WHITE));
+        TextView note=text("برای دیدن اتاق‌ها و پیوستن به بازیکن‌ها، این بازی رو از کافه‌بازار نصب کن.",14,0xffddd7ef);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(0,dp(10),0,dp(14));
+        body.addView(note);
+        TextView go=text("دانلود از کافه‌بازار",15,Color.WHITE);
+        go.setGravity(Gravity.CENTER);
+        go.setBackground(NetplayUiKit.ripple(c,bg(0xff098c68,0xff097558,0)));
+        go.setOnClickListener(v->{
+            try{c.startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(g[2])));d.dismiss();}
+            catch(ActivityNotFoundException ex){note.setText("مرورگر یا کافه‌بازار نصب نیست.");}
+        });
+        body.addView(go,MATCH,dp(50));
+        TextView cancel=text("بازگشت",14,Color.WHITE);
+        cancel.setGravity(Gravity.CENTER);
+        cancel.setOnClickListener(v->d.dismiss());
+        body.addView(cancel,MATCH,dp(48));
+        d.setContentView(body);
+        Window w=d.getWindow();
+        w.setBackgroundDrawableResource(android.R.color.transparent);
+        w.setGravity(Gravity.BOTTOM);
+        d.show();
+        w.setLayout(Math.min(dp(460),c.getResources().getDisplayMetrics().widthPixels),WRAP);
+    }
+}

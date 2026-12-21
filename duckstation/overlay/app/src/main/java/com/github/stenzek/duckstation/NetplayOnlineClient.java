@@ -55,6 +55,7 @@ public final class NetplayOnlineClient {
         default void onPromoteRequest(String from, String display) {
         }
 
+        default void onCatalog(JSONObject data) {}
         default void onRoomList(org.json.JSONArray rooms) {
         }
 
@@ -494,7 +495,7 @@ public final class NetplayOnlineClient {
                 String tk = token();
                 if (!tk.isEmpty()) {
                     writer.write(new JSONObject().put("op", "resume").put("ver", PROTO_VER)
-                            .put("token", tk).toString());
+                            .put("catalog_id", GameCatalog.id(mCtx)).put("token", tk).toString());
                     writer.newLine();
                     writer.flush();
                 }
@@ -609,6 +610,7 @@ public final class NetplayOnlineClient {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "register");
+            o.put("catalog_id", GameCatalog.id(mCtx));
             o.put("ver", PROTO_VER);
             o.put("username", username);
             o.put("display", display);
@@ -624,6 +626,7 @@ public final class NetplayOnlineClient {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "login");
+            o.put("catalog_id", GameCatalog.id(mCtx));
             o.put("ver", PROTO_VER);
             o.put("username", username);
             o.put("password", password);
@@ -993,8 +996,11 @@ public final class NetplayOnlineClient {
                         l.onError(m.optString("msg", "خطای ناشناخته"));
                     break;
                 case "room_list":
-                    if (l != null)
-                        l.onRoomList(m.optJSONArray("rooms"));
+                    if (l != null) {
+                        boolean match=GameCatalog.id(mCtx).equals(m.optString("catalog_id"));
+                        l.onCatalog(match?m.optJSONObject("catalog"):null);
+                        l.onRoomList(match?m.optJSONArray("rooms"):new org.json.JSONArray());
+                    }
                     break;
                 case "room_state":
                     mCurrentRoom = m;

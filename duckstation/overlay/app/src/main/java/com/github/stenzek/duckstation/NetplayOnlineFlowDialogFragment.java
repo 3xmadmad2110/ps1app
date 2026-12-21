@@ -76,6 +76,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     TextView mStatusChip;
     TextView mErrorLine;
     LinearLayout mRoomList;
+    GameCatalog catalog;
+    boolean catalogOpen;
     LinearLayout mChatList;
     ScrollView mChatScroll;
     LinearLayout mMembersStrip;    // horizontal "who is here" row
@@ -179,6 +181,11 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 setStatusChip(connected, connected ? "متصل" : "در حال اتصال…");
             if (connected && mScreen == Screen.LOGIN && client().isAuthed())
                 enterPostAuth();
+        }
+
+        @Override
+        public void onCatalog(JSONObject data) {
+            if (mScreen==Screen.BROWSER && catalog!=null) catalog.update(data);
         }
 
         @Override
@@ -630,7 +637,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             case LOGIN: return "ورود به بازی آنلاین";
             case REGISTER: return "ساخت حساب";
             case RECOVER: return "بازیابی رمز";
-            case BROWSER: return "اتاق‌های آنلاین";
+            case BROWSER: return "لابی بازی‌ها";
             case CREATE: return "اتاق جدید";
             case ROOM: return "اتاق بازی";
             case FRIENDS: return "دوستان";
@@ -702,6 +709,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if (mCard != null && mCard.getParent() instanceof View)
             ((View) mCard.getParent()).setBackground(NetplayUiKit.glassBg(requireContext(), 24));
 
+        catalog=null;
+        mRoomList=null;
         mContentArea.removeAllViews();
         if (mTitleView != null) {
             mTitleView.setText(Screen.DM == s && !mDmDisplay.isEmpty() ? mDmDisplay : screenTitle(s));

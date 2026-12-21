@@ -434,9 +434,6 @@ final class NetplayFlowPanels {
 
     static void buildBrowser(NetplayOnlineFlowDialogFragment f, Context c) {
         LinearLayout p = column(c);
-        int pad = NetplayUiKit.dpI(c, 20);
-        p.setPadding(pad, pad, pad, pad);
-
         // profile row
         LinearLayout top = row(c);
         String un = f.client().savedUsername();
@@ -498,13 +495,8 @@ final class NetplayFlowPanels {
 
         // room list
         f.mRoomList = column(c);
-        ScrollView sc = new ScrollView(f.requireContext());
-        sc.addView(f.mRoomList);
-        LinearLayout.LayoutParams scl = lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        scl.topMargin = NetplayUiKit.dpI(c, 12);
-        p.addView(sc, scl);
-
-        f.mCard.addView(p);
+        p.addView(f.mRoomList, marginTop(c, 8));
+        f.catalog=new GameCatalog(f,c,p);
     }
 
     static void renderRooms(NetplayOnlineFlowDialogFragment f, JSONArray rooms) {
