@@ -286,7 +286,11 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             for (int attempt = 0; attempt < 10 && !ok; attempt++) {
                 if (mStopNetplayStart || isFinishing() || isDestroyed()) return;
                 if (mOnlineGame)
+                    {
                     hi.netplaySetRelayTarget(pending.relayAddr, pending.relayPort);
+                    NetplayOnlineClient lobby=NetplayOnlineClient.get(this);
+                    hi.netplayConfigure(pending.relayPort,lobby.gameCapacity,lobby.meshKey);
+                }
                 if (pending.host) {
                     ok = hi.netplayHostSession(pending.nickname, pending.port, pending.password,
                             pending.inputDelay);

@@ -629,14 +629,14 @@ final class NetplayFlowPanels {
         privSwitch.setListener(() -> pass.setVisibility(privSwitch.isChecked() ? View.VISIBLE : View.GONE));
         p.addView(pass, marginTop(c, 10));
 
-        // room option: may spectators watch this room's games?
-        LinearLayout spectRow = row(c);
-        spectRow.addView(NetplayUiKit.label(c, "اجازه ورود تماشاگر", 14, NetplayUiKit.T.txt, "Medium"),
-                lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        final NetplayUiKit.GlassSwitch spectSwitch = new NetplayUiKit.GlassSwitch(c);
-        spectSwitch.setChecked(true, false);
-        spectRow.addView(spectSwitch);
-        p.addView(spectRow, marginTop(c, 14));
+        int count=f.client().naturalPlayers;
+        final android.widget.Spinner seats=new android.widget.Spinner(c);
+        java.util.List<String> choices=new java.util.ArrayList<>();
+        for(int i=2;i<=Math.max(2,count);i++) choices.add("ظرفیت اتاق  •  "+i+" نفر");
+        seats.setAdapter(new android.widget.ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,choices));
+        seats.setSelection(choices.size()-1);
+        if(count>2) p.addView(seats,marginTop(c,14));
+        else p.addView(NetplayUiKit.label(c,count==1?"دو نفر با یک دسته • واگذاری با تأیید میزبان":"اتاق دو نفره",14,NetplayUiKit.T.txt,"Medium"),marginTop(c,14));
 
         TextView go = NetplayUiKit.button(c, "ساخت اتاق", NetplayUiKit.BTN_ACCENT, v -> {
             String g = game.getText().toString().trim();
@@ -644,7 +644,7 @@ final class NetplayFlowPanels {
             boolean priv = privSwitch.isChecked();
             String pw = priv ? pass.getText().toString() : "";
             f.mSoundManager.playRoomCreated();
-            f.client().createRoom(priv, pw, 2, g, spectSwitch.isChecked());
+            f.client().createRoom(priv, pw, 2+Math.max(0,seats.getSelectedItemPosition()), g, false);
             f.showLoading(true);
         });
         p.addView(go, marginTop(c, 24));

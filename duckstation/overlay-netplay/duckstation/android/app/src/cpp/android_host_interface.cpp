@@ -1804,13 +1804,13 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_resetSystem, jobject obj, jboo
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_loadState, jobject obj, jboolean global, jint slot)
 {
   AndroidHostInterface* hi = AndroidHelpers::GetNativeClass(env, obj);
-  hi->RunOnEmulationThread([hi, global, slot]() { hi->LoadState(global, slot); });
+  hi->RunOnEmulationThread([hi, global, slot]() { if (!Netplay::IsActive()) hi->LoadState(global, slot); });
 }
 
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_saveState, jobject obj, jboolean global, jint slot)
 {
   AndroidHostInterface* hi = AndroidHelpers::GetNativeClass(env, obj);
-  hi->RunOnEmulationThread([hi, global, slot]() { hi->SaveState(global, slot); });
+  hi->RunOnEmulationThread([hi, global, slot]() { if (!Netplay::IsActive()) hi->SaveState(global, slot); });
 }
 
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_saveResumeState, jobject obj, jboolean wait_for_completion)
@@ -2491,6 +2491,22 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayLobbyLink, jobject obj,
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayRoomRole, jobject obj, jint port, jboolean owner, jboolean other)
 {
   Netplay::UpdateRoomRole(port, owner, other);
+}
+
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayConfigure, jobject obj, jint port, jint count, jstring key)
+{
+  const auto token=AndroidHelpers::JStringToString(env,key);
+  AndroidHelpers::GetNativeClass(env,obj)->RunOnEmulationThread([port,count,token](){Netplay::ConfigurePads(port,count,token);},true);
+}
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayPad, jobject obj, jint port, jboolean single, jboolean guest)
+{
+  Netplay::SetSharedPad(port, single, guest);
+}
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplaySlot, jobject obj, jint port, jstring path, jboolean save)
+{
+  AndroidHostInterface* hi = AndroidHelpers::GetNativeClass(env, obj);
+  const std::string file = AndroidHelpers::JStringToString(env, path);
+  hi->RunOnEmulationThread([port,file,save]() { Netplay::OnlineSlot(port,file,save); });
 }
 
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayCloseSession, jobject obj)

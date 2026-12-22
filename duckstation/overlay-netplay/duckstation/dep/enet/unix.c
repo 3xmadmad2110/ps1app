@@ -439,6 +439,18 @@ enet_socket_destroy (ENetSocket socket)
       close (socket);
 }
 
+// Only the emulation thread owns the online socket. For multitap,
+// the relay authenticates the sender and presents unique virtual ports.
+static int meshBase;
+static unsigned char meshHeader[37];
+void ps1_mesh_config(int base,const char* key){
+ meshBase=0;
+ if(base>0 && base<=62000 && key && strlen(key)==32){
+  memcpy(meshHeader,"NPM4",4);memcpy(meshHeader+5,key,32);
+  meshBase=base;
+ }
+}
+
 int
 enet_socket_send (ENetSocket socket,
                   const ENetAddress * address,
@@ -466,6 +478,17 @@ enet_socket_send (ENetSocket socket,
     msgHdr.msg_iov = (struct iovec *) buffers;
     msgHdr.msg_iovlen = bufferCount;
 
+    struct iovec vectors[ENET_BUFFER_MAXIMUM + 1];
+    if(meshBase && address){
+      int offset=(int)address->port-meshBase;
+      if(offset<0 || offset>3000 || offset%1000 || bufferCount>ENET_BUFFER_MAXIMUM)return -1;
+      sin.sin_port=ENET_HOST_TO_NET_16(meshBase);
+      meshHeader[4]=(unsigned char)(offset/1000);
+      vectors[0].iov_base=meshHeader;
+      vectors[0].iov_len=sizeof(meshHeader);
+      memcpy(vectors+1,buffers,bufferCount*sizeof(*buffers));
+      msgHdr.msg_iov=vectors;msgHdr.msg_iovlen=bufferCount+1;
+    }
     sentLength = sendmsg (socket, & msgHdr, MSG_NOSIGNAL);
     
     if (sentLength == -1)
@@ -476,7 +499,7 @@ enet_socket_send (ENetSocket socket,
        return -1;
     }
 
-    return sentLength;
+    return meshBase && address && sentLength>=37 ? sentLength-37 : sentLength;
 }
 
 int
@@ -564,6 +587,13 @@ enet_socket_receive (ENetSocket socket,
         address -> port = ENET_NET_TO_HOST_16 (sin.sin_port);
     }
 
+    if(meshBase && address){
+      unsigned char* payload=(unsigned char*)buffers[0].data;
+      if(bufferCount!=1 || recvLength<6 || address->port!=meshBase || memcmp(payload,"NPM4",4) || payload[4]>3)return 0;
+      address->port=(enet_uint16)(meshBase+1000*payload[4]);
+      recvLength-=5;
+      memmove(payload,payload+5,(size_t)recvLength);
+    }
     return recvLength;
 }
 

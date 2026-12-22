@@ -14,11 +14,14 @@
 #include <string_view>
 
 namespace Netplay {
+void ConfigurePads(int port,int count,const std::string& key);
+void SetSharedPad(int port, bool single, bool guest);
+void OnlineSlot(int port, const std::string& path, bool save);
 
 enum : s32
 {
   // Maximum number of emulated controllers.
-  MAX_PLAYERS = 2,
+  MAX_PLAYERS = 4,
 
   // Maximum number of spectators allowed to watch the session.
   MAX_SPECTATORS = 4,

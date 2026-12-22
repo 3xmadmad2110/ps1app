@@ -140,6 +140,7 @@ public final class NetplayOnlineClient {
 
     /** In-game chat hook: receives room chat while the netplay dialog is closed. */
     public interface ChatHook {
+        default void padRequest(String id,String name) {}
         default void seatRequest(String id, String name) {}
         default void dismissSeat() {}
         void onChat(org.json.JSONObject m);
@@ -195,7 +196,7 @@ public final class NetplayOnlineClient {
     }
     void features() {
         try {
-            send(new JSONObject().put("op","features").put("direct",directAllowed));
+            send(new JSONObject().put("op","features").put("pad_ready",sChatHook != null).put("direct",directAllowed));
         } catch (Exception ignored) {}
     }
     void setDirect(boolean value) {
@@ -495,7 +496,7 @@ public final class NetplayOnlineClient {
                 String tk = token();
                 if (!tk.isEmpty()) {
                     writer.write(new JSONObject().put("op", "resume").put("ver", PROTO_VER)
-                            .put("catalog_id", GameCatalog.id(mCtx)).put("token", tk).toString());
+                            .put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx)).put("token", tk).toString());
                     writer.newLine();
                     writer.flush();
                 }
@@ -610,7 +611,7 @@ public final class NetplayOnlineClient {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "register");
-            o.put("catalog_id", GameCatalog.id(mCtx));
+            o.put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx));
             o.put("ver", PROTO_VER);
             o.put("username", username);
             o.put("display", display);
@@ -626,7 +627,7 @@ public final class NetplayOnlineClient {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "login");
-            o.put("catalog_id", GameCatalog.id(mCtx));
+            o.put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx));
             o.put("ver", PROTO_VER);
             o.put("username", username);
             o.put("password", password);
@@ -686,9 +687,12 @@ public final class NetplayOnlineClient {
         }
     }
 
-    void seatMessage(String op, String id, boolean accept) {
+    volatile int naturalPlayers=2, gameCapacity=2;
+    volatile String meshKey="";
+    void seatMessage(String op, String id, boolean accept) { seatMessage(op,id,accept,false); }
+    void seatMessage(String op, String id, boolean accept,boolean block) {
         try {
-            send(new JSONObject().put("op", op).put("id", id).put("port", mGsPort).put("accept", accept));
+            send(new JSONObject().put("op", op).put("block",block).put("id", id).put("port", mGsPort).put("accept", accept));
         } catch (org.json.JSONException ignored) {}
     }
 
@@ -760,6 +764,7 @@ public final class NetplayOnlineClient {
         AndroidHostInterface hi = AndroidHostInterface.getInstance();
         if (hi != null) {
             hi.netplayRoomRole(mGsPort, owner, other);
+            hi.netplayPad(mGsPort,room.optBoolean("single"),other && !room.optString("pad_guest").isEmpty());
             mGsRole = owner ? "host" : "player";
             NetplayAutoStart.setRoleLabel(owner ? "میزبان" : "مهمان");
         }
@@ -995,7 +1000,11 @@ public final class NetplayOnlineClient {
                     if (l != null)
                         l.onError(m.optString("msg", "خطای ناشناخته"));
                     break;
+                case "pad_notice":
+                    android.widget.Toast.makeText(mCtx,m.optString("msg"),android.widget.Toast.LENGTH_SHORT).show();
+                    break;
                 case "room_list":
+                    naturalPlayers=Math.max(1,Math.min(4,m.optInt("natural_players",2)));
                     if (l != null) {
                         boolean match=GameCatalog.id(mCtx).equals(m.optString("catalog_id"));
                         l.onCatalog(match?m.optJSONObject("catalog"):null);
@@ -1020,7 +1029,8 @@ public final class NetplayOnlineClient {
                     String id = m.optString("id");
                     ChatHook hook = sChatHook;
                     if ("seat_request".equals(m.optString("op"))) {
-                        if (hook != null) hook.seatRequest(id, m.optString("from"));
+                        if (hook != null && m.optBoolean("pad")) hook.padRequest(id,m.optString("from"));
+                        else if (hook != null) hook.seatRequest(id, m.optString("from"));
                         else seatMessage("seat_reply", id, false);
                     } else if ("seat_wait".equals(m.optString("op"))) {
                         if (l != null) l.seatWait(id, null);
@@ -1050,6 +1060,8 @@ public final class NetplayOnlineClient {
                         hc.onChat(m);
                     break;
                 case "game_start":
+                    gameCapacity=m.optInt("cap",2);
+                    meshKey=m.optString("mesh");
                     record("ورود به بازی");
                     mGsIp = m.optString("ip", "");
                     mGsPort = m.optInt("port", 0);

@@ -164,17 +164,23 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private android.app.AlertDialog seatDialog;
     private String seatId = "";
 
+    private boolean seatPad;
     private boolean liveSeat() {
         AndroidHostInterface hi = AndroidHostInterface.getInstance();
         if (!(getContext() instanceof android.app.Activity)) return false;
         android.app.Activity activity = (android.app.Activity)getContext();
         return isAttachedToWindow() && !activity.isFinishing() && !activity.isDestroyed()
             && mClient.isAuthed() && !mClient.recoveringGame() && amHost()
-            && hi != null && hi.netplayLiveHost();
+            && hi != null && (seatPad ? hi.netplayIsActive() : hi.netplayLiveHost());
     }
 
     @Override public void seatRequest(String id, String name) {
+        showRequest(id,name,false);
+    }
+    @Override public void padRequest(String id,String name){ showRequest(id,name,true); }
+    private void showRequest(String id,String name,boolean pad){
         if (name == null && !id.equals(seatId)) return;
+        seatPad=pad;
         if (seatDialog != null) seatDialog.dismiss();
         seatDialog = null;
         seatId = name == null ? "" : id;
@@ -185,8 +191,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         }
         try {
             seatDialog = new android.app.AlertDialog.Builder(getContext())
-                .setTitle("درخواست ادامه بازی")
-                .setMessage("بازیکن «" + name + "» به جای نفر قبلی وارد مسابقه شود؟")
+                .setTitle(pad?"درخواست کنترل دسته":"درخواست ادامه بازی")
+                .setNeutralButton("رد و مسدودسازی ۵ دقیقه", (d,w)->replySeat(id,false,true))
+                .setMessage(pad?"دسته به «"+name+"» واگذار شود؟":"بازیکن «" + name + "» به جای نفر قبلی وارد مسابقه شود؟")
                 .setPositiveButton("پذیرفتن", (d,w) -> replySeat(id, true))
                 .setNegativeButton("رد کردن", (d,w) -> replySeat(id, false))
                 .setOnCancelListener(d -> replySeat(id, false)).show();
@@ -196,11 +203,12 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         }
     }
 
-    private void replySeat(String id, boolean accept) {
+    private void replySeat(String id, boolean accept) { replySeat(id,accept,false); }
+    private void replySeat(String id,boolean accept,boolean block){
         if (!id.equals(seatId)) return;
         seatId = "";
         seatDialog = null;
-        mClient.seatMessage("seat_reply", id, accept && liveSeat());
+        mClient.seatMessage("seat_reply", id, accept && liveSeat(),block && liveSeat());
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -224,12 +232,52 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         return false;
     }
 
+    private boolean canUseSlot(int port){
+        AndroidHostInterface hi=AndroidHostInterface.getInstance();
+        return isAttachedToWindow() && amHost() && mClient.isAuthed() && !mClient.recoveringGame()
+            && port>0 && port==mClient.lastGameStartPort() && hi!=null && hi.netplayIsActive();
+    }
+    private void onlineSlots(boolean save){
+        Context c=getContext();
+        int port=mClient.lastGameStartPort();
+        if(!canUseSlot(port)) return;
+        String[] names=new String[3];
+        java.io.File[] files=new java.io.File[3];
+        for(int i=0;i<3;i++){
+            files[i]=new java.io.File(c.getFilesDir(),"online-"+i+".state");
+            names[i]="جایگاه "+(i+1)+"  •  "+(files[i].isFile()?java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(files[i].lastModified())):"خالی");
+        }
+        new android.app.AlertDialog.Builder(c).setTitle(save?"ذخیره بازی":"بازگردانی برای همه").setItems(names,(d,i)->{
+            if(!canUseSlot(port))return;
+            if(!save&&!files[i].isFile()){android.widget.Toast.makeText(c,"این جایگاه خالی است",0).show();return;}
+            new android.app.AlertDialog.Builder(c).setTitle(names[i]).setMessage(save?"وضعیت فعلی در این جایگاه ذخیره شود؟":"همه بازیکنان به این لحظه برگردند؟")
+                .setNegativeButton("لغو",null).setPositiveButton("تأیید",(a,w)->{
+                    if(canUseSlot(port))AndroidHostInterface.getInstance().netplaySlot(port,files[i].getAbsolutePath(),save);
+                }).show();
+        }).show();
+    }
+    private void action(String label,Runnable task){
+        TextView v=NetplayUiKit.label(getContext(),label,15,NetplayUiKit.T.green1,"Medium");
+        v.setGravity(Gravity.CENTER);
+        v.setMinHeight((int)(46*getResources().getDisplayMetrics().density));
+        v.setOnClickListener(x->task.run());
+        mMembersList.addView(v);
+    }
     private void renderMembers() {
         Context c = getContext();
         mMembersList.removeAllViews();
         JSONArray members = mRoomState == null ? null : mRoomState.optJSONArray("members");
         JSONArray preqs = mRoomState == null ? null : mRoomState.optJSONArray("preqs");
         boolean host = amHost();
+        if(host){
+            action("ذخیره بازی",()->onlineSlots(true));
+            action("بازگردانی بازی برای همه",()->onlineSlots(false));
+        }
+        if(mRoomState!=null && mRoomState.optBoolean("single")){
+            String guest=mRoomState.optString("pad_guest");
+            if(!guest.isEmpty()) action(host?"پس گرفتن دسته":"برگرداندن دسته به میزبان",()->mClient.seatMessage("pad_take","",false));
+            else if(!host) action("درخواست کنترل دسته",()->mClient.seatMessage("pad_request","",false));
+        }
         if (members == null || members.length() == 0) {
             TextView empty = NetplayUiKit.label(c, "اتاقی برای نمایش نیست", 13, NetplayUiKit.T.txt2, "Regular");
             empty.setGravity(Gravity.CENTER);

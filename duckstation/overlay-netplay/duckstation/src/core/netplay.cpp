@@ -161,8 +161,8 @@ static bool NpOnEventCb(void* ctx, GGPOEvent* ev);
 
 static Input ReadLocalInput();
 static GGPOErrorCode AddLocalInput(Netplay::Input input);
-static GGPOErrorCode SyncInput(Input inputs[2], int* disconnect_flags);
-static void SetInputs(Input inputs[2]);
+static GGPOErrorCode SyncInput(Input inputs[MAX_PLAYERS], int* disconnect_flags);
+static void SetInputs(Input inputs[MAX_PLAYERS]);
 
 static void SetSettings(const ConnectResponseMessage* msg);
 static void FillSettings(ConnectResponseMessage* msg);
@@ -294,6 +294,20 @@ static bool s_relay_announce_active = false;
 static Common::Timer s_relay_announce_timer;
 static double s_last_announce = -100.0;
 static std::atomic<int> s_room_role{0};
+extern "C" void ps1_mesh_config(int base, const char* key);
+static int s_pad_count = 2;
+void Netplay::ConfigurePads(int port, int count, const std::string& key)
+{
+  s_pad_count = count>=3 && count<=4 && key.size()==32 ? count : 2;
+  ps1_mesh_config(s_pad_count>2 ? port : 0,key.c_str());
+}
+static std::atomic<int> s_shared_pad{0};
+static constexpr u32 SINGLE_PAD = 1u << 30;
+static constexpr u32 GUEST_PAD = 1u << 31;
+void Netplay::SetSharedPad(int port, bool single, bool guest)
+{
+  s_shared_pad.store(single && port > 0 && port <= 65535 ? (port << 1) | int(guest) : 0);
+}
 static std::atomic<int> s_ping{-1};
 static bool s_swap_ports = false;
 static bool s_live_state = false;
@@ -804,6 +818,7 @@ void Netplay::CloseSession()
   DestroyGGPOSession();
   ShutdownEnetHost();
   s_room_role.store(0);
+  s_shared_pad.store(0);
   s_link_event.store(0);
   OnlineOptions(false, "");
   s_path = {};
@@ -815,6 +830,7 @@ void Netplay::CloseSession()
   s_ping.store(-1);
   s_relay_announce_addr.clear();
   s_relay_announce_port = 0;
+  ConfigurePads(0,2,"");
   s_relay_announce_active = false;
 
   // Restore original settings and memory cards.
@@ -1656,8 +1672,10 @@ void Netplay::HandleMessageFromNewPeer(ENetPeer* peer, const ENetPacket* pkt)
   }
 
   // Any free slots?
-  const s32 new_player_id = (msg->requested_player_id >= 0) ? msg->requested_player_id : GetFreePlayerId();
-  if (new_player_id < 0)
+  const s32 new_player_id = s_pad_count>2 ?
+    (static_cast<int>(peer->address.port)-s_relay_announce_port)/1000 :
+    ((msg->requested_player_id >= 0) ? msg->requested_player_id : GetFreePlayerId());
+  if (new_player_id <= 0 || new_player_id>=s_pad_count || IsValidPlayerId(new_player_id))
   {
     Log_ErrorPrintf("Server full, rejecting connection.");
     response->result = JoinResponseMessage::Result::ServerFull;
@@ -1707,6 +1725,17 @@ void Netplay::HandlePeerConnectionAsNonHost(ENetPeer* peer, s32 claimed_player_i
     return;
   }
 
+  if (s_pad_count>2)
+    for (int i=1;i<s_pad_count;i++)
+      if (s_peers[i].peer == peer) return;
+  if (s_pad_count>2 && claimed_player_id>s_player_id && claimed_player_id<s_pad_count &&
+      peer->address.port==s_relay_announce_port+1000*claimed_player_id)
+  {
+    auto& p=s_peers[claimed_player_id];
+    if(p.peer && p.peer!=peer) enet_peer_reset(p.peer);
+    p.peer=peer;
+    return;
+  }
   // The room relay forwards every datagram to every member, so a client can
   // receive connect attempts that were meant for another peer (a new
   // spectator joining, a reconnecting player, ...). A stray connect must
@@ -1846,7 +1875,7 @@ static bool AwaitRoomOwner()
 
 static void TakeOverRunningGame()
 {
-  static_assert(MAX_PLAYERS == 2, "Two-player relay handoff");
+  // Rebuild the mesh around the newly elected host.
   DestroyGGPOSession();
   // Keep this UDP socket and its NAT mapping. Remove only old ENet peers.
   for (size_t i = 0; i < s_enet_host->peerCount; ++i)
@@ -1856,7 +1885,7 @@ static void TakeOverRunningGame()
   s_num_spectators = 0;
   s_num_players = 1;
   if (!IsHost())
-    s_swap_ports = !s_swap_ports;
+    s_swap_ports = s_pad_count==2 && !s_swap_ports;
   s_player_id = s_host_player_id = 0;
   s_peers[0].nickname = s_local_nickname;
   s_reset_players.reset();
@@ -1900,6 +1929,78 @@ void Netplay::PreReset()
 
   SendControlPacketToAll(NewControlPacket<PreResetMessage>(), true);
 }
+
+
+// Slot commands execute between frames on the emulation thread. The lobby
+// election and the native session must agree before reading or writing.
+void Netplay::OnlineSlot(int port, const std::string& path, bool save)
+{
+  const int roster = s_room_role.load();
+  if (port <= 0 || port != s_relay_announce_port || (roster >> 2) != port || !(roster & 1) ||
+      s_state != SessionState::Running || !s_live_state || !IsHost() || s_local_spectating ||
+      s_recovering || s_waiting_for_owner || !s_ggpo || s_link_event.load() || s_resync_pending ||
+      s_pause.load() || !System::IsValid())
+  {
+    OnNetplayMessage("فقط میزبان در بازی در حال اجرا می‌تواند ذخیره یا بارگذاری کند");
+    return;
+  }
+  GrowableMemoryByteStream before(nullptr, System::MAX_SAVE_STATE_SIZE);
+  if (!System::SaveState(&before, 0))
+  {
+    OnNetplayMessage("ذخیرهٔ وضعیت فعلی بازی انجام نشد");
+    return;
+  }
+  const u64 game = ComputeLocalGameHash();
+  if (save)
+  {
+    const std::string tmp = path + ".tmp";
+    const u32 size = static_cast<u32>(before.GetPosition());
+    const u64 digest = XXH64(before.GetMemoryPointer(), size, game);
+    std::FILE* fp = std::fopen(tmp.c_str(), "wb");
+    bool ok = fp && size && size <= System::MAX_SAVE_STATE_SIZE &&
+      std::fwrite(&game, sizeof(game), 1, fp) == 1 && std::fwrite(&size, sizeof(size), 1, fp) == 1 &&
+      std::fwrite(&digest, sizeof(digest), 1, fp) == 1 &&
+      std::fwrite(before.GetMemoryPointer(), 1, size, fp) == size;
+    if (fp && std::fclose(fp) != 0) ok = false;
+    ok = ok && std::rename(tmp.c_str(), path.c_str()) == 0;
+    if (!ok) std::remove(tmp.c_str());
+    OnNetplayMessage(ok ? "وضعیت بازی روی دستگاه میزبان ذخیره شد" : "ذخیره نشد؛ فضای دستگاه را بررسی کنید");
+    return;
+  }
+  std::FILE* fp = std::fopen(path.c_str(), "rb");
+  if (!fp)
+  {
+    OnNetplayMessage("این جایگاه هنوز خالی است");
+    return;
+  }
+  u64 disk_game = 0, digest = 0;
+  u32 size = 0;
+  bool valid = std::fread(&disk_game, sizeof(disk_game), 1, fp) == 1 && disk_game == game &&
+    std::fread(&size, sizeof(size), 1, fp) == 1 && size > 0 && size <= System::MAX_SAVE_STATE_SIZE &&
+    std::fread(&digest, sizeof(digest), 1, fp) == 1;
+  std::vector<u8> bytes(valid ? size : 0);
+  valid = valid && std::fread(bytes.data(), 1, size, fp) == size && std::fgetc(fp) == EOF &&
+          XXH64(bytes.data(), size, game) == digest;
+  std::fclose(fp);
+  if (!valid)
+  {
+    OnNetplayMessage("ذخیره خراب است یا به این بازی تعلق ندارد");
+    return;
+  }
+  ReadOnlyMemoryByteStream stream(bytes.data(), size);
+  if (!System::LoadState(&stream, true))
+  {
+    before.SeekAbsolute(0);
+    if (!System::LoadState(&before, true))
+      CloseSessionWithError("بازیابی وضعیت فعلی ممکن نشد");
+    else
+      OnNetplayMessage("ذخیره بارگذاری نشد؛ بازی از وضعیت قبلی ادامه دارد");
+    return;
+  }
+  OnNetplayMessage("ذخیره بارگذاری شد؛ همگام‌سازی اتاق…");
+  Reset();
+}
+
 
 void Netplay::Reset()
 {
@@ -2466,9 +2567,9 @@ void Netplay::SetSettings(const ConnectResponseMessage* msg)
   Settings old_settings(g_settings);
 
   // Enforced session settings, identical on every peer.
-  for (u32 i = 0; i < MAX_PLAYERS; i++)
+  for (u32 i = 0; i < static_cast<u32>(s_pad_count); i++)
     g_settings.controller_types[i] = ControllerType::DigitalController;
-  for (u32 i = MAX_PLAYERS; i < NUM_CONTROLLER_AND_CARD_PORTS; i++)
+  for (u32 i = static_cast<u32>(s_pad_count); i < NUM_CONTROLLER_AND_CARD_PORTS; i++)
     g_settings.controller_types[i] = ControllerType::None;
   // We want all players to have the same memory card contents, and netplay
   // must never touch the user's real saves.
@@ -2485,7 +2586,8 @@ void Netplay::SetSettings(const ConnectResponseMessage* msg)
   // No cheats.. yet. Need to serialize them, and that has security risks.
   g_settings.auto_load_cheats = false;
 
-  g_settings.multitap_mode = MultitapMode::Disabled;
+  g_settings.multitap_mode = s_pad_count>2 ? MultitapMode::Port1Only : MultitapMode::Disabled;
+  System::UpdateMultitaps();
 
   // Settings from host.
   if (msg)
@@ -2573,13 +2675,13 @@ void Netplay::SnapshotAndIsolateSessionState()
   }
 
   // Only digital pads are supported for now.
-  for (u32 i = 0; i < MAX_PLAYERS; i++)
+  for (u32 i = 0; i < static_cast<u32>(s_pad_count); i++)
   {
     Controller* cont = g_pad.GetController(i);
     if (!cont || cont->GetType() != ControllerType::DigitalController)
       g_pad.SetController(i, DigitalController::Create());
   }
-  for (u32 i = MAX_PLAYERS; i < NUM_CONTROLLER_AND_CARD_PORTS; i++)
+  for (u32 i = static_cast<u32>(s_pad_count); i < NUM_CONTROLLER_AND_CARD_PORTS; i++)
     g_pad.SetController(i, nullptr);
 }
 
@@ -2590,6 +2692,7 @@ void Netplay::RestoreSessionStateFromSnapshot()
 
   Settings old_settings(g_settings);
   g_settings = s_pre_netplay_settings;
+  System::UpdateMultitaps();
   g_host_interface->CheckForSettingsChanges(old_settings);
 
   // Restore the controllers the user had before the session.
@@ -2778,6 +2881,15 @@ Netplay::Input Netplay::ReadLocalInput()
     if (s_net_input[0][i] >= 0.25f)
       inp.button_data |= 1 << i;
   }
+  // The host encodes ownership in its GGPO input. Prediction, replay and
+  // rollback all use the same frame's selection, independent of lobby latency.
+  const int shared = s_shared_pad.load();
+  if (s_relay_announce_port && (shared >> 1) == s_relay_announce_port && IsHost())
+  {
+    inp.button_data |= SINGLE_PAD;
+    if ((shared & 1) && s_num_players == 2 && (s_room_role.load() & 3) == 3)
+      inp.button_data |= GUEST_PAD;
+  }
   return inp;
 }
 
@@ -2794,9 +2906,9 @@ void Netplay::SendChatMessage(const std::string_view& msg)
   ShowChatMessage(s_player_id, msg);
 }
 
-GGPOErrorCode Netplay::SyncInput(Netplay::Input inputs[2], int* disconnect_flags)
+GGPOErrorCode Netplay::SyncInput(Netplay::Input inputs[MAX_PLAYERS], int* disconnect_flags)
 {
-  return ggpo_synchronize_input(s_ggpo, inputs, sizeof(Netplay::Input) * 2, disconnect_flags);
+  return ggpo_synchronize_input(s_ggpo, inputs, sizeof(Netplay::Input) * s_num_players, disconnect_flags);
 }
 
 GGPOErrorCode Netplay::AddLocalInput(Netplay::Input input)
@@ -2820,15 +2932,25 @@ std::string_view Netplay::GetHostCode()
   return std::string_view();
 }
 
-void Netplay::SetInputs(Netplay::Input inputs[2])
+void Netplay::SetInputs(Netplay::Input inputs[MAX_PLAYERS])
 {
-  for (u32 i = 0; i < 2; i++)
+  // GGPO packs active peers tightly, even when a middle seat is empty.
+  Input physical[MAX_PLAYERS] = {};
+  int active=0;
+  for (int seat=0;seat<s_pad_count;++seat)
+    if (IsValidPlayerId(seat) && active<s_num_players)
+      physical[seat]=inputs[active++];
+  for (u32 i = 0; i < static_cast<u32>(s_pad_count); i++)
   {
     Controller* cont = System::GetController(i);
     if (!cont)
       continue;
 
-    std::bitset<sizeof(u32) * 8> button_bits(inputs[i ^ unsigned(s_swap_ports)].button_data);
+    const u32 host = physical[0].button_data;
+    const u32 buttons = (host & SINGLE_PAD) ?
+      (i == 0 ? physical[(host & GUEST_PAD) ? 1 : 0].button_data : 0u) :
+      physical[i ^ unsigned(s_swap_ports)].button_data;
+    std::bitset<sizeof(u32) * 8> button_bits(buttons);
     for (u32 j = 0; j < (u32)DigitalController::Button::Count; j++)
       cont->SetButtonState(static_cast<s32>(j), button_bits.test(j));
   }
@@ -2898,7 +3020,7 @@ static void ReconnectGuest()
     s_host_address = s_relay_announce_eaddr;
     // Now a guest. Preserve our physical controller if elected again before
     // the new host finishes sending its controller map.
-    s_swap_ports = !s_swap_ports;
+    s_swap_ports = s_pad_count==2 && !s_swap_ports;
   }
   else if (s_peers[s_host_player_id].peer &&
            s_peers[s_host_player_id].peer->state == ENET_PEER_STATE_CONNECTED)
@@ -3011,7 +3133,7 @@ void Netplay::RunFrame()
     s_has_paused = false;
     InitializeFramePacing();
   }
-  if (s_resync_pending && s_state == SessionState::Running && s_ggpo && s_num_players == 2)
+  if (s_resync_pending && s_state == SessionState::Running && s_ggpo && s_num_players >= 2)
   {
     s_resync_pending = false;
     ++s_repairs;
@@ -3031,8 +3153,11 @@ void Netplay::RunFrame()
   {
     if (!IsHost())
       TakeOverRunningGame();
-    else if (!(role & 2) && s_peers[1].peer)
-      HandlePeerDisconnectionAsHost(1);
+    else if (!(role & 2))
+    {
+      for (int i=1;i<s_pad_count;++i)
+        if(s_peers[i].peer) HandlePeerDisconnectionAsHost(i);
+    }
   }
   if (s_waiting_for_owner && IsActive())
   {
@@ -3051,9 +3176,11 @@ void Netplay::RunFrame()
   }
   else if (s_ping_timer.GetTimeSeconds() >= 0.5)
   {
-    const int handle = s_peers[IsHost() ? 1 : 0].ggpo_handle;
+    int handle=GGPO_INVALID_HANDLE;
+    for(int i=0;i<s_pad_count;i++)
+      if(i!=s_player_id && s_peers[i].peer){handle=s_peers[i].ggpo_handle;break;}
     s_ping.store(-1);
-    if (ggpo_get_network_stats(s_ggpo, handle, &s_last_net_stats) == GGPO_OK)
+    if (handle!=GGPO_INVALID_HANDLE && ggpo_get_network_stats(s_ggpo, handle, &s_last_net_stats) == GGPO_OK)
       s_ping.store(s_last_net_stats.network.ping > 0 ? s_last_net_stats.network.ping : -1);
     SampleQuality();
     s_ping_timer.Reset();
@@ -3096,7 +3223,7 @@ void Netplay::RunFrame()
       // run game
       GGPOErrorCode result = GGPO_OK;
       int disconnect_flags = 0;
-      Input inputs[2] = {};
+      Input inputs[MAX_PLAYERS] = {};
 
       // add local input
       if (s_local_handle != GGPO_INVALID_HANDLE)
@@ -3199,7 +3326,7 @@ bool Netplay::NpAdvFrameCb(void* ctx, int flags)
 {
   (void)ctx;
   (void)flags;
-  Netplay::Input inputs[2] = {};
+  Netplay::Input inputs[MAX_PLAYERS] = {};
   int disconnect_flags;
   Netplay::SyncInput(inputs, &disconnect_flags);
   NetplayAdvanceFrame(inputs, disconnect_flags);
@@ -3305,7 +3432,7 @@ bool Netplay::NpOnEventCb(void* ctx, GGPOEvent* ev)
       // Never destroy GGPO from within one of its callbacks.
       if (!s_mismatch.Confirm(ev->u.desync.nFrameOfDesync))
         break;
-      if (s_num_players == 2 && !s_local_spectating && s_sync_timer.GetTimeSeconds() >= 10.0 && AllowRepair())
+      if (s_num_players >= 2 && !s_local_spectating && s_sync_timer.GetTimeSeconds() >= 10.0 && AllowRepair())
         s_resync_pending = true;
       if (!send_desync_notifications || s_resync_pending)
         break;
