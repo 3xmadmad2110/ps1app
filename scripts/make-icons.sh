@@ -20,6 +20,12 @@ RES="android/app/src/main/res"
 mkdir -p "$RES/drawable-nodpi"
 convert "$COVER" -auto-orient -resize '800x800>' -strip "PNG32:$RES/drawable-nodpi/ps1_cover.png"
 
+# The panel renders the signed-off artwork separately from the in-app cover.
+ICON=build/bazaar-icon.png
+if [[ -n "${RELEASE_TAG:-}" ]]; then
+  gh release download "$RELEASE_TAG" --pattern 'bazaar-icon.png' --dir build --clobber
+fi
+test "$(identify -format '%wx%h' "$ICON")" = 512x512
 declare -A DENSITIES=( [mdpi]=48 [hdpi]=72 [xhdpi]=96 [xxhdpi]=144 [xxxhdpi]=192 )
 
 for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
@@ -27,13 +33,14 @@ for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   OUT="$RES/mipmap-$DENSITY"
   mkdir -p "$OUT"
 
-  convert "$COVER" -auto-orient -resize "${SIZE}x${SIZE}^" -gravity center \
+  convert "$ICON" -auto-orient -resize "${SIZE}x${SIZE}^" -gravity center \
     -extent "${SIZE}x${SIZE}" -strip "PNG24:$OUT/ic_launcher.png"
 
+  ROUND=$((SIZE * 86 / 100))
   MASK="$(mktemp --suffix=.png)"
   convert -size "${SIZE}x${SIZE}" xc:none -fill white \
     -draw "circle $((SIZE / 2)),$((SIZE / 2)) $((SIZE / 2)),0" "$MASK"
-  convert "$COVER" -auto-orient -resize "${SIZE}x${SIZE}^" -gravity center \
+  convert "$ICON" -auto-orient -resize "${ROUND}x${ROUND}" -gravity center -background "#090d1e" \
     -extent "${SIZE}x${SIZE}" -strip \( "$MASK" \) -alpha off \
     -compose CopyOpacity -composite "PNG32:$OUT/ic_launcher_round.png"
   rm -f "$MASK"
@@ -41,7 +48,8 @@ for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   # Adaptive icon foreground (108dp at each density) - this is what Android
   # 26+ launchers actually display, including on the POCO device.
   FG=$((SIZE * 9 / 4))
-  convert "$COVER" -auto-orient -resize "${FG}x${FG}^" -gravity center \
+  SAFE=$((FG * 60 / 100))
+  convert "$ICON" -auto-orient -resize "${SAFE}x${SAFE}" -gravity center -background "#090d1e" \
     -extent "${FG}x${FG}" -strip "PNG32:$OUT/ic_launcher_foreground.png"
 
   # New resource names force launchers (including MIUI) to refresh the icon.
