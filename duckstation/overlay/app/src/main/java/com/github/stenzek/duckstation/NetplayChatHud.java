@@ -45,6 +45,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     private final LinearLayout mButtonColumn;
     private final RosterView mRoster;
+    private final View padButton;
+    private long nextPadRequest;
+    private android.app.AlertDialog padDialog;
     private final LinearLayout mToastBox;
     private final LinearLayout mList;
     private final ScrollView mScroll;
@@ -75,11 +78,34 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         addView(mButtonColumn, colLp);
 
         mRoster = new RosterView(c);
+        padButton = new View(c) {
+            final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                canvas.save();
+                canvas.scale(getWidth()/48f,getHeight()/48f);
+                paint.setColor(isSelected()?0xff13834b:0xffc3293e);
+                canvas.drawCircle(24,24,21,paint);
+                paint.setColor(0xffffffff);
+                canvas.drawRoundRect(10,15,38,31,8,8,paint);
+                canvas.drawCircle(16,28,6,paint);
+                canvas.drawCircle(32,28,6,paint);
+                paint.setColor(0xff171c2e);
+                canvas.drawRect(14,22,22,24,paint);
+                canvas.drawRect(17,19,19,27,paint);
+                canvas.drawCircle(29,25,1.8f,paint);
+                canvas.drawCircle(33,21,1.8f,paint);
+                canvas.restore();
+            }
+        };
+        padButton.setVisibility(View.GONE);
+        padButton.setOnClickListener(v->padClick());
         JSONObject initial = mClient.currentRoomState();
         if (initial != null) onRoomState(initial);
         mButtonColumn.addView(mRoster, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        int size=NetplayUiKit.dpI(c,48);
+        mButtonColumn.addView(padButton,new LinearLayout.LayoutParams(size,size));
         View chatBtn = makeIcon(c, "💬", this::openChatPanel);
         LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -152,7 +178,12 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     @Override
     public void onRoomState(final JSONObject st) {
         post(() -> {
+            if(padDialog!=null && mRoomState!=null &&
+                (!st.optString("pad_guest").equals(mRoomState.optString("pad_guest")) ||
+                 !st.optString("code").equals(mRoomState.optString("code")) || !st.optBoolean("started")))
+                padDialog.dismiss();
             mRoomState = st;
+            updatePad(st);
             mRoster.setMembers(st.optJSONArray("members"));
             if (mMembersPanel.getVisibility() == View.VISIBLE)
                 renderMembers();
@@ -163,6 +194,54 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     private android.app.AlertDialog seatDialog;
     private String seatId = "";
+
+    private boolean showPad(JSONObject room) {
+        if(room==null || !room.optBoolean("single") || !room.optBoolean("started")) return false;
+        JSONArray members=room.optJSONArray("members");
+        String me=mClient.savedUsername();
+        for(int i=0;members!=null && i<members.length();i++){
+            JSONObject m=members.optJSONObject(i);
+            if(m==null || !me.equals(m.optString("username"))) continue;
+            return "player".equals(m.optString("role")) && !m.optBoolean("offline") && !m.optBoolean("rejoin")
+                && (!m.optBoolean("host") || !room.optString("pad_guest").isEmpty());
+        }
+        return false;
+    }
+
+    private void updatePad(JSONObject room){
+        boolean visible=showPad(room);
+        padButton.setVisibility(visible?View.VISIBLE:View.GONE);
+        if(!visible)return;
+        String owner=room.optString("pad_guest");
+        padButton.setSelected(owner.equals(mClient.savedUsername()));
+        padButton.setContentDescription(owner.isEmpty()?"درخواست کنترل دسته":"کنترل دسته در دست "+owner);
+        padButton.invalidate();
+    }
+
+    private void padClick(){
+        JSONObject room=mClient.currentRoomState();
+        if(!showPad(room) || !mClient.isAuthed() || mClient.recoveringGame())return;
+        String owner=room.optString("pad_guest");
+        if(owner.isEmpty()){
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(now<nextPadRequest)return;
+            nextPadRequest=now+1500;
+            mClient.seatMessage("pad_request","",false);
+            return;
+        }
+        if(padDialog!=null && padDialog.isShowing())return;
+        boolean host=amHost();
+        String code=room.optString("code");
+        padDialog=new android.app.AlertDialog.Builder(getContext())
+            .setTitle("کنترل دسته").setMessage("دسته در اختیار «"+owner+"» است.")
+            .setNegativeButton("بستن",null)
+            .setPositiveButton(host?"پس گرفتن دسته":"برگرداندن به میزبان",(d,w)->{
+                JSONObject current=mClient.currentRoomState();
+                if(showPad(current) && code.equals(current.optString("code")) && host==amHost()
+                    && owner.equals(current.optString("pad_guest")) && mClient.isAuthed() && !mClient.recoveringGame())
+                    mClient.seatMessage("pad_take","",false);
+            }).show();
+    }
 
     private boolean seatPad;
     private boolean liveSeat() {
@@ -212,6 +291,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     }
 
     @Override protected void onDetachedFromWindow() {
+        if(padDialog!=null)padDialog.dismiss();
         if (seatDialog != null) {
             seatDialog.dismiss();
             replySeat(seatId, false);
@@ -273,10 +353,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             action("ذخیره بازی",()->onlineSlots(true));
             action("بازگردانی بازی برای همه",()->onlineSlots(false));
         }
-        if(mRoomState!=null && mRoomState.optBoolean("single")){
+        if(showPad(mRoomState)){
             String guest=mRoomState.optString("pad_guest");
-            if(!guest.isEmpty()) action(host?"پس گرفتن دسته":"برگرداندن دسته به میزبان",()->mClient.seatMessage("pad_take","",false));
-            else if(!host) action("درخواست کنترل دسته",()->mClient.seatMessage("pad_request","",false));
+            action(guest.isEmpty()?"درخواست کنترل دسته":"کنترل دسته • "+guest,this::padClick);
         }
         if (members == null || members.length() == 0) {
             TextView empty = NetplayUiKit.label(c, "اتاقی برای نمایش نیست", 13, NetplayUiKit.T.txt2, "Regular");

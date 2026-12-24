@@ -671,11 +671,12 @@ public final class NetplayOnlineClient {
     }
 
     public void createRoom(boolean priv, String password, int capacity, String game,
-                           boolean spectAllowed) {
+                           boolean spectAllowed, boolean story) {
         try {
             JSONObject o = new JSONObject();
             setLastRoomPassword(priv ? password : "");
             o.put("op", "create");
+            o.put("mode",story ? "story" : "multi");
             o.put("priv", priv);
             if (priv && password != null && !password.isEmpty())
                 o.put("password", password);

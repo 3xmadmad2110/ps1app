@@ -553,7 +553,7 @@ final class NetplayFlowPanels {
         card.addView(top, marginTop(c, 4));
 
         LinearLayout info = row(c);
-        info.addView(NetplayUiKit.label(c, game, 12, NetplayUiKit.T.txt, "Medium"),
+        info.addView(NetplayUiKit.label(c, game + (r.optBoolean("single") ? " • داستانی و تغییر دسته" : " • چندنفره"), 12, NetplayUiKit.T.txt, "Medium"),
                 lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         info.addView(NetplayUiKit.label(c, host + " • " + players + "/" + capacity, 11, NetplayUiKit.T.txt2, "Regular"));
         if (ping >= 0) {
@@ -635,8 +635,27 @@ final class NetplayFlowPanels {
         for(int i=2;i<=Math.max(2,count);i++) choices.add("ظرفیت اتاق  •  "+i+" نفر");
         seats.setAdapter(new android.widget.ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,choices));
         seats.setSelection(choices.size()-1);
-        if(count>2) p.addView(seats,marginTop(c,14));
-        else p.addView(NetplayUiKit.label(c,count==1?"دو نفر با یک دسته • واگذاری با تأیید میزبان":"اتاق دو نفره",14,NetplayUiKit.T.txt,"Medium"),marginTop(c,14));
+        android.widget.RadioGroup modes = new android.widget.RadioGroup(c);
+        modes.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        android.widget.RadioButton multi = new android.widget.RadioButton(c);
+        android.widget.RadioButton story = new android.widget.RadioButton(c);
+        multi.setText("چندنفره • هر بازیکن یک دسته");
+        story.setText("داستانی • دو نفر با امکان تغییر دسته");
+        for (android.widget.RadioButton mode : new android.widget.RadioButton[]{multi,story}) {
+            if (count==1 && mode==multi) continue;
+            mode.setId(View.generateViewId());
+            mode.setTextColor(NetplayUiKit.T.txt);
+            mode.setButtonTintList(android.content.res.ColorStateList.valueOf(NetplayUiKit.T.acc1));
+            mode.setTextSize(14);
+            mode.setMinHeight(NetplayUiKit.dpI(c,44));
+            modes.addView(mode);
+        }
+        modes.check(count==1 ? story.getId() : multi.getId());
+        p.addView(modes,marginTop(c,12));
+        if(count>2) {
+            p.addView(seats,marginTop(c,8));
+            modes.setOnCheckedChangeListener((group,id)->seats.setVisibility(id==multi.getId()?View.VISIBLE:View.GONE));
+        }
 
         TextView go = NetplayUiKit.button(c, "ساخت اتاق", NetplayUiKit.BTN_ACCENT, v -> {
             String g = game.getText().toString().trim();
@@ -644,12 +663,13 @@ final class NetplayFlowPanels {
             boolean priv = privSwitch.isChecked();
             String pw = priv ? pass.getText().toString() : "";
             f.mSoundManager.playRoomCreated();
-            f.client().createRoom(priv, pw, 2+Math.max(0,seats.getSelectedItemPosition()), g, false);
+            f.client().createRoom(priv, pw, story.isChecked()?2:2+Math.max(0,seats.getSelectedItemPosition()), g, false,story.isChecked());
             f.showLoading(true);
         });
-        p.addView(go, marginTop(c, 24));
-
-        f.mCard.addView(p);
+        p.addView(go, marginTop(c, 16));
+        ScrollView form = new ScrollView(c);
+        form.addView(p);
+        f.mCard.addView(form);
     }
 
     // ------------------------------------------------------------------ room
