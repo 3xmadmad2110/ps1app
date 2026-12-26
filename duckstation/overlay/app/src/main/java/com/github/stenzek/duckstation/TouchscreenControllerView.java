@@ -156,7 +156,12 @@ public class TouchscreenControllerView extends FrameLayout {
                 //        buttonView.getTranslationX(), buttonView.getTranslationY()));
 
                 final boolean visible = prefs.getBoolean(getConfigKeyForVisibility(buttonView.getConfigName()), buttonView.getDefaultVisibility());
-                buttonView.setVisibility(visible ? VISIBLE : INVISIBLE);
+                boolean replaced = getContext() instanceof EmulationActivity
+                    && ((EmulationActivity)getContext()).isNetplaySession()
+                    && (buttonView.getId()==R.id.controller_button_pause
+                        || buttonView.getId()==R.id.controller_button_quick_load
+                        || buttonView.getId()==R.id.controller_button_quick_save);
+            buttonView.setVisibility(visible && !replaced ? VISIBLE : INVISIBLE);
             } catch (ClassCastException ex) {
 
             }

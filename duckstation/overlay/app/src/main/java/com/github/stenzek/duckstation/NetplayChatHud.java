@@ -160,6 +160,19 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mButtonColumn.addView(mClient.voice.button(c,true));
 
 
+        LinearLayout slots=new LinearLayout(c);
+        slots.setOrientation(LinearLayout.HORIZONTAL);
+        slots.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        slots.addView(slotIcon(c,false),new LinearLayout.LayoutParams(size,size));
+        LinearLayout.LayoutParams saveLp=new LinearLayout.LayoutParams(size,size);
+        saveLp.leftMargin=NetplayUiKit.dpI(c,8);
+        slots.addView(slotIcon(c,true),saveLp);
+        FrameLayout.LayoutParams slotLp=new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.TOP|Gravity.END);
+        slotLp.topMargin=NetplayUiKit.dpI(c,12);
+        slotLp.setMarginEnd(NetplayUiKit.dpI(c,12));
+        addView(slots,slotLp);
+
         // fading message pills (right of the roster column)
         mToastBox = new LinearLayout(c);
         mToastBox.setOrientation(LinearLayout.VERTICAL);
@@ -174,7 +187,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mChatPanel = makePanel(c);
         LinearLayout chatCard = makeCard(c);
         mChatPanel.addView(chatCard, cardParams(c));
-        chatCard.addView(makeHead(c, "چت اتاق", () -> mChatPanel.setVisibility(View.GONE)),
+        chatCard.addView(makeHead(c, "چت اتاق",true, () -> mChatPanel.setVisibility(View.GONE)),
                 rowParams());
         // PS1App: quick messages + input live on TOP of the card so the
         // keyboard / screen bottom can never hide them
@@ -190,7 +203,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mMembersPanel = makePanel(c);
         LinearLayout peopleCard = makeCard(c);
         mMembersPanel.addView(peopleCard, cardParams(c));
-        peopleCard.addView(makeHead(c, "حاضرین اتاق", () -> mMembersPanel.setVisibility(View.GONE)),
+        peopleCard.addView(makeHead(c, "حاضرین اتاق",false, () -> mMembersPanel.setVisibility(View.GONE)),
                 rowParams());
         mMembersList = new LinearLayout(c);
         mMembersList.setOrientation(LinearLayout.VERTICAL);
@@ -389,6 +402,21 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         if(reject&&!id.isEmpty())mClient.seatMessage("seat_reply",id,false);
     }
     private void slotTip(String text){android.widget.Toast.makeText(getContext(),text,0).show();}
+    private View slotIcon(Context c,boolean save){
+        android.widget.ImageButton icon=new android.widget.ImageButton(c);
+        icon.setImageResource(save?R.drawable.ic_baseline_save_24:R.drawable.ic_baseline_folder_open_24);
+        icon.setContentDescription(save?"ذخیره بازی":"بارگذاری بازی");
+        icon.setColorFilter(save?0xFF63E6AF:0xFFFFCB55);
+        int inset=NetplayUiKit.dpI(c,11);
+        icon.setPadding(inset,inset,inset,inset);
+        icon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        GradientDrawable bg=NetplayUiKit.glassBg(c,24);
+        icon.setBackground(bg);
+        icon.setForeground(NetplayUiKit.ripple(c,bg));
+        icon.setOnClickListener(v->onlineSlots(save));
+        return icon;
+    }
+
     void onlineSlots(boolean save){
         int port=mClient.lastGameStartPort();
         if(!slotReady(port,save)){slotTip("ابتدا بازی آنلاین را از حالت توقف خارج کنید و منتظر اتصال بمانید");return;}
@@ -702,14 +730,21 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         return lp;
     }
 
-    private LinearLayout makeHead(Context c, String title, Runnable onClose) {
+    private LinearLayout makeHead(Context c, String title, boolean chat, Runnable onClose) {
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = NetplayUiKit.label(c, title, 16, NetplayUiKit.T.txt, "Bold");
         head.addView(t, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(NetplayUiKit.button(c, "✕", NetplayUiKit.BTN_GHOST, v -> onClose.run()),
+        TextView close=NetplayUiKit.button(c,"✕",chat?NetplayUiKit.BTN_DANGER:NetplayUiKit.BTN_GHOST,v->onClose.run());
+        if(chat){
+            close.setTextColor(0xFFFF6068);
+            close.setTextSize(20);
+            close.setPadding(0,0,0,0);
+            close.setContentDescription("بستن چت");
+        }
+        head.addView(close,
                 new LinearLayout.LayoutParams(NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 40)));
         return head;
     }

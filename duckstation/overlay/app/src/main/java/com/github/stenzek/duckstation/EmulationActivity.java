@@ -472,18 +472,12 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         updateSustainedPerformanceMode();
         updateDisplayInCutout();
 
-        // Hook up controller input.
+        // Determine the online layout before constructing the touch controls.
+        mNetplayPending = NetplayAutoStart.consume();
+        mNetplaySession = (mNetplayPending != null);
         updateControllers();
         registerInputDeviceListener();
 
-        // PS1App: a netplay session exists only when the game was launched
-        // through the multiplayer button; plain "play" is fully offline.
-        mNetplayPending = NetplayAutoStart.consume();
-        mNetplaySession = (mNetplayPending != null);
-
-        // PS1App: live netplay status HUD (top-LEFT corner; the top-right
-        // corner is the pause button of the touchscreen controller) — attached
-        // only for netplay sessions.
         if (mNetplaySession) try {
             final android.widget.FrameLayout hudRoot = (android.widget.FrameLayout) findViewById(android.R.id.content);
             final NetplayHudView hud = new NetplayHudView(this);
@@ -527,6 +521,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
     @Override
     protected void onDestroy() {
         mStopNetplayStart = true;
+        if(exitPrompt!=null)exitPrompt.dismiss();
         if (mOnlineGame && !isChangingConfigurations())
             NetplayOnlineClient.get(this).exitGame();
         super.onDestroy();
@@ -575,11 +570,25 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
         return super.dispatchTouchEvent(event);
     }
 
+    private AlertDialog exitPrompt;
+
     @Override
     public void onBackPressed() {
         if (pingHud != null && pingHud.collapse()) return;
         if (roomHud != null && roomHud.closePanel()) return;
-        showPauseMenu();
+        if (isFinishing() || isDestroyed() || exitPrompt!=null) return;
+        exitPrompt=new AlertDialog.Builder(this)
+                .setMessage("آیا از بازی خارج می‌شوید؟")
+                .setNegativeButton("خیر، ادامه بازی",null)
+                .setPositiveButton("بله، خروج",(dialog,which)->{
+                    mStopRequested=true;
+                    finish();
+                }).create();
+        exitPrompt.setOnDismissListener(d->{
+            exitPrompt=null;
+            if(!isFinishing() && !isDestroyed())enableFullscreenImmersive();
+        });
+        exitPrompt.show();
     }
 
     @Override
