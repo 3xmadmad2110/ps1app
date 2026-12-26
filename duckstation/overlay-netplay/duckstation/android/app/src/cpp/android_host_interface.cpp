@@ -16,6 +16,7 @@
 #include "core/host_display.h"
 #include "core/memory_card_image.h"
 #include "core/netplay.h"
+#include "core/settings.h"
 #include "core/system.h"
 #include "frontend-common/cheevos.h"
 #include "frontend-common/game_list.h"
@@ -633,6 +634,7 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
   using FrameClock = std::chrono::steady_clock;
   int measured=0, late=0, healthy=0, syncDraw=0;
   bool light=false, skip=false;
+  int previousMode=-1;
   double cost=0.0;
   env->CallVoidMethod(m_emulation_activity_object, s_EmulationActivity_method_onEmulationStarted);
 
@@ -773,6 +775,12 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
       // servicing on a full display swap for every poll of a static scene.
       bool draw=true;
       const int mode=Netplay::PerformanceMode();
+      if(mode!=previousMode){
+        previousMode=mode;
+        light=skip=false;
+        measured=late=healthy=0;
+        cost=0.0;
+      }
       if (online && Netplay::WaitingForInput())
         draw=false;
       else if (online && !playing)
@@ -2550,6 +2558,24 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayRoomRole, jobject obj, 
   Netplay::UpdateRoomRole(port, owner, other);
 }
 
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayGameVolume, jobject obj, jint level)
+{
+  AndroidHostInterface* hi=AndroidHelpers::GetNativeClass(env,obj);
+  if(level<0 || level>100 || !hi->IsEmulationThreadRunning())return;
+  hi->RunOnEmulationThread([hi,level](){
+    if(!Netplay::IsActive() || !hi->GetAudioStream())return;
+    g_settings.audio_output_volume=level;
+    hi->GetAudioStream()->SetOutputVolume(g_settings.GetAudioOutputVolume(false));
+  });
+}
+DEFINE_JNI_ARGS_METHOD(jint, AndroidHostInterface_netplayMode, jobject obj)
+{
+  return Netplay::PerformanceMode();
+}
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayChooseMode, jobject obj, jint port, jint mode)
+{
+  AndroidHelpers::GetNativeClass(env,obj)->RunOnEmulationThread([port,mode](){Netplay::ChooseMode(port,mode);});
+}
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayConfigure, jobject obj, jint port, jint count, jstring key, jint mode)
 {
   const auto token=AndroidHelpers::JStringToString(env,key);

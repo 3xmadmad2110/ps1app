@@ -41,6 +41,7 @@ enum class ControlMessage : u32
   // bi-directional
   SetNickname,
   ChatMessage,
+  Performance,
 };
 
 enum class DropPlayerReason : u32
@@ -312,6 +313,12 @@ struct ChatMessage
   }
 
   static ControlMessage MessageType() { return ControlMessage::ChatMessage; }
+};
+struct PerformanceMessage
+{
+  ControlMessageHeader header;
+  u32 mode;
+  static ControlMessage MessageType() { return ControlMessage::Performance; }
 };
 #pragma pack(pop)
 

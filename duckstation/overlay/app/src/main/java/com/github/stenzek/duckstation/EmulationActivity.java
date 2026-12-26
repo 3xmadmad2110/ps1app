@@ -289,7 +289,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
                     {
                     hi.netplaySetRelayTarget(pending.relayAddr, pending.relayPort);
                     NetplayOnlineClient lobby=NetplayOnlineClient.get(this);
-                    hi.netplayConfigure(pending.relayPort,lobby.gameCapacity,lobby.meshKey,getSharedPreferences("NetplayOnline",MODE_PRIVATE).getInt("online_mode",0));
+                    hi.netplayConfigure(pending.relayPort,lobby.gameCapacity,lobby.meshKey,0);
                 }
                 if (pending.host) {
                     ok = hi.netplayHostSession(pending.nickname, pending.port, pending.password,
@@ -303,6 +303,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
                         if (mStopNetplayStart) return;
                         NetplayOnlineClient c = NetplayOnlineClient.get(this);
                         c.publishGameRoster(c.currentRoomState());
+                        c.voice.applyGameLevel();
                     });
                 }
                 if (!ok) {
@@ -535,6 +536,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
             stopEmulationThread();
         }
         // stop feeding chat/ping into a dead activity
+        if(roomHud!=null)NetplayOnlineClient.get(this).voice.closeMixer(this);
         NetplayOnlineClient.clearChatHook(roomHud);
 
         unregisterInputDeviceListener();
@@ -582,6 +584,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if(mOnlineGame && NetplayOnlineClient.get(this).voice.volumeKey(this,event,true))return true;
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             if (mContentView.onKeyDown(event.getKeyCode(), event))
                 return true;

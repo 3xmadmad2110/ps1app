@@ -56,23 +56,6 @@ public class NetplayHudView extends View {
     private int mState = 0;
     private int mPlayers = 0;
     private int mPing = -1;
-    private final int performanceMode = getContext().getSharedPreferences("NetplayOnline",0).getInt("online_mode",0);
-    private final String modeLabel=performanceMode==1?"سریع":performanceMode==2?"استاندارد":"اتوماتیک";
-    private final android.graphics.Path bolt=new android.graphics.Path();
-    private void drawMode(Canvas canvas,float x,float y){
-        canvas.save();
-        canvas.translate(x,y);
-        canvas.scale(dp(1),dp(1));
-        bolt.rewind();
-        bolt.moveTo(9,0); bolt.lineTo(1,10); bolt.lineTo(6,10); bolt.lineTo(4,18);
-        bolt.lineTo(14,7); bolt.lineTo(9,7); bolt.close();
-        mTextPaint.setColor(0xFFFFC43D);
-        canvas.drawPath(bolt,mTextPaint);
-        canvas.restore();
-        mTextPaint.setTextSize(dp(11));
-        mTextPaint.setColor(Color.WHITE);
-        canvas.drawText(modeLabel,x+dp(43),y+dp(13),mTextPaint);
-    }
     private int mQuality = -1, progress = -1;
     private boolean direct;
     private static final String[] FAILURES = {"", "تفاوت نسخهٔ بازی", "پایان مهلت اتصال",
@@ -256,7 +239,7 @@ public class NetplayHudView extends View {
             w = (int) (dp(260));
             h = (int) dp(online()==null ? 114 : 170);
         } else {
-            w = (int) (dp(online()==null?88:162));
+            w = (int) (dp(88));
             h = (int) (dp(34));
         }
         setMeasuredDimension(w, h);
@@ -288,7 +271,6 @@ public class NetplayHudView extends View {
             mTextPaint.setTextSize(dp(13));
             mTextPaint.setColor(Color.WHITE);
             canvas.drawText(mState == STATE_RESETTING ? Math.max(0,progress) + "٪" : pingLabel(), dp(56), h / 2f + dp(4.5f), mTextPaint);
-            if(online()!=null)drawMode(canvas,dp(86),dp(8));
         } else {
             mTextPaint.setTextSize(dp(26));
             mTextPaint.setColor(Color.WHITE);
@@ -304,7 +286,6 @@ public class NetplayHudView extends View {
             canvas.drawText("پینگ: " + pingLabel() + "  —  بازیکن‌ها: " + mPlayers,
                     w - dp(44), dp(34), mSubTextPaint);
             mSubTextPaint.setColor(Color.argb(220, 190, 190, 200));
-            if(online()!=null)drawMode(canvas,dp(9),dp(38));
             canvas.drawText(roleLabel() + (online()==null ? "" : direct ? " • مستقیم" : " • سرور واسط"), w - dp(44), dp(51), mSubTextPaint);
             mSubTextPaint.setColor(Color.argb(160, 190, 190, 200));
             if (mState == STATE_RESETTING) {

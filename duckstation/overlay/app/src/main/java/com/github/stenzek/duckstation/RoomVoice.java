@@ -28,7 +28,81 @@ final class RoomVoice {
     private volatile boolean listening=true, visible, mic;
     private volatile int captureId, playId;
     private volatile long speakingUntil;
-    private volatile int volume=90;
+    private volatile int volume=90, micLevel=80;
+    private final SharedPreferences mix;
+    private int gameLevel;
+    private PopupWindow mixer;
+    private SeekBar selected;
+    private final Runnable hideMixer=()->{if(mixer!=null)mixer.dismiss();};
+
+    private void keepMixer(){
+        ui.removeCallbacks(hideMixer);
+        ui.postDelayed(hideMixer,4000);
+    }
+    void closeMixer(Activity owner){
+        if(mixer!=null && mixer.getContentView().getContext()==owner)mixer.dismiss();
+    }
+    void applyGameLevel(){
+        AndroidHostInterface hi=AndroidHostInterface.getInstance();
+        if(hi!=null)hi.netplayGameVolume(gameLevel);
+    }
+    private void addLevel(Activity a,LinearLayout box,boolean game,boolean inGame){
+        TextView label=new TextView(a);
+        label.setTextSize(15);
+        label.setGravity(Gravity.RIGHT);
+        SeekBar bar=new SeekBar(a);
+        bar.setMax(100);
+        bar.setProgress(game?gameLevel:micLevel);
+        String name=game?"صدای بازی":"میکروفون من";
+        label.setText(name+"   "+bar.getProgress()+"٪");
+        bar.setContentDescription(name);
+        box.addView(label);
+        box.addView(bar,-1,(int)(42*a.getResources().getDisplayMetrics().density));
+        Runnable focus=()->{
+            selected=bar;
+            for(int i=0;i<box.getChildCount();i+=2)
+                ((TextView)box.getChildAt(i)).setTextColor(box.getChildAt(i)==label?0xffffca42:0xffe7edff);
+            keepMixer();
+        };
+        label.setOnClickListener(v->focus.run());
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar s){focus.run();ui.removeCallbacks(hideMixer);}
+            public void onStopTrackingTouch(SeekBar s){keepMixer();}
+            public void onProgressChanged(SeekBar s,int value,boolean user){
+                label.setText(name+"   "+value+"٪");
+                if(game){gameLevel=value;if(inGame)applyGameLevel();}else micLevel=value;
+                mix.edit().putInt(game?"game":"mic",value).apply();
+            }
+        });
+        if(game==inGame)focus.run();
+    }
+    boolean volumeKey(Activity a,KeyEvent e,boolean inGame){
+        int key=e.getKeyCode();
+        if(key!=KeyEvent.KEYCODE_VOLUME_UP && key!=KeyEvent.KEYCODE_VOLUME_DOWN)return false;
+        if(a==null || a.isFinishing() || a.isDestroyed())return false;
+        if(e.getAction()!=KeyEvent.ACTION_DOWN)return true;
+        if(mixer!=null && mixer.getContentView().getContext()!=a)mixer.dismiss();
+        if(mixer==null){
+            float dp=a.getResources().getDisplayMetrics().density;
+            LinearLayout box=new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding((int)(16*dp),(int)(12*dp),(int)(16*dp),(int)(6*dp));
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xf21a2030);bg.setCornerRadius(18*dp);box.setBackground(bg);
+            addLevel(a,box,true,inGame);
+            addLevel(a,box,false,inGame);
+            mixer=new PopupWindow(box,Math.min((int)(284*dp),a.getResources().getDisplayMetrics().widthPixels-(int)(24*dp)),-2,false);
+            mixer.setElevation(10*dp);
+            mixer.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            mixer.setOutsideTouchable(true);
+            mixer.setOnDismissListener(()->{ui.removeCallbacks(hideMixer);mixer=null;selected=null;});
+            try{mixer.showAtLocation(a.getWindow().getDecorView(),Gravity.TOP|Gravity.RIGHT,(int)(12*dp),(int)(18*dp));}
+            catch(WindowManager.BadTokenException gone){ui.removeCallbacks(hideMixer);mixer=null;selected=null;return false;}
+        }
+        if(selected!=null)selected.incrementProgressBy(key==KeyEvent.KEYCODE_VOLUME_UP?5:-5);
+        keepMixer();
+        return true;
+    }
     private volatile RoomAudioPacket tx, rx;
     private int generation;
     private boolean waitingMic;
@@ -60,7 +134,11 @@ final class RoomVoice {
     private KeyPair pair;
     private final java.util.Set<View> controls = new java.util.HashSet<>();
 
-    RoomVoice(NetplayOnlineClient c, Context ctx) { client=c; app=ctx; }
+    RoomVoice(NetplayOnlineClient c, Context ctx) { client=c; app=ctx;
+        mix=ctx.getSharedPreferences("OnlineAudio",Context.MODE_PRIVATE);
+        gameLevel=mix.getInt("game",80);
+        micLevel=mix.getInt("mic",80);
+        volume=mix.getInt("received",90); }
     private void toast(String msg) {
         ui.post(() -> Toast.makeText(app,msg,Toast.LENGTH_SHORT).show());
     }
@@ -70,7 +148,7 @@ final class RoomVoice {
         stopMic();
         code=peer=remoteKey="";
         pair=null; tx=rx=null;
-        muted.clear(); listening=true;volume=90;
+        muted.clear(); listening=true;
         restartOutput();
     }
     void room(JSONObject room) {
@@ -223,7 +301,7 @@ final class RoomVoice {
                 if (id!=captureId) return;
                 in.startRecording();
                 short[] pcm=new short[N];
-                int hang=0;
+                VoiceLevel processor=new VoiceLevel();
                 while (mic && visible && id==captureId) {
                     int n=0;
                     while (n<N && id==captureId) {
@@ -231,11 +309,7 @@ final class RoomVoice {
                         if (r<=0) throw new IllegalStateException();
                         n+=r;
                     }
-                    long sum=0;
-                    for (short sample:pcm) sum+=(long)sample*sample;
-                    if (sum>N*130L*130L) hang=7;
-                    if (hang<=0) continue;
-                    hang--;
+                    if(!processor.process(pcm,micLevel))continue;
                     String data=Base64.encodeToString(encoder.encode(pcm),Base64.NO_WRAP);
                     JSONObject m=new JSONObject().put("op","voice").put("code",room).put("to",dst).put("data",data);
                     if (id==captureId && mic && visible) client.offerVoice(m,id);
@@ -249,7 +323,7 @@ final class RoomVoice {
             }
         });
     }
-    boolean sending(int id) { return mic && visible && id==captureId; }
+    boolean sending(int id) { return mic && visible && micLevel>0 && id==captureId; }
 
     private void visibility() {
         boolean now=false;
@@ -336,7 +410,7 @@ final class RoomVoice {
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
             public void onProgressChanged(SeekBar s,int value,boolean userChange){
-                volume=value; level.setText("بلندی صدای گفت‌وگو  "+value+"٪");
+                volume=value; mix.edit().putInt("received",value).apply(); level.setText("بلندی صدای گفت‌وگو  "+value+"٪");
             }
         });
         box.addView(level);box.addView(slider);

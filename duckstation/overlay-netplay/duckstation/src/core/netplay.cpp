@@ -296,10 +296,10 @@ static double s_last_announce = -100.0;
 static std::atomic<int> s_room_role{0};
 extern "C" void ps1_mesh_config(int base, const char* key);
 static int s_pad_count = 2;
-static int s_mode = 0;
+static std::atomic<int> s_mode{0};
 static bool s_input_wait = false;
 static unsigned s_waits=0, s_replays=0, s_ticks=0;
-int Netplay::PerformanceMode(){return s_mode;}
+int Netplay::PerformanceMode(){return s_mode.load();}
 bool Netplay::WaitingForInput(){return s_input_wait;}
 void Netplay::ConfigurePads(int port, int count, const std::string& key, int mode)
 {
@@ -1353,7 +1353,7 @@ void Netplay::CreateGGPOSession()
       }
       s_local_delay=budget>=68 ? 4 : (budget>=43 || s_mode==1 ? 3 : 2);
     }
-    NpDbgFile("AUTO mode=%d delay=%d players=%d",s_mode,s_local_delay,s_num_players);
+    NpDbgFile("AUTO mode=%d delay=%d players=%d",s_mode.load(),s_local_delay,s_num_players);
   }
   s_ticks=s_waits=s_replays=0;
   ggpo_set_frame_delay(s_ggpo, s_local_handle, s_local_delay);
@@ -1389,6 +1389,26 @@ void Netplay::DestroyGGPOSession()
 // Control messages
 //////////////////////////////////////////////////////////////////////////
 
+static void BroadcastPerformance()
+{
+  auto msg=NewControlPacket<PerformanceMessage>();
+  msg->mode=static_cast<u32>(s_mode.load());
+  SendControlPacketToAll(msg,true);
+}
+static void ApplyPerformance(int mode)
+{
+  if(s_mode.exchange(mode)==mode)return;
+  OnNetplayMessage(mode==1?"حالت سریع فعال شد":mode==2?"حالت استاندارد فعال شد":"حالت اتوماتیک فعال شد");
+}
+void Netplay::ChooseMode(int port,int mode)
+{
+  const int role=s_room_role.load();
+  if(port<=0 || port!=s_relay_announce_port || (role>>2)!=port || !(role&1) ||
+     !IsHost() || s_recovering || s_waiting_for_owner || s_link_event.load() ||
+     s_state!=SessionState::Running || mode<0 || mode>2)return;
+  ApplyPerformance(mode);
+  BroadcastPerformance();
+}
 void Netplay::HandleControlMessage(s32 player_id, const ENetPacket* pkt)
 {
   if (pkt->dataLength < sizeof(ControlMessageHeader))
@@ -1440,6 +1460,14 @@ void Netplay::HandleControlMessage(s32 player_id, const ENetPacket* pkt)
       HandleCloseSessionMessage(player_id, pkt);
       break;
 
+    case ControlMessage::Performance:
+    {
+      if(!IsHost() && player_id==s_host_player_id && s_relay_announce_port && pkt->dataLength==sizeof(PerformanceMessage)){
+        const auto* msg=CheckReceivedPacket<PerformanceMessage>(player_id,pkt);
+        if(msg && msg->mode<=2)ApplyPerformance(static_cast<int>(msg->mode));
+      }
+      break;
+    }
     case ControlMessage::ChatMessage:
       HandleChatMessage(player_id, pkt);
       break;
@@ -2419,6 +2447,7 @@ void Netplay::UpdateResetState()
         static_cast<s32>(s_reset_spectators.count()) == s_num_spectators)
     {
       Log_VerbosePrintf("All players and spectators synchronized, resuming!");
+      if(s_relay_announce_port)BroadcastPerformance();
       SendControlPacketToAll(NewControlPacket<ResumeSessionMessage>(), true);
       CreateGGPOSession();
       SetSessionState(SessionState::Running);

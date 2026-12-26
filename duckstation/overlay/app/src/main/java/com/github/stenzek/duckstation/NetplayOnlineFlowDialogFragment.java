@@ -581,6 +581,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         // Hardware Back pops ONE screen; at the root it closes the dialog
         // (onCancel still runs, so leaving the room is handled there).
         requireDialog().setOnKeyListener((d, keyCode, event) -> {
+            if(client().currentRoomState()!=null && client().voice.volumeKey(getActivity(),event,false))return true;
             if (keyCode == android.view.KeyEvent.KEYCODE_BACK
                     && event.getAction() == android.view.KeyEvent.ACTION_UP) {
                 if (mNavStack.size() > 1) {
@@ -594,6 +595,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     @Override
     public void onDestroyView() {
+        if(getActivity()!=null)client().voice.closeMixer(getActivity());
         closeSeat(true);
         stopPollers();
         client().clearListener(mListener);

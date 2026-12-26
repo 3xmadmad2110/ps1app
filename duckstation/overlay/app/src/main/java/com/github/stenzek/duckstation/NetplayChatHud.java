@@ -46,6 +46,43 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private final LinearLayout mButtonColumn;
     private final RosterView mRoster;
     private final View padButton;
+    private final TextView modeButton;
+    private android.app.AlertDialog modeDialog;
+    private static final String[] MODES={"اتوماتیک","سریع","استاندارد"};
+    private int displayedMode=-1;
+    private final Runnable modeTick=new Runnable(){
+        public void run(){
+            AndroidHostInterface hi=AndroidHostInterface.getInstance();
+            boolean active=getContext() instanceof EmulationActivity && ((EmulationActivity)getContext()).isOnlineGame() && hi!=null && hi.netplayIsActive() && mClient.lastGameStartPort()>0;
+            modeButton.setVisibility(active?VISIBLE:GONE);
+            if(active){
+                int mode=hi.netplayMode();
+                boolean owner=amHost() && mClient.isAuthed() && !mClient.recoveringGame();
+                if(displayedMode!=mode){displayedMode=mode;modeButton.setText("⚡ "+MODES[mode]);}
+                modeButton.setClickable(owner);
+                modeButton.setAlpha(owner?1f:0.8f);
+                if(owner){postDelayed(this,500);return;}
+            }
+            if(modeDialog!=null)modeDialog.dismiss();
+            postDelayed(this,500);
+        }
+    };
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();
+        post(modeTick);
+    }
+    private void chooseMode(){
+        AndroidHostInterface hi=AndroidHostInterface.getInstance();
+        int port=mClient.lastGameStartPort();
+        if(!amHost() || hi==null || !hi.netplayIsActive() || port<=0 || !mClient.isAuthed() || mClient.recoveringGame())return;
+        String[] options={"اتوماتیک • تنظیم متناسب با هر دستگاه","سریع • نمایش سبک‌تر برای گوشی‌های قدیمی","استاندارد • نمایش همهٔ فریم‌ها"};
+        modeDialog=new android.app.AlertDialog.Builder(getContext()).setTitle("حالت بازی برای همهٔ بازیکنان")
+          .setSingleChoiceItems(options,hi.netplayMode(),(d,i)->{
+              if(amHost() && port==mClient.lastGameStartPort() && mClient.isAuthed() && !mClient.recoveringGame())
+                  hi.netplayChooseMode(port,i);
+              d.dismiss();
+          }).setNegativeButton("بستن",null).show();
+    }
     private long nextPadRequest;
     private android.app.AlertDialog padDialog;
     private final LinearLayout mToastBox;
@@ -77,6 +114,15 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         colLp.leftMargin = Math.round(12 * mDens);
         addView(mButtonColumn, colLp);
 
+        modeButton=NetplayUiKit.label(c,"⚡ اتوماتیک",13,0xFFFFCF52,"Bold");
+        modeButton.setGravity(Gravity.CENTER);
+        modeButton.setBackground(NetplayUiKit.glassBg(c,20));
+        modeButton.setVisibility(GONE);
+        modeButton.setOnClickListener(v->chooseMode());
+        FrameLayout.LayoutParams modeLp=new FrameLayout.LayoutParams(NetplayUiKit.dpI(c,106),NetplayUiKit.dpI(c,46),Gravity.TOP|Gravity.START);
+        modeLp.topMargin=NetplayUiKit.dpI(c,49);
+        modeLp.setMarginStart(NetplayUiKit.dpI(c,12));
+        addView(modeButton,modeLp);
         mRoster = new RosterView(c);
         padButton = new View(c) {
             final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -298,6 +344,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             seatDialog.dismiss();
             replySeat(seatId, false);
         }
+        removeCallbacks(modeTick);
+        if(modeDialog!=null)modeDialog.dismiss();
         super.onDetachedFromWindow();
     }
 
