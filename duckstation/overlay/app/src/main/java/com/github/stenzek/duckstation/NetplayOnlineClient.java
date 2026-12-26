@@ -1100,6 +1100,8 @@ public final class NetplayOnlineClient {
                     mGsRole = null;
                     mLastRoomPassword = "";
                     if (!op.equals("left_room")) mPlayedRoom = "";
+                    if (op.equals("kicked") && sChatHook!=null)
+                        android.widget.Toast.makeText(mCtx,"میزبان شما را از اتاق خارج کرد",android.widget.Toast.LENGTH_LONG).show();
                     if (l != null) {
                         if (op.equals("kicked"))
                             l.onKicked();

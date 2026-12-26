@@ -73,6 +73,7 @@ bool IsClosing();
 
 // SessionState from netplay_packets.h, as an int for the frontend.
 int GetSessionState();
+bool IsPlayingFrames();
 
 // Number of players currently connected.
 s32 GetConnectedPlayerCount();

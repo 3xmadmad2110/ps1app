@@ -1463,6 +1463,16 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
           {
              enet_uint32 windowSize = (peer -> packetThrottle * peer -> windowSize) / ENET_PEER_PACKET_THROTTLE_SCALE;
 
+             /* Large tracked state transfers on clean high-RTT links only.
+                Back off immediately on loss, throttle or retransmission. */
+             if (outgoingCommand->packet->freeCallback && outgoingCommand->packet->userData &&
+                 outgoingCommand->packet->dataLength >= 131072 && windowSize == 65536 &&
+                 peer->roundTripTime >= 45 && peer->roundTripTime <= 240 &&
+                 peer->roundTripTimeVariance < peer->roundTripTime / 3 &&
+                 peer->packetsLost == 0 && peer->packetLoss < ENET_PEER_PACKET_LOSS_SCALE / 100 &&
+                 outgoingCommand->sendAttempts == 0)
+               windowSize += 32768;
+
              if (peer -> reliableDataInTransit + outgoingCommand -> fragmentLength > ENET_MAX (windowSize, peer -> mtu))
              {
                 currentSendReliableCommand = enet_list_end (& peer -> outgoingSendReliableCommands);

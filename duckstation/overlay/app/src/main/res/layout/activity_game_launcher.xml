@@ -141,10 +141,10 @@
                 android:minHeight="48dp"
                 android:padding="8dp"
                 android:gravity="center"
-                android:background="@drawable/ps1_btn_download"
+                android:background="@drawable/ps1_offline_amber"
                 android:text="@string/ps1_play"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
+                android:textColor="#342000"
                 android:textSize="14sp"
                 android:textStyle="bold" />
             <Button

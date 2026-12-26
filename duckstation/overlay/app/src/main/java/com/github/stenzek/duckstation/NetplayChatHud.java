@@ -477,6 +477,30 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
 
+            if(host && !hostMember && !un.isEmpty() && !un.equals(mClient.savedUsername())){
+                TextView kick=NetplayUiKit.label(c,"اخراج",13,NetplayUiKit.T.red,"Bold");
+                kick.setGravity(Gravity.CENTER);
+                kick.setMinWidth(NetplayUiKit.dpI(c,52));
+                kick.setMinHeight(NetplayUiKit.dpI(c,44));
+                String code=mRoomState.optString("code");
+                kick.setOnClickListener(v->new android.app.AlertDialog.Builder(c)
+                    .setTitle("اخراج از اتاق")
+                    .setMessage("«"+un+"» از بازی و اتاق خارج شود؟")
+                    .setNegativeButton("لغو",null)
+                    .setPositiveButton("اخراج",(d,w)->{
+                        JSONObject current=mClient.currentRoomState();
+                        if(!amHost() || current==null || !mClient.isAuthed() || !code.equals(current.optString("code")))return;
+                        JSONArray all=current.optJSONArray("members");
+                        for(int k=0;all!=null && k<all.length();k++){
+                            JSONObject member=all.optJSONObject(k);
+                            if(member!=null && !member.optBoolean("host") && un.equals(member.optString("username"))){
+                                mClient.kick(un);
+                                return;
+                            }
+                        }
+                    }).show());
+                row.addView(kick);
+            }
             String mark = offline ? "قطع" : hostMember ? "👑" : spect ? "تماشاگر" : "بازیکن";
             TextView markView = NetplayUiKit.label(c, mark, 11,
                     offline ? NetplayUiKit.T.red : spect ? NetplayUiKit.T.txt3 : NetplayUiKit.T.green1, "Medium");

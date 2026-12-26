@@ -381,6 +381,19 @@ static GGPOPlayerHandle s_local_handle = GGPO_INVALID_HANDLE;
 static s32 s_local_delay = 0;
 static GGPONetworkStats s_last_net_stats{};
 static GGPOSession* s_ggpo = nullptr;
+// Only accessed on the emulation thread. ENet drops one packet reference
+// per acknowledged fragment and invokes freeCallback after the last one.
+struct SyncTransfer {
+  ENetPacket* packet = nullptr;
+  unsigned fragments = 0;
+};
+static SyncTransfer s_sync_transfer[MAX_PLAYERS + MAX_SPECTATORS];
+static void ENET_CALLBACK FinishSyncTransfer(ENetPacket* packet)
+{
+  auto* transfer = static_cast<SyncTransfer*>(packet->userData);
+  if (transfer && transfer->packet == packet)
+    transfer->packet = nullptr;
+}
 static std::atomic<int> s_progress{-1}, s_failure{0};
 static std::atomic<bool> s_direct{false}, s_pause{false}, s_options_dirty{false};
 static std::mutex s_option_lock;
@@ -824,6 +837,7 @@ void Netplay::CloseSession()
   s_path = {};
   s_has_paused = false;
   s_progress.store(-1);
+  for (auto& transfer : s_sync_transfer) transfer = {};
   s_direct.store(false);
   s_metrics.store(-1);
   s_checkpoint.reset();
@@ -900,6 +914,11 @@ bool Netplay::IsActive()
 bool Netplay::IsClosing()
 {
   return (s_state == SessionState::ClosingSession);
+}
+
+bool Netplay::IsPlayingFrames()
+{
+  return s_state == SessionState::Running && !s_pause.load();
 }
 
 int Netplay::GetSessionState()
@@ -2066,6 +2085,7 @@ void Netplay::Reset()
     }
   }
 
+  for (auto& transfer : s_sync_transfer) transfer = {};
   // Distribute sync request to all peers, then wait for them to reload back.
   // Any GGPO packets will get dropped, since the session's gone temporarily.
   DestroyGGPOSession();
@@ -2113,6 +2133,11 @@ void Netplay::Reset()
       CloseSessionWithError("Failed to queue synchronization packet.");
       return;
     }
+    auto& transfer = s_sync_transfer[i];
+    transfer.packet = pkt;
+    transfer.fragments = static_cast<unsigned>(pkt->referenceCount);
+    pkt->userData = &transfer;
+    pkt->freeCallback = FinishSyncTransfer;
   }
 
   RememberState(state.GetMemoryPointer(),state_data_size);
@@ -2334,6 +2359,19 @@ void Netplay::HandleResumeSessionMessage(s32 player_id, const ENetPacket* pkt)
 
 void Netplay::UpdateResetState()
 {
+  if (IsHost())
+  {
+    unsigned total=0, left=0;
+    for (const auto& transfer : s_sync_transfer)
+    {
+      total += transfer.fragments;
+      if (transfer.packet)
+        left += static_cast<unsigned>(transfer.packet->referenceCount);
+    }
+    // Reserve the last percent for the remote state-load acknowledgement.
+    if (total)
+      s_progress.store(left ? NetplayPath::Progress(total,left) : 99);
+  }
   if (!IsHost() && s_peers[0].peer && s_peers[0].peer->channelCount > ENET_CHANNEL_CONTROL)
   {
     auto* list = &s_peers[0].peer->channels[ENET_CHANNEL_CONTROL].incomingReliableCommands;

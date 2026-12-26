@@ -628,6 +628,12 @@ void AndroidHostInterface::EmulationThreadEntryPoint(JNIEnv* env, jobject emulat
 
 void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
 {
+  // Reduce presentation work only. Every game tick, audio sample and
+  // rollback still runs on the original timeline.
+  using FrameClock = std::chrono::steady_clock;
+  int measured=0, late=0, healthy=0, syncDraw=0;
+  bool light=false, skip=false;
+  double cost=0.0;
   env->CallVoidMethod(m_emulation_activity_object, s_EmulationActivity_method_onEmulationStarted);
 
   for (;;)
@@ -697,6 +703,7 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
     if (Cheevos::IsActive())
       Cheevos::Update();
 
+    const auto workStart = FrameClock::now();
     // simulate the system if not paused
     {
       using Clock = std::chrono::steady_clock;
@@ -754,11 +761,58 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
         Log_ErrorPrintf("STAGE: render enter");
       }
 
-      ImGui::NewFrame();
-      DrawImGuiWindows();
-
-      m_display->Render();
-      ImGui::EndFrame();
+      const bool online = Netplay::IsActive();
+      const bool playing = online && Netplay::IsPlayingFrames();
+      if (!online)
+      {
+        light=skip=false;
+        measured=late=healthy=syncDraw=0;
+        cost=0.0;
+      }
+      // The Java HUD remains live during transfers. Avoid blocking network
+      // servicing on a full display swap for every poll of a static scene.
+      bool draw=true;
+      if (online && !playing)
+      {
+        draw=(syncDraw++ % 4)==0;
+        skip=false;
+      }
+      else if (playing && light)
+      {
+        skip=!skip;
+        draw=!skip;
+      }
+      if (draw)
+      {
+        ImGui::NewFrame();
+        DrawImGuiWindows();
+        m_display->Render();
+        ImGui::EndFrame();
+      }
+      if (playing)
+      {
+        // Exclude the intentional throttle sleep below. Ignore isolated
+        // pauses and require sustained spare capacity before returning.
+        const double ratio=std::chrono::duration<double>(FrameClock::now()-workStart).count() *
+                           System::GetThrottleFrequency();
+        if (ratio>1.04) ++late;
+        cost+=ratio>2.0 ? 2.0 : ratio;
+        if (++measured>=90)
+        {
+          if (!light && late>=30 && cost>90.0)
+          {
+            light=true;
+            healthy=0;
+          }
+          else if (light)
+          {
+            healthy=(late<6 && cost<62.0) ? healthy+1 : 0;
+            if (healthy>=3) light=skip=false;
+          }
+          measured=late=0;
+          cost=0.0;
+        }
+      }
 
       if (dbg_mark)
         Log_ErrorPrintf("STAGE: render exit");

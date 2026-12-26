@@ -47,7 +47,7 @@ public class NetplayHudView extends View {
         public void run() {
             pollOnce();
             if (isAttachedToWindow())
-                mHandler.postDelayed(this, POLL_MS);
+                mHandler.postDelayed(this, mState==STATE_RESETTING ? 160 : POLL_MS);
         }
     };
 
@@ -270,7 +270,7 @@ public class NetplayHudView extends View {
             // Ping text
             mTextPaint.setTextSize(dp(13));
             mTextPaint.setColor(Color.WHITE);
-            canvas.drawText(mState == STATE_RESETTING && progress > 0 ? progress + "٪" : pingLabel(), dp(56), h / 2f + dp(4.5f), mTextPaint);
+            canvas.drawText(mState == STATE_RESETTING ? Math.max(0,progress) + "٪" : pingLabel(), dp(56), h / 2f + dp(4.5f), mTextPaint);
         } else {
             mTextPaint.setTextSize(dp(26));
             mTextPaint.setColor(Color.WHITE);
@@ -290,7 +290,7 @@ public class NetplayHudView extends View {
             mSubTextPaint.setColor(Color.argb(160, 190, 190, 200));
             if (mState == STATE_RESETTING) {
                 mSubTextPaint.setColor(Color.WHITE);
-                canvas.drawText(progress > 0 ? "دریافت وضعیت بازی " + progress + "٪" : "در انتظار تأیید همگام‌سازی…",
+                canvas.drawText("همگام‌سازی بازی " + Math.max(0,progress) + "٪",
                         w - dp(16),dp(77),mSubTextPaint);
             } else if (mQuality >= 0) {
                 int jitter = mQuality & 1023;
