@@ -140,6 +140,8 @@ public final class NetplayOnlineClient {
 
     /** In-game chat hook: receives room chat while the netplay dialog is closed. */
     public interface ChatHook {
+        default void slotRequest(String id,String name,String action,int port){}
+        default void slotGo(String id,String action,int port){}
         default void padRequest(String id,String name) {}
         default void seatRequest(String id, String name) {}
         default void dismissSeat() {}
@@ -196,7 +198,7 @@ public final class NetplayOnlineClient {
     }
     void features() {
         try {
-            send(new JSONObject().put("op","features").put("pad_ready",sChatHook != null).put("direct",directAllowed));
+            send(new JSONObject().put("op","features").put("slot_ready",sChatHook!=null).put("pad_ready",sChatHook != null).put("direct",directAllowed));
         } catch (Exception ignored) {}
     }
     void setDirect(boolean value) {
@@ -690,6 +692,10 @@ public final class NetplayOnlineClient {
 
     volatile int naturalPlayers=2, gameCapacity=2;
     volatile String meshKey="";
+    void requestSlot(boolean save,int port){
+        try{send(new JSONObject().put("op","slot_request").put("port",port).put("action",save?"save":"load"));}
+        catch(org.json.JSONException ignored){}
+    }
     void seatMessage(String op, String id, boolean accept) { seatMessage(op,id,accept,false); }
     void seatMessage(String op, String id, boolean accept,boolean block) {
         try {
@@ -1001,6 +1007,11 @@ public final class NetplayOnlineClient {
                     if (l != null)
                         l.onError(m.optString("msg", "خطای ناشناخته"));
                     break;
+                case "slot_go": {
+                    ChatHook target=sChatHook;
+                    if(target!=null)target.slotGo(m.optString("id"),m.optString("slot"),m.optInt("port"));
+                    break;
+                }
                 case "pad_notice":
                     android.widget.Toast.makeText(mCtx,m.optString("msg"),android.widget.Toast.LENGTH_SHORT).show();
                     break;
@@ -1030,7 +1041,8 @@ public final class NetplayOnlineClient {
                     String id = m.optString("id");
                     ChatHook hook = sChatHook;
                     if ("seat_request".equals(m.optString("op"))) {
-                        if (hook != null && m.optBoolean("pad")) hook.padRequest(id,m.optString("from"));
+                        if (hook!=null && m.has("slot")) hook.slotRequest(id,m.optString("from"),m.optString("slot"),m.optInt("port"));
+                        else if (hook != null && m.optBoolean("pad")) hook.padRequest(id,m.optString("from"));
                         else if (hook != null) hook.seatRequest(id, m.optString("from"));
                         else seatMessage("seat_reply", id, false);
                     } else if ("seat_wait".equals(m.optString("op"))) {

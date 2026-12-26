@@ -693,7 +693,7 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
     }
 
     private void showPauseMenu() {
-        if (!AndroidHostInterface.getInstance().isEmulationThreadPaused()) {
+        if (!mOnlineGame && !AndroidHostInterface.getInstance().isEmulationThreadPaused()) {
             AndroidHostInterface.getInstance().pauseEmulationThread(true);
         }
 
@@ -723,6 +723,12 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
     }
 
     private void showSaveStateMenu(boolean saving) {
+        if(mOnlineGame){
+            if(roomHud!=null)roomHud.onlineSlots(saving);
+            else android.widget.Toast.makeText(this,"اتصال بازی هنوز آماده نیست",0).show();
+            return;
+        }
+        if(AndroidHostInterface.getInstance().netplayIsActive())return;
         final SaveStateInfo[] infos = AndroidHostInterface.getInstance().getSaveStateInfo(true);
         if (infos == null) {
             onMenuClosed();
@@ -1170,16 +1176,16 @@ public class EmulationActivity extends AppCompatActivity implements SurfaceHolde
 
             final boolean cheevosActive = AndroidHostInterface.getInstance().isCheevosActive();
             final boolean cheevosChallengeModeEnabled = AndroidHostInterface.getInstance().isCheevosChallengeModeActive();
-            // PS1App: save states/reset would desynchronize a netplay session.
+            final boolean online = emulationActivity.isOnlineGame();
             final boolean netplayActive = AndroidHostInterface.getInstance().netplayIsActive();
 
-            createPreference(R.string.emulation_menu_load_state, R.drawable.ic_baseline_folder_open_24, !cheevosChallengeModeEnabled && !netplayActive, preference -> {
-                menuDialogFragment.close(false);
+            createPreference(R.string.emulation_menu_load_state, R.drawable.ic_baseline_folder_open_24, !cheevosChallengeModeEnabled && (online || !netplayActive), preference -> {
+                menuDialogFragment.close(online);
                 emulationActivity.showSaveStateMenu(false);
                 return true;
             });
-            createPreference(R.string.emulation_menu_save_state, R.drawable.ic_baseline_save_24, !netplayActive, preference -> {
-                menuDialogFragment.close(false);
+            createPreference(R.string.emulation_menu_save_state, R.drawable.ic_baseline_save_24, online || !netplayActive, preference -> {
+                menuDialogFragment.close(online);
                 emulationActivity.showSaveStateMenu(true);
                 return true;
             });

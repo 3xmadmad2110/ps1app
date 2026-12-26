@@ -254,6 +254,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     }
 
     @Override public void seatRequest(String id, String name) {
+        if(name==null && !id.isEmpty() && id.equals(slotId)){endSlot(false);return;}
         showRequest(id,name,false);
     }
     @Override public void padRequest(String id,String name){ showRequest(id,name,true); }
@@ -291,6 +292,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     }
 
     @Override protected void onDetachedFromWindow() {
+        endSlot(true);
         if(padDialog!=null)padDialog.dismiss();
         if (seatDialog != null) {
             seatDialog.dismiss();
@@ -312,29 +314,97 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         return false;
     }
 
-    private boolean canUseSlot(int port){
+    private String slotId="";
+    private java.io.File approvedFile;
+    private boolean approvedSave;
+    private android.app.AlertDialog slotDialog;
+    private boolean slotReady(int port,boolean save){
         AndroidHostInterface hi=AndroidHostInterface.getInstance();
-        return isAttachedToWindow() && amHost() && mClient.isAuthed() && !mClient.recoveringGame()
-            && port>0 && port==mClient.lastGameStartPort() && hi!=null && hi.netplayIsActive();
+        JSONObject room=mClient.currentRoomState();
+        if(!isAttachedToWindow() || !mClient.isAuthed() || mClient.recoveringGame() || mClient.gamePaused ||
+           port<=0 || port!=mClient.lastGameStartPort() || hi==null || !hi.netplayIsActive() ||
+           room==null || !room.optBoolean("started") || (!save && hi.isCheevosChallengeModeActive()))return false;
+        JSONArray members=room.optJSONArray("members");
+        for(int i=0;members!=null && i<members.length();i++){
+            JSONObject m=members.optJSONObject(i);
+            if(m!=null && mClient.savedUsername().equals(m.optString("username")))
+                return "player".equals(m.optString("role")) && !m.optBoolean("offline") && !m.optBoolean("rejoin");
+        }
+        return false;
     }
-    private void onlineSlots(boolean save){
-        Context c=getContext();
+    private void endSlot(boolean reject){
+        String id=slotId;
+        slotId="";
+        approvedFile=null;
+        if(slotDialog!=null)slotDialog.dismiss();
+        slotDialog=null;
+        if(reject&&!id.isEmpty())mClient.seatMessage("seat_reply",id,false);
+    }
+    private void slotTip(String text){android.widget.Toast.makeText(getContext(),text,0).show();}
+    void onlineSlots(boolean save){
         int port=mClient.lastGameStartPort();
-        if(!canUseSlot(port)) return;
+        if(!slotReady(port,save)){slotTip("ابتدا بازی آنلاین را از حالت توقف خارج کنید و منتظر اتصال بمانید");return;}
+        if(slotDialog!=null || !slotId.isEmpty()){slotTip("ابتدا درخواست قبلی را تعیین تکلیف کنید");return;}
+        if(amHost()){chooseSlot(save,port,"","");return;}
+        new android.app.AlertDialog.Builder(getContext()).setTitle(save?"درخواست ذخیره":"درخواست بارگذاری")
+            .setMessage(save?"از میزبان بخواهید وضعیت فعلی بازی را ذخیره کند؟":"از میزبان بخواهید بازی را برای همه از یک ذخیره بازگرداند؟")
+            .setNegativeButton("لغو",null).setPositiveButton("ارسال درخواست",(d,w)->{
+                if(slotReady(port,save)&&!amHost())mClient.requestSlot(save,port);
+                else slotTip("وضعیت اتاق تغییر کرده است");
+            }).show();
+    }
+    @Override public void slotRequest(String id,String name,String action,int port){
+        boolean save="save".equals(action);
+        if(id.isEmpty() || (!save && !"load".equals(action)) || slotDialog!=null || !slotId.isEmpty()
+            || !amHost() || !slotReady(port,save)){
+            mClient.seatMessage("seat_reply",id,false);return;
+        }
+        slotId=id;
+        try{chooseSlot(save,port,id,name);}
+        catch(android.view.WindowManager.BadTokenException e){endSlot(true);return;}
+        postDelayed(()->{if(id.equals(slotId))endSlot(true);},45000);
+    }
+    private void chooseSlot(boolean save,int port,String id,String name){
+        Context c=getContext();
+        boolean request=!id.isEmpty();
+        String title=(request?"درخواست «"+name+"» برای ":"")+(save?"ذخیره بازی":"بارگذاری برای همه");
         String[] names=new String[3];
         java.io.File[] files=new java.io.File[3];
         for(int i=0;i<3;i++){
             files[i]=new java.io.File(c.getFilesDir(),"online-"+i+".state");
             names[i]="جایگاه "+(i+1)+"  •  "+(files[i].isFile()?java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(files[i].lastModified())):"خالی");
         }
-        new android.app.AlertDialog.Builder(c).setTitle(save?"ذخیره بازی":"بازگردانی برای همه").setItems(names,(d,i)->{
-            if(!canUseSlot(port))return;
-            if(!save&&!files[i].isFile()){android.widget.Toast.makeText(c,"این جایگاه خالی است",0).show();return;}
-            new android.app.AlertDialog.Builder(c).setTitle(names[i]).setMessage(save?"وضعیت فعلی در این جایگاه ذخیره شود؟":"همه بازیکنان به این لحظه برگردند؟")
-                .setNegativeButton("لغو",null).setPositiveButton("تأیید",(a,w)->{
-                    if(canUseSlot(port))AndroidHostInterface.getInstance().netplaySlot(port,files[i].getAbsolutePath(),save);
+        android.app.AlertDialog.Builder choices=new android.app.AlertDialog.Builder(c).setTitle(title)
+            .setOnCancelListener(d->endSlot(true)).setNegativeButton(request?"رد درخواست":"لغو",(d,w)->endSlot(true));
+        if(request)choices.setNeutralButton("رد و مسدودسازی ۵ دقیقه",(d,w)->{
+            if(id.equals(slotId)){endSlot(false);mClient.seatMessage("seat_reply",id,false,true);}
+        });
+        slotDialog=choices.setItems(names,(d,i)->{
+            if(!id.equals(slotId))return;
+            if(!amHost() || !slotReady(port,save)){endSlot(true);slotTip("اتاق برای این عملیات آماده نیست");return;}
+            if(!save&&!files[i].isFile()){slotTip("این جایگاه خالی است");chooseSlot(save,port,id,name);return;}
+            slotDialog=new android.app.AlertDialog.Builder(c).setTitle(title)
+                .setMessage(names[i]+"\n"+(save?(files[i].isFile()?"ذخیره قبلی جایگزین شود؟":"وضعیت فعلی ذخیره شود؟"):"همه بازیکنان به این لحظه برگردند؟"))
+                .setOnCancelListener(a->endSlot(true)).setNegativeButton("لغو",(a,w)->endSlot(true))
+                .setPositiveButton(request?"تأیید درخواست":"تأیید",(a,w)->{
+                    if(!id.equals(slotId))return;
+                    if(!amHost()||!slotReady(port,save)){endSlot(true);slotTip("وضعیت اتاق تغییر کرده است");return;}
+                    if(request){
+                        approvedFile=files[i];approvedSave=save;
+                        mClient.seatMessage("seat_reply",id,true);
+                    }else{
+                        endSlot(false);
+                        AndroidHostInterface.getInstance().netplaySlot(port,files[i].getAbsolutePath(),save);
+                    }
                 }).show();
         }).show();
+    }
+    @Override public void slotGo(String id,String action,int port){
+        if(id.isEmpty() || !slotId.equals(id) || approvedFile==null || !(approvedSave?"save":"load").equals(action))return;
+        java.io.File file=approvedFile;
+        boolean save=approvedSave;
+        endSlot(false);
+        if(amHost() && slotReady(port,save))AndroidHostInterface.getInstance().netplaySlot(port,file.getAbsolutePath(),save);
     }
     private void action(String label,Runnable task){
         TextView v=NetplayUiKit.label(getContext(),label,15,NetplayUiKit.T.green1,"Medium");
@@ -349,10 +419,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         JSONArray members = mRoomState == null ? null : mRoomState.optJSONArray("members");
         JSONArray preqs = mRoomState == null ? null : mRoomState.optJSONArray("preqs");
         boolean host = amHost();
-        if(host){
-            action("ذخیره بازی",()->onlineSlots(true));
-            action("بازگردانی بازی برای همه",()->onlineSlots(false));
-        }
+        action(host?"ذخیره بازی":"درخواست ذخیره از میزبان",()->onlineSlots(true));
+        action(host?"بازگردانی بازی برای همه":"درخواست بارگذاری از میزبان",()->onlineSlots(false));
         if(showPad(mRoomState)){
             String guest=mRoomState.optString("pad_guest");
             action(guest.isEmpty()?"درخواست کنترل دسته":"کنترل دسته • "+guest,this::padClick);
