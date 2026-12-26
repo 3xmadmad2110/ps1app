@@ -14,7 +14,9 @@
 #include <string_view>
 
 namespace Netplay {
-void ConfigurePads(int port,int count,const std::string& key);
+void ConfigurePads(int port,int count,const std::string& key,int mode=0);
+int PerformanceMode();
+bool WaitingForInput();
 void SetSharedPad(int port, bool single, bool guest);
 void OnlineSlot(int port, const std::string& path, bool save);
 

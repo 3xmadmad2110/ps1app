@@ -449,6 +449,17 @@ final class NetplayFlowPanels {
         top.addView(nameCol, ncl);
         p.addView(top, marginTop(c, 6));
 
+        final android.content.SharedPreferences perf=c.getSharedPreferences("NetplayOnline",Context.MODE_PRIVATE);
+        final String[] modes={"اتوماتیک","سریع","استاندارد"};
+        final String[] details={"اتوماتیک • تنظیم متناسب با فشار پردازنده و اتصال","سریع • نمایش سبک‌تر برای گوشی‌های قدیمی","استاندارد • نمایش کامل و تأخیر ثابت دسته"};
+        TextView speed=NetplayUiKit.button(c,"حالت آنلاین • "+modes[Math.max(0,Math.min(2,perf.getInt("online_mode",0)))],NetplayUiKit.BTN_GHOST,null);
+        speed.setOnClickListener(v->new android.app.AlertDialog.Builder(c).setTitle("عملکرد بازی آنلاین")
+            .setSingleChoiceItems(details,perf.getInt("online_mode",0),(d,i)->{
+                perf.edit().putInt("online_mode",i).apply();
+                speed.setText("حالت آنلاین • "+modes[i]);
+                d.dismiss();
+            }).setNegativeButton("بستن",null).show());
+        p.addView(speed,marginTop(c,6));
         // search
         LinearLayout searchRow = row(c);
         final EditText search = NetplayUiKit.input(c, "جستجوی اتاق…", false);

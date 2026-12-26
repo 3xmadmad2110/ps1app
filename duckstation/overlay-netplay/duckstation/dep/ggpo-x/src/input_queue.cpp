@@ -310,6 +310,7 @@ InputQueue::AdvanceQueueHead(int frame)
 void
 InputQueue::Log(const char *fmt, ...)
 {
+#ifdef ENABLE_LOGGING
    char buf[1024];
    size_t offset;
    std::va_list args;
@@ -320,4 +321,7 @@ InputQueue::Log(const char *fmt, ...)
    buf[ARRAY_SIZE(buf)-1] = '\0';
    ::Log(buf);
    va_end(args);
+#else
+   (void)fmt;
+#endif
 }

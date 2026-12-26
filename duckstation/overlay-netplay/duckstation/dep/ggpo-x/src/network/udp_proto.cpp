@@ -380,6 +380,7 @@ UdpProtocol::GetPeerConnectStatus(int id, int *frame)
 void
 UdpProtocol::Log(const char *fmt, ...)
 {
+#ifdef ENABLE_LOGGING
    char buf[1024];
    size_t offset;
    va_list args;
@@ -391,6 +392,9 @@ UdpProtocol::Log(const char *fmt, ...)
    buf[ARRAY_SIZE(buf)-1] = '\0';
    ::Log("%s", buf);
    va_end(args);
+#else
+   (void)fmt;
+#endif
 }
 
 void

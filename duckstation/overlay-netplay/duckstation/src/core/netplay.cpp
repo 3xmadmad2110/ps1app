@@ -296,8 +296,15 @@ static double s_last_announce = -100.0;
 static std::atomic<int> s_room_role{0};
 extern "C" void ps1_mesh_config(int base, const char* key);
 static int s_pad_count = 2;
-void Netplay::ConfigurePads(int port, int count, const std::string& key)
+static int s_mode = 0;
+static bool s_input_wait = false;
+static unsigned s_waits=0, s_replays=0, s_ticks=0;
+int Netplay::PerformanceMode(){return s_mode;}
+bool Netplay::WaitingForInput(){return s_input_wait;}
+void Netplay::ConfigurePads(int port, int count, const std::string& key, int mode)
 {
+  s_mode=port>0 && (mode==1 || mode==2) ? mode : 0;
+  s_input_wait=false;
   s_pad_count = count>=3 && count<=4 && key.size()==32 ? count : 2;
   ps1_mesh_config(s_pad_count>2 ? port : 0,key.c_str());
 }
@@ -1329,6 +1336,26 @@ void Netplay::CreateGGPOSession()
     Assert(GGPO_SUCCEEDED(result));
   }
 
+  // Change delay only at a synchronized queue boundary. A mid-match
+  // decrease would discard an input and an increase would pad the stream.
+  if (s_relay_announce_port && !s_local_spectating)
+  {
+    s_local_delay=2;
+    if (s_mode!=2 && s_num_players>1)
+    {
+      int budget=0;
+      for (const auto& remote : s_peers)
+      {
+        const auto* peer=remote.peer;
+        if(!peer || !peer->lastReceiveTime || peer->roundTripTime>=1000)continue;
+        const int estimate=int(peer->roundTripTime)/2 + std::min(20,int(peer->roundTripTimeVariance));
+        budget=std::max(budget,estimate);
+      }
+      s_local_delay=budget>=68 ? 4 : (budget>=43 || s_mode==1 ? 3 : 2);
+    }
+    NpDbgFile("AUTO mode=%d delay=%d players=%d",s_mode,s_local_delay,s_num_players);
+  }
+  s_ticks=s_waits=s_replays=0;
   ggpo_set_frame_delay(s_ggpo, s_local_handle, s_local_delay);
   // Both peers start the repair cooldown at resume, excluding transfer time.
   s_sync_timer.Reset();
@@ -2810,6 +2837,11 @@ void Netplay::HandleTimeSyncEvent(float frame_delta, int update_interval)
 
 void Netplay::Throttle()
 {
+  if (s_input_wait && s_state==SessionState::Running)
+  {
+    PollEnet(Common::Timer::GetValue()+Common::Timer::ConvertMillisecondsToValue(3));
+    return;
+  }
   if (s_state != SessionState::Running)
     return;
 
@@ -3103,6 +3135,7 @@ static void SampleQuality()
 
 void Netplay::RunFrame()
 {
+  s_input_wait=false;
   UpdatePath();
   const int link = s_link_event.exchange(0);
   if (IsActive() && s_live_state && !s_local_spectating && s_relay_announce_port &&
@@ -3268,6 +3301,14 @@ void Netplay::RunFrame()
       {
         auto inp = ReadLocalInput();
         result = AddLocalInput(inp);
+        if(result==GGPO_ERRORCODE_PREDICTION_THRESHOLD && s_relay_announce_port)
+        {
+          // No frame was advanced. Wait for packets rather than rendering
+          // a duplicate frame and charging another entire frame interval.
+          ++s_waits;
+          s_input_wait=true;
+          return;
+        }
       }
       if (dbg)
         NpDbgFile("RF: addlocal r=%d", (int)result);
@@ -3293,6 +3334,10 @@ void Netplay::RunFrame()
           NetplayAdvanceFrame(inputs, disconnect_flags);
           // A host can resume an already-started room as its sole occupant.
           // Only a completed local frame counts. The lobby checks reserved seats.
+          if(++s_ticks>=300){
+            NpDbgFile("PERF ping=%d delay=%d waits=%u replay=%u",s_ping.load(),s_local_delay,s_waits,s_replays);
+            s_ticks=s_waits=s_replays=0;
+          }
           s_solo_frame.store(s_num_players == 1 && IsHost() && s_live_state && !s_recovering &&
                              !s_waiting_for_owner && s_state == SessionState::Running &&
                              s_relay_announce_port ? enet_time_get() : 0);
@@ -3364,6 +3409,7 @@ bool Netplay::NpAdvFrameCb(void* ctx, int flags)
 {
   (void)ctx;
   (void)flags;
+  ++s_replays;
   Netplay::Input inputs[MAX_PLAYERS] = {};
   int disconnect_flags;
   Netplay::SyncInput(inputs, &disconnect_flags);

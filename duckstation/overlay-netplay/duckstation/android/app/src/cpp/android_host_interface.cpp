@@ -772,12 +772,15 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
       // The Java HUD remains live during transfers. Avoid blocking network
       // servicing on a full display swap for every poll of a static scene.
       bool draw=true;
-      if (online && !playing)
+      const int mode=Netplay::PerformanceMode();
+      if (online && Netplay::WaitingForInput())
+        draw=false;
+      else if (online && !playing)
       {
         draw=(syncDraw++ % 4)==0;
         skip=false;
       }
-      else if (playing && light)
+      else if (playing && (mode==1 || (mode==0 && light)))
       {
         skip=!skip;
         draw=!skip;
@@ -789,7 +792,7 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
         m_display->Render();
         ImGui::EndFrame();
       }
-      if (playing)
+      if (playing && mode==0 && !Netplay::WaitingForInput())
       {
         // Exclude the intentional throttle sleep below. Ignore isolated
         // pauses and require sustained spare capacity before returning.
@@ -797,16 +800,16 @@ void AndroidHostInterface::EmulationThreadLoop(JNIEnv* env)
                            System::GetThrottleFrequency();
         if (ratio>1.04) ++late;
         cost+=ratio>2.0 ? 2.0 : ratio;
-        if (++measured>=90)
+        if (++measured>=60)
         {
-          if (!light && late>=30 && cost>90.0)
+          if (!light && late>=16 && cost>56.0)
           {
             light=true;
             healthy=0;
           }
           else if (light)
           {
-            healthy=(late<6 && cost<62.0) ? healthy+1 : 0;
+            healthy=(late<4 && cost<40.0) ? healthy+1 : 0;
             if (healthy>=3) light=skip=false;
           }
           measured=late=0;
@@ -2547,10 +2550,10 @@ DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayRoomRole, jobject obj, 
   Netplay::UpdateRoomRole(port, owner, other);
 }
 
-DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayConfigure, jobject obj, jint port, jint count, jstring key)
+DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayConfigure, jobject obj, jint port, jint count, jstring key, jint mode)
 {
   const auto token=AndroidHelpers::JStringToString(env,key);
-  AndroidHelpers::GetNativeClass(env,obj)->RunOnEmulationThread([port,count,token](){Netplay::ConfigurePads(port,count,token);},true);
+  AndroidHelpers::GetNativeClass(env,obj)->RunOnEmulationThread([port,count,token,mode](){Netplay::ConfigurePads(port,count,token,mode);},true);
 }
 DEFINE_JNI_ARGS_METHOD(void, AndroidHostInterface_netplayPad, jobject obj, jint port, jboolean single, jboolean guest)
 {

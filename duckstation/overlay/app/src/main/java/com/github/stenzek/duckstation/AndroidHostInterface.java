@@ -175,7 +175,7 @@ public class AndroidHostInterface {
     public native int netplayProgress();
     public native void netplayOptions(boolean paused, String key);
     public native void netplayLobbyLink(int port, int event);
-    public native void netplayConfigure(int port,int count,String key);
+    public native void netplayConfigure(int port,int count,String key,int mode);
     public native void netplayPad(int port,boolean single,boolean guest);
     public native void netplaySlot(int port,String path,boolean save);
     public native void netplayRoomRole(int port, boolean owner, boolean otherPlayer);
