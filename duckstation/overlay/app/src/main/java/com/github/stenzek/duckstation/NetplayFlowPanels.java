@@ -488,7 +488,13 @@ final class NetplayFlowPanels {
         createBg.setCornerRadius(NetplayUiKit.dpI(c, 16));
         create.setBackground(NetplayUiKit.ripple(c, createBg));
         create.setTextColor(0xFF322000);
-        p.addView(create, marginTop(c, 12));
+        if(f.client().social!=null){
+            LinearLayout actions=row(c);
+            actions.addView(create,lp(0,-2,1f));
+            f.socialButton=NetplayUiKit.button(c,f.fIncomingLabel(),NetplayUiKit.BTN_GHOST,v->f.goFriends(f.mScreen));
+            actions.addView(f.socialButton,lp(0,-2,1f));
+            p.addView(actions,marginTop(c,10));
+        }else p.addView(create, marginTop(c, 12));
         TextView logs = NetplayUiKit.button(c, "گزارش اتصال", NetplayUiKit.BTN_GHOST,
                 v -> f.client().showReport(c));
         p.addView(logs, marginTop(c, 6));
@@ -591,7 +597,7 @@ final class NetplayFlowPanels {
         f.mRoomPassword = "";
         if (priv) {
             f.showMini("اتاق خصوصی", "رمز اتاق «" + game + "» را وارد کن:",
-                    null, role.equals("spectator") ? "تماشا" : "ورود", () -> {
+                    "رمز اتاق", role.equals("spectator") ? "تماشا" : "ورود", () -> {
                         EditText et = f.mMiniInput;
                         if (et != null) {
                             String pw = et.getText().toString();
@@ -657,7 +663,7 @@ final class NetplayFlowPanels {
             modes.setOnCheckedChangeListener((group,id)->seats.setVisibility(id==multi.getId()?View.VISIBLE:View.GONE));
         }
 
-        TextView go = NetplayUiKit.button(c, "ساخت اتاق", NetplayUiKit.BTN_ACCENT, v -> {
+        TextView go = NetplayUiKit.button(c, f.inviteAfterCreate==null?"ساخت اتاق":"ساخت و دعوت "+f.inviteAfterCreate, NetplayUiKit.BTN_ACCENT, v -> {
             String g = game.getText().toString().trim();
             if (g.isEmpty()) g = "بازی";
             boolean priv = privSwitch.isChecked();
@@ -1110,7 +1116,7 @@ final class NetplayFlowPanels {
         bubble.setBackground(g);
 
         LinearLayout.LayoutParams bl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = Gravity.START;
+        bl.gravity = dm && me ? Gravity.END : Gravity.START;
         bl.setMargins(NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4),
                 NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4));
         list.addView(bubble, bl);
@@ -1123,6 +1129,10 @@ final class NetplayFlowPanels {
         TextView txt = NetplayUiKit.label(c, text, 13.5f, color, "Regular");
         txt.setPadding(NetplayUiKit.dpI(c, 4), NetplayUiKit.dpI(c, 2), NetplayUiKit.dpI(c, 4), 0);
         bubble.addView(txt);
+        if(dm && f.client().social!=null){
+            String stamp=android.text.format.DateFormat.format("HH:mm",msg.optLong("ts")*1000L).toString();
+            bubble.addView(NetplayUiKit.label(c,stamp+(me?(msg.optBoolean("offline")?" • در صف تحویل":" • ارسال شد"):""),10,NetplayUiKit.T.txt2,"Regular"));
+        }
 
         if (scroll != null) {
             scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
@@ -1247,12 +1257,26 @@ final class NetplayFlowPanels {
         p.addView(fs, fsl);
 
         f.mCard.addView(p);
+        TekkenFriends h=f.client().social;
+        if(h!=null){
+            p.setPadding(pad/2,0,pad/2,pad/2);
+            et.setHint("جستجو یا افزودن با نام کاربری");
+            et.setText(h.query);
+            et.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence a,int b,int x,int y){}
+                public void onTextChanged(CharSequence a,int b,int x,int y){}
+                public void afterTextChanged(android.text.Editable a){h.query=a.toString().trim();h.refresh(f);}
+            });
+            h.refresh(f);
+        }
     }
 
     static void renderFriends(NetplayOnlineFlowDialogFragment f, JSONObject data) {
         if (f.mFriendsList == null) return;
         f.mFriendsList.removeAllViews();
         Context c = f.requireContext();
+        TekkenFriends hub=f.client().social;
+        if(hub!=null && hub.render(f,data))return;
         JSONArray friends = data.optJSONArray("friends");
         if (friends != null) {
             for (int i = 0; i < friends.length(); i++) {
@@ -1291,7 +1315,7 @@ final class NetplayFlowPanels {
         }
     }
 
-    private static LinearLayout friendRow(NetplayOnlineFlowDialogFragment f, Context c, JSONObject fr) {
+    static LinearLayout friendRow(NetplayOnlineFlowDialogFragment f, Context c, JSONObject fr) {
         String un = fr.optString("username", "");
         String disp = fr.optString("display", "");
         String state = fr.optString("state", "offline");
@@ -1340,6 +1364,24 @@ final class NetplayFlowPanels {
         ncl2.setMarginStart(NetplayUiKit.dpI(c, 10));
         card.addView(col, ncl2);
 
+        TekkenFriends h=f.client().social;
+        if(h!=null){
+            int n=h.number("new:"+un);
+            card.setOnClickListener(v->h.profile(f,fr));
+            card.setPadding(pad/2,pad,pad/2,pad);
+            if(h.flag("fav:"+un))((TextView)col.getChildAt(0)).append("  ★");
+            JSONArray a=h.list("dm:"+un);
+            JSONObject last=a.optJSONObject(a.length()-1);
+            if(last!=null){
+                TextView preview=NetplayUiKit.label(c,last.optString("text"),12,NetplayUiKit.T.txt2,"Regular");
+                preview.setSingleLine(); preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                col.addView(preview);
+            }
+            card.addView(NetplayUiKit.button(c,n>0?"پیام "+n:"پیام",n>0?NetplayUiKit.BTN_ACCENT:NetplayUiKit.BTN_GHOST,v->h.open(f,fr)),lp(-2,-2));
+            if(!TekkenFriends.status(fr).equals("آفلاین"))
+                card.addView(NetplayUiKit.button(c,f.mRoomState==null&&fr.has("code")?"ورود":"دعوت",NetplayUiKit.BTN_ACCENT,v->h.invite(f,fr)),lp(-2,-2));
+            return card;
+        }
         // actions: DM, remove
         TextView dm = NetplayUiKit.button(c, "پیام", NetplayUiKit.BTN_GHOST, v -> {
             f.mDmWith = un;
@@ -1362,7 +1404,7 @@ final class NetplayFlowPanels {
         return card;
     }
 
-    private static LinearLayout requestRow(NetplayOnlineFlowDialogFragment f, Context c, JSONObject req) {
+    static LinearLayout requestRow(NetplayOnlineFlowDialogFragment f, Context c, JSONObject req) {
         String un = req.optString("username", "");
         String disp = req.optString("display", "");
         int color = NetplayUiKit.colorFor(un);
@@ -1398,7 +1440,7 @@ final class NetplayFlowPanels {
         card.addView(accept, al);
 
         TextView decline = NetplayUiKit.button(c, "رد", NetplayUiKit.BTN_DANGER, v -> {
-            f.client().friendDeny(un);
+            f.client().friendDeny(un); if(f.client().social!=null)f.client().social.cancel("friend",un);
             f.mSoundManager.playButtonClick();
         });
         LinearLayout.LayoutParams dl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1408,7 +1450,7 @@ final class NetplayFlowPanels {
         return card;
     }
 
-    private static LinearLayout outgoingRow(NetplayOnlineFlowDialogFragment f, Context c, String un) {
+    static LinearLayout outgoingRow(NetplayOnlineFlowDialogFragment f, Context c, String un) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -1443,7 +1485,7 @@ final class NetplayFlowPanels {
         return card;
     }
 
-    private static LinearLayout blockedRow(NetplayOnlineFlowDialogFragment f, Context c, String un) {
+    static LinearLayout blockedRow(NetplayOnlineFlowDialogFragment f, Context c, String un) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -1500,10 +1542,19 @@ final class NetplayFlowPanels {
         TextView send = NetplayUiKit.button(c, "➤", NetplayUiKit.BTN_ACCENT, v -> {
             String text = input.getText().toString().trim();
             if (!text.isEmpty()) {
-                f.client().dm(f.mDmWith, text);
+                if(f.client().social!=null){
+                    if(!f.client().social.send(f.mDmWith,text)){f.toast("اتصال و طول پیام را بررسی کن یا منتظر تأیید پیام قبلی بمان");return;}
+                }else f.client().dm(f.mDmWith, text);
                 input.setText("");
             }
         });
+        if(f.client().social!=null){
+            p.setPadding(pad/2,0,pad/2,pad/2);
+            inputRow.addView(NetplayUiKit.button(c,"دعوت",NetplayUiKit.BTN_GHOST,v->{
+                JSONObject peer=f.client().social.peer(f.mDmWith);
+                if(peer!=null)f.client().social.invite(f,peer);else f.toast("دوستت در فهرست نیست");
+            }),lp(-2,-2));
+        }
         inputRow.addView(send, lp(NetplayUiKit.dpI(c, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
         p.addView(inputRow, marginTop(c, 10));
 

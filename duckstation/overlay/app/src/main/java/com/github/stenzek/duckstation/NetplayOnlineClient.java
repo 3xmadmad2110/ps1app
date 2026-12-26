@@ -101,6 +101,7 @@ public final class NetplayOnlineClient {
         }
 
         /** Private message (live or offline replay, offline=true). */
+        default void socialAck(String op,JSONObject msg){}
         default void onDm(JSONObject msg) {
         }
 
@@ -318,7 +319,7 @@ public final class NetplayOnlineClient {
 
     private NetplayOnlineClient(Context ctx) {
         voice=new RoomVoice(this,ctx);
-        mCtx = ctx;
+        mCtx = ctx; social=TekkenFriends.active(ctx)?new TekkenFriends(ctx,this):null;
     }
 
     // ------------------------------------------------------------------ prefs
@@ -371,7 +372,9 @@ public final class NetplayOnlineClient {
                 android.util.Base64.encodeToString(pw.getBytes(), android.util.Base64.DEFAULT)).apply();
     }
 
+    final TekkenFriends social;
     public void logout() {
+        if(social!=null){social.reset();mFriends=null;}
         prefs().edit().remove("token").remove("username").remove("display")
                 .remove("pw_b64").apply();
     }
@@ -861,6 +864,7 @@ public final class NetplayOnlineClient {
     public void friendAdd(String username) {
         try {
             send(new JSONObject().put("op", "friend_add").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -868,6 +872,7 @@ public final class NetplayOnlineClient {
     public void friendAccept(String username) {
         try {
             send(new JSONObject().put("op", "friend_accept").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -875,6 +880,7 @@ public final class NetplayOnlineClient {
     public void friendDeny(String username) {
         try {
             send(new JSONObject().put("op", "friend_deny").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -882,6 +888,7 @@ public final class NetplayOnlineClient {
     public void friendCancel(String username) {
         try {
             send(new JSONObject().put("op", "friend_cancel").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -889,6 +896,7 @@ public final class NetplayOnlineClient {
     public void friendRemove(String username) {
         try {
             send(new JSONObject().put("op", "friend_remove").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -896,6 +904,7 @@ public final class NetplayOnlineClient {
     public void friendBlock(String username) {
         try {
             send(new JSONObject().put("op", "friend_block").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -903,6 +912,7 @@ public final class NetplayOnlineClient {
     public void friendUnblock(String username) {
         try {
             send(new JSONObject().put("op", "friend_unblock").put("username", username));
+            if(social!=null)friendsList();
         } catch (Exception ignored) {
         }
     }
@@ -942,6 +952,11 @@ public final class NetplayOnlineClient {
         mMain.post(() -> {
             if (gen != mReaderGen) return;
             Listener l = mListener;
+            if(social!=null){
+                social.event(op,m);
+                if(op.equals("room_state"))social.remember(m);
+                if(l!=null && (op.equals("dm_sent")||op.equals("invite_sent")))l.socialAck(op,m);
+            }
             switch (op) {
                 case "pong": {
                     long t = m.optLong("t", 0);

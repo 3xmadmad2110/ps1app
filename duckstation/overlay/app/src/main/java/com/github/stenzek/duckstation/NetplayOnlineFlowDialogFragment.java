@@ -226,7 +226,13 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         public void onRoomState(JSONObject st) {
             closeSeat(false);
             if (!isAdded()) return;
+            boolean enteringSocialRoom=client().social!=null && mRoomState==null && (mScreen==Screen.DM||mScreen==Screen.FRIENDS);
             mRoomState = st;
+            if(mScreen==Screen.CREATE && inviteAfterCreate!=null && isMeHost()){
+                client().inviteFriend(inviteAfterCreate);
+                inviteAfterCreate=null;
+            }
+            if(enteringSocialRoom){showScreen(Screen.ROOM);return;}
             if (mScreen == Screen.ROOM) {
                 // Full rebuild only when the room itself changed; otherwise
                 // refresh members in place so chat & input are preserved.
@@ -249,7 +255,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             if (mScreen == Screen.ROOM && mChatList != null) {
                 NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, msg);
                 mSoundManager.playChatMessage();
-            } else if (mScreen == Screen.DM && mDmList != null)
+            } else if (client().social==null && mScreen == Screen.DM && mDmList != null)
                 NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, msg);
         }
 
@@ -264,7 +270,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                     if (m != null) NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, m);
                 }
                 scrollChatToBottom();
-            } else if (mScreen == Screen.DM && mDmList != null) {
+            } else if (client().social==null && mScreen == Screen.DM && mDmList != null) {
                 java.util.ArrayList<JSONObject> h = new java.util.ArrayList<>();
                 for (int i = 0; i < msgs.length(); i++) h.add(msgs.optJSONObject(i));
                 mDmHistory.put(mDmWith, h);
@@ -349,7 +355,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onFriendReq(String from, String display) {
             if (!isAdded()) return;
-            mSoundManager.playFriendRequest();
+            if(client().social==null)mSoundManager.playFriendRequest();
             mIncomingCount++;
             updateGatewayBadge();
             if (mScreen == Screen.FRIENDS && mFriendsList != null) {
@@ -360,14 +366,35 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         @Override
         public void onFriendAdded(String username, String display) {
-            mSoundManager.playFriendRequest();
+            if(client().social==null)mSoundManager.playFriendRequest();
+            else toast("دوست جدید • "+display);
             if (mScreen == Screen.FRIENDS && mFriendsList != null)
                 client().friendsList();
         }
 
         @Override
-        public void onDm(JSONObject msg) {
+        public void socialAck(String op,JSONObject m){
+            if(!isAdded())return;
+            if(op.equals("invite_sent")){toast("دعوت برای "+m.optString("to")+" ارسال شد");return;}
+            if(mScreen==Screen.DM && mDmWith.equals(m.optString("to"))){
+                JSONArray a=client().social.list("dm:"+mDmWith);
+                JSONObject last=a.optJSONObject(a.length()-1);
+                if(last!=null)NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this,last);
+            }else client().social.refresh(NetplayOnlineFlowDialogFragment.this);
+        }
+        @Override public void onDm(JSONObject msg) {
             if (!isAdded()) return;
+            TekkenFriends hub=client().social;
+            if(hub!=null){
+                String u=msg.optString("from_user");
+                if(mScreen==Screen.DM && u.equals(mDmWith))NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this,msg);
+                else{
+                    if(!hub.flag("mute:"+u))toast("پیام جدید از "+msg.optString("from",u));
+                    hub.refresh(NetplayOnlineFlowDialogFragment.this);
+                    if(mScreen==Screen.BROWSER && socialButton!=null)socialButton.setText(fIncomingLabel());
+                }
+                return;
+            }
             mSoundManager.playDmReceived();
             if (mScreen == Screen.DM && mDmList != null) {
                 NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, msg);
@@ -380,6 +407,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onRoomInvite(JSONObject inv) {
             if (!isAdded()) return;
+            if(client().social!=null){client().social.prompt(NetplayOnlineFlowDialogFragment.this,inv);return;}
             mSoundManager.playUserJoined();
             NetplayFlowPanels.joinPrompt(NetplayOnlineFlowDialogFragment.this, inv);
         }
@@ -398,6 +426,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         @Override
         public void onJoinOk(JSONObject jo) {
+            if(client().social!=null){NetplayFlowPanels.joinPrompt(NetplayOnlineFlowDialogFragment.this,jo);return;}
             String code = jo.optString("code", "");
             client().joinRoom(code, "", "player");
         }
@@ -598,6 +627,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if(getActivity()!=null)client().voice.closeMixer(getActivity());
         closeSeat(true);
         stopPollers();
+        if(client().social!=null)client().social.dismiss();
         client().clearListener(mListener);
         // NOTE: SoundManager is an app-wide singleton — never release it here,
         // otherwise sounds stop working after the dialog is reopened.
@@ -683,7 +713,22 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     /** (Re)builds the current screen's panel. Never touches the nav stack. */
+    TextView socialButton;
+    String inviteAfterCreate;
+    @Override public void onResume(){
+        super.onResume();
+        TekkenFriends h=client().social;
+        if(h!=null){h.visible=true;if(mScreen==Screen.DM)h.read(mDmWith);if(h.invitation!=null)h.prompt(this,h.invitation);}
+    }
+    @Override public void onPause(){
+        TekkenFriends h=client().social;
+        if(h!=null)h.visible=false;
+        super.onPause();
+    }
     void renderScreen(Screen s) {
+        socialButton=null;
+        if(s!=Screen.CREATE)inviteAfterCreate=null;
+        if(client().social!=null)client().social.reading="";
         mScreen = s;
         stopPollers();
         closeDrawer();
@@ -742,6 +787,13 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             case FRIENDS: NetplayFlowPanels.buildFriends(this, c); client().friendsList(); break;
             case DM:
                 NetplayFlowPanels.buildDm(this, c);
+                if(client().social!=null){
+                    client().social.read(mDmWith);
+                    JSONArray history=client().social.list("dm:"+mDmWith);
+                    for(int i=0;i<history.length();i++)if(history.optJSONObject(i)!=null)
+                        NetplayFlowPanels.appendDmBubble(this,history.optJSONObject(i));
+                    break;
+                }
                 java.util.ArrayList<JSONObject> h = mDmHistory.get(mDmWith);
                 if (h != null) for (JSONObject m : h) NetplayFlowPanels.appendDmBubble(this, m);
                 scrollDmToBottom();
@@ -819,8 +871,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mDrawerOpen = true;
     }
 
-    private String fIncomingLabel() {
+    String fIncomingLabel() {
         String base = "👥  دوستان";
+        if(client().social!=null && client().social.total()>0)base+=" • "+client().social.total()+" پیام";
         if (mIncomingCount > 0) base += "   🔔" + mIncomingCount;
         return base;
     }
@@ -1085,10 +1138,12 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             return;
         }
         client().friendAdd(u);
+        if(client().social!=null){client().social.page="درخواست‌ها";client().social.query="";}
         mSoundManager.playButtonClick();
     }
 
     void updateGatewayBadge() {
+        if(socialButton!=null)socialButton.setText(fIncomingLabel());
         // Live badge: rebuild the gateway so the friends card shows the count
         if (mScreen == Screen.GATEWAY && mContentArea != null && isAdded())
             renderScreen(Screen.GATEWAY);
