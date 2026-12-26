@@ -1550,7 +1550,7 @@ final class NetplayFlowPanels {
         });
         if(f.client().social!=null){
             p.setPadding(pad/2,0,pad/2,pad/2);
-            inputRow.addView(NetplayUiKit.button(c,"دعوت",NetplayUiKit.BTN_GHOST,v->{
+            inputRow.addView(NetplayUiKit.button(c,f.mRoomState==null&&f.client().social.peer(f.mDmWith)!=null&&f.client().social.peer(f.mDmWith).has("code")?"ورود":"دعوت",NetplayUiKit.BTN_GHOST,v->{
                 JSONObject peer=f.client().social.peer(f.mDmWith);
                 if(peer!=null)f.client().social.invite(f,peer);else f.toast("دوستت در فهرست نیست");
             }),lp(-2,-2));

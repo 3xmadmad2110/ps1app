@@ -17,7 +17,7 @@ final class TekkenFriends {
     long pendingAt;
     JSONObject invitation;
     long expires;
-    String page="دوستان", query="", reading="";
+    String page="دوستان", query="", reading="", recentRoom="";
     boolean visible;
     TekkenFriends(Context c,NetplayOnlineClient n) {
         ctx=c; client=n; db=c.getSharedPreferences("tekken_friends_v1",0);
@@ -31,6 +31,13 @@ final class TekkenFriends {
     void put(String k,JSONArray a){db.edit().putString(key(k),a.toString()).apply();}
     void remember(JSONObject st){
         JSONArray members=st.optJSONArray("members");
+        StringBuilder roster=new StringBuilder(st.optString("code"));
+        if(members!=null)for(int i=0;i<members.length();i++){
+            JSONObject m=members.optJSONObject(i);
+            if(m!=null)roster.append(":").append(m.optString("username"));
+        }
+        if(recentRoom.equals(roster.toString()))return;
+        recentRoom=roster.toString();
         if(members==null)return;
         JSONArray old=list("recent"), next=new JSONArray();
         Set<String> seen=new HashSet<>();
@@ -94,7 +101,7 @@ final class TekkenFriends {
     }
     void reset(){
         dismiss();
-        pendingUser=null; pendingText=null; invitation=null; reading=""; query=""; page="دوستان";
+        recentRoom=""; pendingUser=null; pendingText=null; invitation=null; reading=""; query=""; page="دوستان";
         try{
             NotificationManager nm=ctx.getSystemService(NotificationManager.class);
             for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())
@@ -211,7 +218,7 @@ final class TekkenFriends {
                 NetplayFlowPanels.joinPrompt(f,inv);
             }).setNegativeButton("رد",null).setNeutralButton("۵ دقیقه مسدود",(d,i)->
                 db.edit().putLong(key("until:"+u),System.currentTimeMillis()+300000).apply()).create();
-        a.setOnDismissListener(d->{current=null;if(invitation==inv){invitation=null;cancel("invite",u);refresh(f);}});
+        a.setOnDismissListener(d->{current=null;if(invitation==inv){invitation=null;cancel("invite",u);if(f.isAdded())refresh(f);}});
         current=a; a.show();
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(a.isShowing())a.dismiss();},Math.max(1,expires-System.currentTimeMillis()));
     }
@@ -244,7 +251,7 @@ final class TekkenFriends {
             if(matches(m))people.add(m);
         }
         HorizontalScrollView strip=new HorizontalScrollView(c);
-        strip.setHorizontalScrollBarEnabled(false);
+        strip.setHorizontalScrollBarEnabled(true);strip.setScrollbarFadingEnabled(false);
         LinearLayout tabs=new LinearLayout(c);strip.addView(tabs);
         int[] counts={online,total(),requests==null?0:requests.length(),0,0};
         int index=0;
@@ -283,7 +290,13 @@ final class TekkenFriends {
                 JSONObject m=recent.optJSONObject(i);
                 if(m==null||!matches(m))continue;
                 String u=m.optString("username");
-                if(data.optJSONArray("blocked")!=null&&data.optJSONArray("blocked").toString().contains(JSONObject.quote(u)))continue;
+                JSONArray blocked=data.optJSONArray("blocked");
+                boolean hidden=false;
+                if(blocked!=null)for(int j=0;j<blocked.length();j++){
+                    JSONObject b=blocked.optJSONObject(j);
+                    if(u.equals(b==null?blocked.optString(j):b.optString("username"))){hidden=true;break;}
+                }
+                if(hidden)continue;
                 JSONObject known=peer(u);
                 if(known!=null)add(l,NetplayFlowPanels.friendRow(f,c,known));
                 else add(l,NetplayUiKit.button(c,m.optString("display",u)+"  @"+u+"   •   درخواست دوستی",NetplayUiKit.BTN_GHOST,v->f.doFriendAdd(u)));
@@ -294,10 +307,14 @@ final class TekkenFriends {
                 if(a==null)continue;
                 for(int i=0;i<a.length();i++){
                     JSONObject m=a.optJSONObject(i);
-                    if(m!=null){if(matches(m))add(l,NetplayFlowPanels.requestRow(f,c,m));}
+                    if(m!=null){
+                        String u=m.optString("username");
+                        if(!u.isEmpty()&&matches(m))add(l,group.equals("blocked")?
+                            NetplayFlowPanels.blockedRow(f,c,u):NetplayFlowPanels.requestRow(f,c,m));
+                    }
                     else{
                         String u=a.optString(i);
-                        if(!u.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
+                        if(u.isEmpty()||!u.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
                         add(l,group.equals("blocked")?NetplayFlowPanels.blockedRow(f,c,u):NetplayFlowPanels.outgoingRow(f,c,u));
                     }
                 }
