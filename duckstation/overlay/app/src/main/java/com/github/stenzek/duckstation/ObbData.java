@@ -79,17 +79,19 @@ public class ObbData {
         public final String gameName;
         public final String bin;
         public final String cue;
+        public final String sbi;
         public final boolean encrypted;
         public final Map<String, Entry> entries;
         final long payloadStart;
         final byte[] encKey;
         final byte[] macKey;
 
-        Meta(String gameName, String bin, String cue, boolean encrypted,
+        Meta(String gameName, String bin, String cue, String sbi, boolean encrypted,
              Map<String, Entry> entries, long payloadStart, byte[] encKey, byte[] macKey) {
             this.gameName = gameName;
             this.bin = bin;
             this.cue = cue;
+            this.sbi = sbi;
             this.encrypted = encrypted;
             this.entries = entries;
             this.payloadStart = payloadStart;
@@ -185,6 +187,7 @@ public class ObbData {
                     json.optString("gameName", "PS1 Game"),
                     json.getString("bin"),
                     json.getString("cue"),
+                    sidecar(json, zip.getEntry(sbiName(json.getString("cue"))) != null),
                     json.optBoolean("encrypted", false),
                     null, -1L, null, null);
         } finally {
@@ -248,10 +251,54 @@ public class ObbData {
                     json.optString("gameName", "PS1 Game"),
                     json.getString("bin"),
                     json.getString("cue"),
+                    sidecar(json, entries.containsKey(sbiName(json.getString("cue")))),
                     true, entries, PAYLOAD_START, keys[0], keys[1]);
         } finally {
             raf.close();
         }
+    }
+
+    // The native CUE reader looks up a lowercase .sbi next to the boot path.
+    private static String sbiName(String cue) {
+        int dot = cue.lastIndexOf('.');
+        return (dot < 0 ? cue : cue.substring(0, dot)) + ".sbi";
+    }
+
+    private static String sidecar(JSONObject json, boolean present) throws Exception {
+        String expected = sbiName(json.getString("cue"));
+        if (!json.isNull("sbi") && (!present || !expected.equals(json.getString("sbi"))))
+            throw new Exception("فایل SBI در بستهٔ بازی ناقص است یا با نام CUE همخوانی ندارد.");
+        return present ? expected : null;
+    }
+
+    private static File discFile(File target, String name) {
+        return new File(target, new File(name).getName());
+    }
+
+    private static boolean readyEntry(File target, Meta meta, String name) {
+        File file = discFile(target, name);
+        if (!file.isFile() || file.length() == 0) return false;
+        if (meta.entries == null) return true;
+        Entry entry = meta.entries.get(name);
+        return entry != null && file.length() == entry.size &&
+                markerMatches(new File(target, file.getName() + ".ps1done"), entry, file.length());
+    }
+
+    /** Ignore old CUEs and partial extractions when data is replaced or upgraded. */
+    public static File readyCue(File target, Meta meta) {
+        if (meta == null || !readyEntry(target, meta, meta.bin) || !readyEntry(target, meta, meta.cue))
+            return null;
+        if (meta.sbi != null ? !readyEntry(target, meta, meta.sbi)
+                : discFile(target, sbiName(meta.cue)).exists())
+            return null;
+        return discFile(target, meta.cue);
+    }
+
+    private static void clearOldSidecar(File target, Meta meta) throws Exception {
+        if (meta.sbi != null) return;
+        File old = discFile(target, sbiName(meta.cue));
+        if (old.exists() && !old.delete()) throw new Exception("حذف فایل SBI قبلی ممکن نشد.");
+        new File(target, old.getName() + ".ps1done").delete();
     }
 
     /** Progress callback for extraction. Runs on the extracting thread. */
@@ -278,14 +325,17 @@ public class ObbData {
     }
 
     private static Extracted extractV2(File obb, File target, Meta meta, Progress progress) throws Exception {
-        long total = entrySize(meta, meta.bin) + entrySize(meta, meta.cue);
+        long total = entrySize(meta, meta.bin) + entrySize(meta, meta.cue) + entrySize(meta, meta.sbi);
         long[] copied = new long[]{0L};
         File bin = copyEntryV2(obb, target, meta, meta.bin, progress, total, copied);
         File cue = copyEntryV2(obb, target, meta, meta.cue, progress, total, copied);
+        if (meta.sbi != null && copyEntryV2(obb, target, meta, meta.sbi, progress, total, copied) == null)
+            throw new Exception("فایل SBI در بستهٔ بازی پیدا نشد.");
         if (bin == null)
             throw new Exception("BIN file not found in OBB: " + meta.bin);
         if (cue == null)
             throw new Exception("CUE file not found in OBB: " + meta.cue);
+        clearOldSidecar(target, meta);
         return new Extracted(bin, cue);
     }
 
@@ -299,7 +349,7 @@ public class ObbData {
         Entry entry = name == null ? null : meta.entries.get(name);
         if (entry == null)
             return null;
-        File out = new File(target, new File(name).getName());
+        File out = discFile(target, name);
         File marker = new File(target, out.getName() + ".ps1done");
         if (out.isFile() && markerMatches(marker, entry, out.length())) {
             copied[0] += entry.size;
@@ -360,8 +410,10 @@ public class ObbData {
         try {
             ZipEntry binEntry = zip.getEntry(meta.bin);
             ZipEntry cueEntry = zip.getEntry(meta.cue);
+            ZipEntry sbiEntry = meta.sbi == null ? null : zip.getEntry(meta.sbi);
             long total = (binEntry != null ? Math.max(0L, binEntry.getSize()) : 0L)
-                    + (cueEntry != null ? Math.max(0L, cueEntry.getSize()) : 0L);
+                    + (cueEntry != null ? Math.max(0L, cueEntry.getSize()) : 0L)
+                    + (sbiEntry != null ? Math.max(0L, sbiEntry.getSize()) : 0L);
             long[] copied = new long[]{0L};
             File bin = copyEntryLegacy(zip, meta.bin, target, meta.encrypted, progress, total, copied);
             File cue = copyEntryLegacy(zip, meta.cue, target, meta.encrypted, progress, total, copied);
@@ -369,6 +421,9 @@ public class ObbData {
                 throw new Exception("BIN file not found in OBB: " + meta.bin);
             if (cue == null)
                 throw new Exception("CUE file not found in OBB: " + meta.cue);
+            if (meta.sbi != null && copyEntryLegacy(zip, meta.sbi, target, meta.encrypted, progress, total, copied) == null)
+                throw new Exception("فایل SBI در بستهٔ بازی پیدا نشد.");
+            clearOldSidecar(target, meta);
             return new Extracted(bin, cue);
         } finally {
             zip.close();
@@ -389,7 +444,7 @@ public class ObbData {
         ZipEntry entry = zip.getEntry(name);
         if (entry == null)
             return null;
-        File out = new File(target, new File(name).getName());
+        File out = discFile(target, name);
         File marker = new File(target, out.getName() + ".ps1done");
         // A previous run may have been killed after this entry was fully written.
         // The marker records the source entry checksum so the next launch can skip
@@ -400,8 +455,6 @@ public class ObbData {
                 throw new Exception("cancelled");
             return out;
         }
-        if (!encrypted && out.exists() && out.length() == entry.getSize())
-            return out;
 
         InputStream input = zip.getInputStream(entry);
         FileOutputStream output = new FileOutputStream(out);

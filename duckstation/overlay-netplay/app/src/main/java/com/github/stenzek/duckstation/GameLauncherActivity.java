@@ -1583,11 +1583,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         File obb = obbFile();
         if (obb == null || !obb.isFile())
             return;
-        try {
-            ObbData.readMeta(obb, getPackageName());
-        } catch (Exception ignored) {
-            return;
-        }
         if (cueFile() == null || biosReady())
             return;
         if (!DataDownloader.isComplete(this, "ps1_bios", biosZipFile()))
@@ -1634,17 +1629,13 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
 
     private File cueFile() {
-        File dir = gameDirectory();
-        if (!dir.isDirectory())
+        File obb = obbFile();
+        if (obb == null || !obb.isFile()) return null;
+        try {
+            return ObbData.readyCue(gameDirectory(), ObbData.readMeta(obb, getPackageName()));
+        } catch (Exception ignored) {
             return null;
-        File[] files = dir.listFiles();
-        if (files == null)
-            return null;
-        for (File file : files) {
-            if (file.isFile() && file.getName().toLowerCase().endsWith(".cue"))
-                return file;
         }
-        return null;
     }
 
     private void refreshState() {
@@ -1676,9 +1667,10 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
         File obb = obbFile();
         boolean obbReady = false;
+        ObbData.Meta disc = null;
         if (obb != null && obb.isFile() && obb.length() > 0L) {
             try {
-                ObbData.readMeta(obb, getPackageName());
+                disc = ObbData.readMeta(obb, getPackageName());
                 obbReady = true;
             } catch (Exception ignored) {
                 // فایل ناقص است و باید از نقطهٔ قطع ادامه پیدا کند.
@@ -1686,7 +1678,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
         boolean biosReady = AndroidHostInterface.hasInstance()
                 && AndroidHostInterface.getInstance().hasAnyBIOSImages();
-        boolean gameReady = cueFile() != null;
+        boolean gameReady = ObbData.readyCue(gameDirectory(), disc) != null;
         android.util.Log.i("PS1Data", "state obb=" + obbReady + " bios=" + biosReady
                 + " game=" + gameReady + " userDir=" + AndroidHostInterface.getUserDirectory());
 
