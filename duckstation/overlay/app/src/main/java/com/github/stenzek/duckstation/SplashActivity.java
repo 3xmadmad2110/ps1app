@@ -27,17 +27,14 @@ public class SplashActivity extends Activity {
     private WebView webView;
     private boolean launched,elapsed,pendingLaunch;
     private EntryAd ad;
-    private android.app.AlertDialog retry;
+    void connected(){
+        if(launched)return;
+        if(pendingLaunch){continueLaunch();return;}
+        if(ad==null)connect();
+        else if(elapsed && hasWindowFocus())launchGame();
+    }
     private void connect(){
-        if(!AdReport.online(this)){
-            AdReport.log("splash","در انتظار اتصال اینترنت");
-            if(retry!=null && retry.isShowing())return;
-            retry=new android.app.AlertDialog.Builder(this).setTitle("اینترنت را روشن کن")
-                .setMessage("برای ورود به تیکن ۳ به اینترنت نیاز داری. بعد از اتصال دوباره تلاش کن.")
-                .setCancelable(false).setPositiveButton("تلاش مجدد",(d,i)->handler.post(this::connect))
-                .setNegativeButton("خروج",(d,i)->finish()).show();
-            return;
-        }
+        if(!InternetGuard.ready(this))return;
         if(ad==null){
             ad=new EntryAd(this,"splash");
             ad.prepare();
@@ -124,14 +121,15 @@ public class SplashActivity extends Activity {
 
     private void launchGame() {
         if(launched || isFinishing() || isDestroyed() || !hasWindowFocus())return;
-        if(!AdReport.online(this) || ad==null){connect();return;}
+        if(!InternetGuard.ready(this)){if(ad!=null)ad.cancel();ad=null;return;}
+        if(ad==null){connect();return;}
         ad.proceed(0,this::continueLaunch);
     }
     private void continueLaunch(){
         if(launched || isFinishing() || isDestroyed())return;
         pendingLaunch=true;
         if(!hasWindowFocus())return;
-        if(!AdReport.online(this)){pendingLaunch=false;ad=null;connect();return;}
+        if(!InternetGuard.ready(this)){pendingLaunch=false;ad=null;connect();return;}
         launched = true;
         handler.removeCallbacks(launchRunnable);
         startActivity(new Intent(this, GameLauncherActivity.class));
@@ -158,7 +156,7 @@ public class SplashActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
         if(ad!=null)ad.cancel();
-        if(retry!=null)retry.dismiss();
+        
         if (webView != null) {
             webView.stopLoading();
             if (webView.getParent() instanceof android.view.ViewGroup) {

@@ -2400,7 +2400,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private boolean pendingOffline;
     private void animateLaunch() {
         if(offlineAd!=null || pendingOffline || launching || busy || !playEnabled || TekkenPlacements.inRoom())return;
-        if(!AdReport.online(this)){
+        if(!InternetGuard.ready(this)){
             new android.app.AlertDialog.Builder(this).setTitle("اتصال اینترنت")
                 .setMessage("اینترنت را روشن کن و دوباره تلاش کن.")
                 .setNegativeButton("لغو",null)
@@ -2424,7 +2424,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         playButton.setText(R.string.ps1_play);
         playButton.setEnabled(playEnabled);
         if(!playEnabled || busy || launching || pendingUpdateForced() || TekkenPlacements.inRoom() || getSupportFragmentManager().findFragmentByTag("NetplayFlow")!=null)return;
-        beginOffline();
+        if(InternetGuard.ready(this))beginOffline();
     }
     private void beginOffline() {
         if (launching || busy)

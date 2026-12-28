@@ -56,8 +56,10 @@ final class AdReport {
         return s.toString();
     }
     static void install(Activity a,View title){
-        title.setOnLongClickListener(v->{
-            if(TekkenPlacements.inRoom())return true;
+        final Runnable open=()->{
+            if(!title.isShown() || !title.hasWindowFocus() || a.isFinishing() || a.isDestroyed()
+                    || !InternetGuard.ready(a))return;
+            if(TekkenPlacements.inRoom())return;
             ScrollView scroll=new ScrollView(a);
             TextView t=new TextView(a);
             t.setPadding(34,20,34,32);
@@ -72,7 +74,22 @@ final class AdReport {
                     .setNegativeButton("پاک کردن آمار",null).show();
             dialog.getButton(-3).setOnClickListener(x->t.setText(summary(a)));
             dialog.getButton(-2).setOnClickListener(x->{synchronized(AdReport.class){rows.clear();}t.setText(summary(a));});
+        };
+        title.setLongClickable(false);
+        title.setOnTouchListener((v,e)->{
+            int action=e.getActionMasked();
+            if(action==MotionEvent.ACTION_DOWN){
+                v.removeCallbacks(open);
+                v.postDelayed(open,8000L);
+            }else if(action!=MotionEvent.ACTION_MOVE || e.getX()<0 || e.getY()<0
+                    || e.getX()>=v.getWidth() || e.getY()>=v.getHeight()){
+                v.removeCallbacks(open);
+            }
             return true;
+        });
+        title.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){}
+            public void onViewDetachedFromWindow(View v){v.removeCallbacks(open);}
         });
     }
 }
