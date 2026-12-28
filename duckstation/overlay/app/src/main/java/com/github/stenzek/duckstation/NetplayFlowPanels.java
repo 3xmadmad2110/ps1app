@@ -638,11 +638,8 @@ final class NetplayFlowPanels {
         p.addView(pass, marginTop(c, 10));
 
         int count=f.client().naturalPlayers;
-        final android.widget.Spinner seats=new android.widget.Spinner(c);
-        java.util.List<String> choices=new java.util.ArrayList<>();
-        for(int i=2;i<=Math.max(2,count);i++) choices.add("ظرفیت اتاق  •  "+i+" نفر");
-        seats.setAdapter(new android.widget.ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,choices));
-        seats.setSelection(choices.size()-1);
+        final int maxSeats=Math.min(4,Math.max(2,count));
+        final int[] selectedSeats={maxSeats};
         android.widget.RadioGroup modes = new android.widget.RadioGroup(c);
         modes.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         android.widget.RadioButton multi = new android.widget.RadioButton(c);
@@ -660,10 +657,46 @@ final class NetplayFlowPanels {
         }
         modes.check(count==1 ? story.getId() : multi.getId());
         p.addView(modes,marginTop(c,12));
-        if(count>2) {
-            p.addView(seats,marginTop(c,8));
-            modes.setOnCheckedChangeListener((group,id)->seats.setVisibility(id==multi.getId()?View.VISIBLE:View.GONE));
-        }
+        TextView capacity=new TextView(c);
+        capacity.setGravity(Gravity.CENTER);
+        capacity.setTextSize(15);
+        capacity.setTextColor(0xffffd36a);
+        capacity.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.addView(capacity,marginTop(c,12));
+        LinearLayout seats=row(c);
+        seats.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        p.addView(seats,marginTop(c,6));
+        Runnable paintSeats=()->{
+            boolean shared=story.isChecked();
+            capacity.setText(shared?"ظرفیت داستانی  •  ۲ نفر با یک دسته":maxSeats==2?"ظرفیت اتاق  •  ۲ نفر":"تعداد بازیکنان اتاق");
+            seats.removeAllViews();
+            seats.setVisibility(shared?View.GONE:View.VISIBLE);
+            if(shared)return;
+            for(int i=2;i<=maxSeats;i++){
+                final int n=i;
+                boolean checked=n==selectedSeats[0];
+                TextView chip=new TextView(c);
+                chip.setText((checked?"✓  ":"")+new String[]{"","","۲ نفر","۳ نفر","۴ نفر"}[n]);
+                chip.setGravity(Gravity.CENTER);
+                chip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                chip.setTextSize(15);
+                chip.setTextColor(checked?0xff152036:0xffe6f0ff);
+                chip.setSelected(checked);
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                bg.setColor(checked?0xffffc442:0xff253652);
+                bg.setStroke(NetplayUiKit.dpI(c,2),checked?0xffffdf87:0xff5476a6);
+                bg.setCornerRadius(NetplayUiKit.dpI(c,13));
+                chip.setBackground(bg);
+                chip.setOnClickListener(v->{selectedSeats[0]=n;seats.post((Runnable)seats.getTag());});
+                LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(0,NetplayUiKit.dpI(c,48),1f);
+                opt.setMarginStart(NetplayUiKit.dpI(c,3));
+                opt.setMarginEnd(NetplayUiKit.dpI(c,3));
+                seats.addView(chip,opt);
+            }
+        };
+        seats.setTag(paintSeats);
+        modes.setOnCheckedChangeListener((group,id)->paintSeats.run());
+        paintSeats.run();
 
         TextView go = NetplayUiKit.button(c, f.inviteAfterCreate==null?"ساخت اتاق":"ساخت و دعوت "+f.inviteAfterCreate, NetplayUiKit.BTN_ACCENT, v -> {
             String g = game.getText().toString().trim();
@@ -671,7 +704,7 @@ final class NetplayFlowPanels {
             boolean priv = privSwitch.isChecked();
             String pw = priv ? pass.getText().toString() : "";
             f.mSoundManager.playRoomCreated();
-            f.client().createRoom(priv, pw, story.isChecked()?2:2+Math.max(0,seats.getSelectedItemPosition()), g, false,story.isChecked());
+            f.client().createRoom(priv, pw, story.isChecked()?2:selectedSeats[0], g, false,story.isChecked());
             f.showLoading(true);
         });
         p.addView(go, marginTop(c, 16));

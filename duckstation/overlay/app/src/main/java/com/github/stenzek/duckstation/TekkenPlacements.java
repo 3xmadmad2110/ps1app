@@ -66,7 +66,7 @@ final class TekkenPlacements {
     static final class Slot extends FrameLayout {
         final Activity host;
         int token,kind;
-        String id;
+        String id,placement;
         Slot(Activity a, View anchor) {
             super(a);
             host=a;
@@ -92,23 +92,25 @@ final class TekkenPlacements {
         }
         void load(String key,int resource,int type){
             clear();
-            if(!enabled(host,key))return;
+            placement=key;
+            if(!enabled(host,key)){AdReport.log(key,"غیرفعال یا داخل روم");return;}
             if(type==2){
                 ActivityManager am=(ActivityManager)host.getSystemService(Context.ACTIVITY_SERVICE);
-                if(am==null || am.isLowRamDevice() || am.getMemoryClass()<192 || Build.VERSION.SDK_INT<26)return;
+                if(am==null || am.isLowRamDevice() || am.getMemoryClass()<192 || Build.VERSION.SDK_INT<26){AdReport.log(key,"محدودیت حافظه یا نسخه اندروید");return;}
             }
             kind=type;
             int t=token;
             postDelayed(()->{
                 if(!valid(t))return;
-                if(kind==0 && ((View)getParent()).getWidth()<dp(320))return;
-                init(host,()->request(t,host.getString(resource)),()->{});
+                if(kind==0 && ((View)getParent()).getWidth()<dp(320)){AdReport.log(key,"عرض کمتر از ۳۲۰");return;}
+                init(host,()->request(t,host.getString(resource)),()->AdReport.error(key,"راه‌اندازی"));
             },350);
         }
         void request(int t,String zone){
             if(!valid(t))return;
+            AdReport.log(placement,"درخواست");
             AdRequestCallback cb=new AdRequestCallback(){
-                public void error(String msg){main.post(()->{if(t==token)clear();});}
+                public void error(String msg){main.post(()->{if(t==token){AdReport.error(placement,msg);clear();}});}
                 public void response(TapsellPlusAdModel m){main.post(()->{
                     if(valid(t) && m!=null)showAd(t,m.getResponseId());
                 });}
@@ -117,13 +119,15 @@ final class TekkenPlacements {
                 if(kind==1)TapsellPlus.requestNativeAd(host,zone,cb);
                 else if(kind==2)TapsellPlus.requestNativeVideo(host,zone,cb);
                 else TapsellPlus.requestStandardBannerAd(host,zone,TapsellPlusBannerType.BANNER_320x50,cb);
-            }catch(Exception|LinkageError e){clear();}
+            }catch(Exception|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
         }
         void showAd(int t,String response){
             if(response==null || response.isEmpty())return;
+            AdReport.log(placement,"آماده");
             id=response;
             AdShowListener listener=new AdShowListener(){
-                @Override public void onError(TapsellPlusErrorModel e){main.post(()->{if(t==token)clear();});}
+                @Override public void onOpened(TapsellPlusAdModel m){if(t==token)AdReport.log(placement,"نمایش");}
+                @Override public void onError(TapsellPlusErrorModel e){main.post(()->{if(t==token){AdReport.error(placement,"نمایش ناموفق");clear();}});}
             };
             try{
                 setVisibility(VISIBLE);
@@ -142,7 +146,7 @@ final class TekkenPlacements {
                     addView(card,-1,-2);
                     if(kind==1){
                         AdHolder holder=TapsellPlus.createAdHolder(host,body,R.layout.tapsell_small_content_banner_ad_template);
-                        if(holder==null){clear();return;}
+                        if(holder==null){AdReport.error(placement,"قالب تبلیغ موجود نیست");clear();return;}
                         TapsellPlus.showNativeAd(host,id,holder,listener);
                     }else{
                         TapsellPlusVideoAdHolder holder=new TapsellPlusVideoAdHolder.Builder()
@@ -151,7 +155,7 @@ final class TekkenPlacements {
                         TapsellPlus.showNativeVideo(host,id,holder,listener);
                     }
                 }
-            }catch(Exception|LinkageError e){clear();}
+            }catch(Exception|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
         }
     }
 
@@ -167,36 +171,11 @@ final class TekkenPlacements {
 
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("tekkenAdLimits",0);}
     static void rewarded(Context c){prefs(c).edit().putLong("last",System.currentTimeMillis()).apply();}
-    static boolean eligible(Activity a){
+    static boolean eligible(Activity a,String key){
         SharedPreferences p=prefs(a);
-        long now=System.currentTimeMillis(),last=p.getLong("last",0);
+        long now=System.currentTimeMillis(),last=Math.max(p.getLong("last",0),p.getLong(key+"Last",0));
         JSONObject s=settings(a);
         return enabled(a,"interstitial") && now-last>=Math.max(10,s.optInt("gap",10))*60000L
             && (now/86400000!=p.getLong("day",0) || p.getInt("count",0)<Math.min(5,s.optInt("cap",5)));
-    }
-    static void onReturn(GameLauncherActivity a){
-        if(!eligible(a))return;
-        long deadline=SystemClock.elapsedRealtime()+2200;
-        init(a,()->{
-            if(!a.canShowReturnAd() || SystemClock.elapsedRealtime()>deadline)return;
-            try{
-                TapsellPlus.requestInterstitialAd(a,a.getString(R.string.tekken_interstitial),new AdRequestCallback(){
-                    public void error(String e){}
-                    public void response(TapsellPlusAdModel m){main.post(()->{
-                        if(m==null || SystemClock.elapsedRealtime()>deadline || !a.canShowReturnAd() || !eligible(a))return;
-                        try{
-                            TapsellPlus.showInterstitialAd(a,m.getResponseId(),new AdShowListener(){
-                                @Override public void onOpened(TapsellPlusAdModel ad){
-                                    SharedPreferences p=prefs(a);
-                                    long now=System.currentTimeMillis(),day=now/86400000;
-                                    int count=p.getLong("day",0)==day?p.getInt("count",0):0;
-                                    p.edit().putLong("last",now).putLong("day",day).putInt("count",count+1).apply();
-                                }
-                            });
-                        }catch(Exception|LinkageError ignored){}
-                    });}
-                });
-            }catch(Exception|LinkageError ignored){}
-        },()->{});
     }
 }

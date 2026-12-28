@@ -25,11 +25,30 @@ public class SplashActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView webView;
-    private boolean launched;
+    private boolean launched,elapsed,pendingLaunch;
+    private EntryAd ad;
+    private android.app.AlertDialog retry;
+    private void connect(){
+        if(!AdReport.online(this)){
+            AdReport.log("splash","در انتظار اتصال اینترنت");
+            if(retry!=null && retry.isShowing())return;
+            retry=new android.app.AlertDialog.Builder(this).setTitle("اینترنت را روشن کن")
+                .setMessage("برای ورود به تیکن ۳ به اینترنت نیاز داری. بعد از اتصال دوباره تلاش کن.")
+                .setCancelable(false).setPositiveButton("تلاش مجدد",(d,i)->handler.post(this::connect))
+                .setNegativeButton("خروج",(d,i)->finish()).show();
+            return;
+        }
+        if(ad==null){
+            ad=new EntryAd(this,"splash");
+            ad.prepare();
+        }
+        if(elapsed && hasWindowFocus())launchGame();
+    }
 
     private final Runnable launchRunnable = new Runnable() {
         @Override
         public void run() {
+            elapsed=true;
             launchGame();
         }
     };
@@ -90,6 +109,7 @@ public class SplashActivity extends Activity {
         setContentView(webView);
         webView.loadUrl("file:///android_asset/splash.html");
         handler.postDelayed(launchRunnable, FALLBACK_MS);
+        connect();
     }
 
     private void applyImmersiveMode() {
@@ -103,7 +123,15 @@ public class SplashActivity extends Activity {
     }
 
     private void launchGame() {
-        if (launched || isFinishing()) return;
+        if(launched || isFinishing() || isDestroyed() || !hasWindowFocus())return;
+        if(!AdReport.online(this) || ad==null){connect();return;}
+        ad.proceed(0,this::continueLaunch);
+    }
+    private void continueLaunch(){
+        if(launched || isFinishing() || isDestroyed())return;
+        pendingLaunch=true;
+        if(!hasWindowFocus())return;
+        if(!AdReport.online(this)){pendingLaunch=false;ad=null;connect();return;}
         launched = true;
         handler.removeCallbacks(launchRunnable);
         startActivity(new Intent(this, GameLauncherActivity.class));
@@ -114,7 +142,11 @@ public class SplashActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) applyImmersiveMode();
+        if (hasFocus) {
+            applyImmersiveMode();
+            if(pendingLaunch)continueLaunch();
+            else if(elapsed && !launched)launchGame();
+        }
     }
 
     @Override
@@ -124,7 +156,9 @@ public class SplashActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        handler.removeCallbacks(launchRunnable);
+        handler.removeCallbacksAndMessages(null);
+        if(ad!=null)ad.cancel();
+        if(retry!=null)retry.dismiss();
         if (webView != null) {
             webView.stopLoading();
             if (webView.getParent() instanceof android.view.ViewGroup) {

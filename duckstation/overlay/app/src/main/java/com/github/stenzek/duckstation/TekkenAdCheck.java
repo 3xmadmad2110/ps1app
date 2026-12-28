@@ -79,6 +79,7 @@ final class TekkenAdCheck {
         if(!m.has("ttLeft"))return;
         String u=cl.savedUsername(),ack=m.optString("ttAck","");
         if(!ack.isEmpty()&&ack.equals(prefs(c).getString(u,""))){
+            AdReport.log("reward","پاسخ لابی • "+m.optString("ttMsg"));
             prefs(c).edit().remove(u).remove(u+".id").remove(u+".ms").apply();
             android.widget.Toast.makeText(c,m.optString("ttMsg"),android.widget.Toast.LENGTH_LONG).show();
         }
@@ -134,9 +135,10 @@ final class TekkenAdCheck {
         if(!alive(id))return;
         button.setText("دریافت ویدیو…");
         try{
+            AdReport.log("reward","درخواست");
             TapsellPlus.requestRewardedVideoAd(a,a.getString(R.string.tekken_tapsell_zone),new AdRequestCallback(){
-                public void error(String msg){finish(id,"ویدیو دریافت نشد. ممکن است جایگاه هنوز فعال نباشد یا تبلیغی موجود نباشد.\n"+msg);}
-                public void response(TapsellPlusAdModel model){
+                public void error(String msg){AdReport.error("reward",msg);finish(id,"ویدیو دریافت نشد. ممکن است جایگاه هنوز فعال نباشد یا تبلیغی موجود نباشد.\n"+msg);}
+                public void response(TapsellPlusAdModel model){AdReport.log("reward","آماده");
                     a.runOnUiThread(()->{
                         if(!alive(id))return;
                         if(!button.isAttachedToWindow()||!button.hasWindowFocus()){finish(id,null);return;}int ready=++serial;
@@ -175,11 +177,13 @@ final class TekkenAdCheck {
                 @Override public synchronized void onOpened(TapsellPlusAdModel m){
                     if(opened>=0||!user.equals(cl.savedUsername()))return;
                     opened=android.os.SystemClock.elapsedRealtime();
+                    AdReport.log("reward","نمایش");
                     TekkenPlacements.rewarded(a);
                     send(cl,"tt_open",claim,response,0);
                 }
                 @Override public synchronized void onRewarded(TapsellPlusAdModel m){
                     if(opened<0||!rewarded.compareAndSet(false,true))return;
+                    AdReport.log("reward","تکمیل ویدیو • در انتظار لابی");
                     long ms=android.os.SystemClock.elapsedRealtime()-opened;
                     prefs(a).edit().putString(user,claim).putString(user+".id",response)
                         .putLong(user+".ms",ms).apply();

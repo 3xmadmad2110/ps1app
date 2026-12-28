@@ -235,6 +235,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupOverlays();
         setupRating();
         if (TekkenFriends.active(this)) {
+            AdReport.install(this,gameNameView);
             homeAd=new TekkenPlacements.Slot(this,suggestView);
             downloadAd=new TekkenPlacements.Slot(this,dlgPlay);
             videoAd=new TekkenPlacements.Slot(this,detailDesc);
@@ -2395,7 +2396,37 @@ public class GameLauncherActivity extends AppCompatActivity {
         setStatus(getString(R.string.ps1_error_prefix) + message);
         syncDownloadState();
     }
+    private EntryAd offlineAd;
+    private boolean pendingOffline;
     private void animateLaunch() {
+        if(offlineAd!=null || pendingOffline || launching || busy || !playEnabled || TekkenPlacements.inRoom())return;
+        if(!AdReport.online(this)){
+            new android.app.AlertDialog.Builder(this).setTitle("اتصال اینترنت")
+                .setMessage("اینترنت را روشن کن و دوباره تلاش کن.")
+                .setNegativeButton("لغو",null)
+                .setPositiveButton("تلاش مجدد",(d,i)->handler.post(this::animateLaunch)).show();
+            return;
+        }
+        clearPlacements();
+        playButton.setEnabled(false);
+        playButton.setText("در حال آماده‌سازی…");
+        offlineAd=new EntryAd(this,"offline");
+        offlineAd.prepare();
+        offlineAd.proceed(2500,()->{
+            offlineAd=null;
+            pendingOffline=true;
+            continueOffline();
+        });
+    }
+    private void continueOffline(){
+        if(!pendingOffline || !hasWindowFocus() || isFinishing() || isDestroyed())return;
+        pendingOffline=false;
+        playButton.setText(R.string.ps1_play);
+        playButton.setEnabled(playEnabled);
+        if(!playEnabled || busy || launching || pendingUpdateForced() || TekkenPlacements.inRoom() || getSupportFragmentManager().findFragmentByTag("NetplayFlow")!=null)return;
+        beginOffline();
+    }
+    private void beginOffline() {
         if (launching || busy)
             return;
         clearPlacements();
@@ -2414,7 +2445,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                startEmulation(true);
+                startEmulation();
             }
         }, 1450);
     }
@@ -2443,7 +2474,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
     /** Boots the game for a pre-game netplay lobby (called by NetplayLobbyDialogFragment). */
     public void launchGameForNetplay() {
-        runOnUiThread(()->startEmulation(false));
+        runOnUiThread(()->startEmulation());
     }
     /** Binds the fixed "بازی مولتی‌پلیر" button in the launcher layout (online flow). */
     /** PS1App: touch-pad button -> DuckStation controller settings, before the game. */
@@ -2602,8 +2633,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         }
     }
     private TekkenPlacements.Slot homeAd,downloadAd,videoAd;
-    private boolean returningOffline,adWindow;
-    private long offlineStart;
     private boolean plainLauncher(){
         if(homeAd==null || isFinishing() || isDestroyed() || launching || busy || setupInProgress
                 || pendingUpdateForced() || getSupportFragmentManager().findFragmentByTag("NetplayFlow")!=null)return false;
@@ -2611,33 +2640,25 @@ public class GameLauncherActivity extends AppCompatActivity {
             if(overlay!=null && overlay.getVisibility()==View.VISIBLE)return false;
         return !TekkenPlacements.inRoom();
     }
-    boolean canShowReturnAd(){return adWindow && hasWindowFocus() && plainLauncher();}
-    @Override public void onUserInteraction(){super.onUserInteraction();adWindow=false;}
     private void clearPlacements(){
-        adWindow=false;
         if(homeAd!=null){homeAd.clear();downloadAd.clear();videoAd.clear();}
     }
     private void refreshPlacement(){
-        if(plainLauncher() && homeAd.id==null)homeAd.load("home",R.string.tekken_banner_home,0);
+        if(offlineAd==null && plainLauncher() && homeAd.id==null)homeAd.load("home",R.string.tekken_banner_home,0);
     }
     @Override protected void onPause(){clearPlacements();super.onPause();}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused){clearPlacements();return;}
         if(homeAd==null)return;
+        if(pendingOffline){continueOffline();return;}
+        if(offlineAd!=null)return;
         if(sheetView.isShown())downloadAd.load("download",R.string.tekken_banner_download,0);
         else if(detailView.isShown() && detailBazaar.getVisibility()==View.GONE)
             videoAd.load("video",R.string.tekken_native_video,2);
         else refreshPlacement();
-        if(returningOffline){
-            returningOffline=false;
-            if(plainLauncher() && android.os.SystemClock.elapsedRealtime()-offlineStart>=60000){
-                adWindow=true;
-                TekkenPlacements.onReturn(this);
-            }
-        }
     }
-    private void startEmulation(boolean offline) {
+    private void startEmulation() {
         File cue = cueFile();
         if (cue == null || !cue.isFile()) {
             resetLaunchVisuals();
@@ -2651,8 +2672,6 @@ public class GameLauncherActivity extends AppCompatActivity {
         intent.putExtra("bootPath", cue.getAbsolutePath());
         intent.putExtra("resumeState", false);
         clearPlacements();
-        returningOffline=offline;
-        offlineStart=android.os.SystemClock.elapsedRealtime();
         startActivity(intent);
         handler.postDelayed(new Runnable() {
             @Override
@@ -2861,6 +2880,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
     @Override
     protected void onDestroy() {
+        if(offlineAd!=null)offlineAd.cancel();
         handler.removeCallbacksAndMessages(null);
         exitCloseRunnable = null;
         for (Animator animator : ambientAnimators)
