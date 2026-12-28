@@ -1,0 +1,10 @@
+{
+  "home": true,
+  "download": true,
+  "lobby": true,
+  "video": true,
+  "interstitial": true,
+  "cap": 5,
+  "gap": 10,
+  "preroll": false
+}

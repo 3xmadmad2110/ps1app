@@ -504,6 +504,7 @@ final class NetplayFlowPanels {
         f.mRoomList = column(c);
         p.addView(f.mRoomList, marginTop(c, 8));
         f.catalog=new GameCatalog(f,c,p);
+        TekkenPlacements.lobby(f.requireActivity(),p);
     }
 
     static void renderRooms(NetplayOnlineFlowDialogFragment f, JSONArray rooms) {

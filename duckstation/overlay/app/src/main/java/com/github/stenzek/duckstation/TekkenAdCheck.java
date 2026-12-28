@@ -12,7 +12,6 @@ final class TekkenAdCheck {
     final Activity a;
     final Button button;
     int serial;
-    static volatile boolean initialized;
     static java.lang.ref.WeakReference<TekkenAdCheck> current=new java.lang.ref.WeakReference<>(null);
     final NetplayOnlineClient cl;
     final android.widget.TextView label;
@@ -128,18 +127,8 @@ final class TekkenAdCheck {
         final int id=++serial;
         button.setEnabled(false);button.setText("اتصال به تپسل…");
         button.postDelayed(()->{if(!button.isEnabled()&&alive(id))finish(id,"زمان اتصال تمام شد. اینترنت و دسترسی به تپسل را بررسی کن.");},45000);
-        if(initialized){request(id);return;}
-        AtomicBoolean once=new AtomicBoolean();
-        try{
-            TapsellPlus.initialize(a,a.getString(R.string.tekken_tapsell_key),new TapsellPlusInitListener(){
-                public void onInitializeSuccess(AdNetworks n){
-                    if(once.compareAndSet(false,true)){initialized=true;a.runOnUiThread(()->request(id));}
-                }
-                public void onInitializeFailed(AdNetworks n,AdNetworkError e){
-                    if(!once.get())finish(id,"راه‌اندازی تپسل ناموفق بود. اتصال و شناسه برنامه را بررسی کن.");
-                }
-            });
-        }catch(Exception|LinkageError e){finish(id,"خطای راه‌اندازی • "+e.getClass().getSimpleName());}
+        TekkenPlacements.init(a,()->{if(alive(id))request(id);},
+                ()->finish(id,"راه‌اندازی تپسل ناموفق بود. اتصال را بررسی کن."));
     }
     void request(int id){
         if(!alive(id))return;
@@ -186,6 +175,7 @@ final class TekkenAdCheck {
                 @Override public synchronized void onOpened(TapsellPlusAdModel m){
                     if(opened>=0||!user.equals(cl.savedUsername()))return;
                     opened=android.os.SystemClock.elapsedRealtime();
+                    TekkenPlacements.rewarded(a);
                     send(cl,"tt_open",claim,response,0);
                 }
                 @Override public synchronized void onRewarded(TapsellPlusAdModel m){

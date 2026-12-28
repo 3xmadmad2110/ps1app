@@ -241,7 +241,7 @@ jobs:
           test -n "$TEKKEN_TAPSELL_APP_KEY"
           test "$GAME_SLUG" = tekken_3
           test "$PACKAGE_SUFFIX" = tekken_3
-          test "$APP_VERSION_NAME" = 4.43
+          test "$APP_VERSION_NAME" = 4.44
           test "$RELEASE_TAG" = ps1-tekken_3-v1
           test -s release.jks
           chmod +x ./gradlew
@@ -267,11 +267,12 @@ jobs:
             --no-daemon --stacktrace
 
           python3 - <<'PY'
-          import glob, os, zipfile
+          import glob, os, zipfile, json
           key = os.environ["TEKKEN_TAPSELL_APP_KEY"]
           with zipfile.ZipFile(glob.glob("app/build/outputs/apk/release/*.apk")[0]) as apk:
+              assert "assets/tekken-ads.json" in apk.namelist()
               data = apk.read("resources.arsc")
-              for value in (key, "6b320a0d355b8a39b6140006"):
+              for value in [key, *json.load(open('app/tekken-zones.json')).values()]:
                   if not any(value.encode(enc) in data for enc in ("utf8","utf-16le")):
                       raise SystemExit("Missing Tapsell configuration in APK")
           print("Tapsell resources verified")
