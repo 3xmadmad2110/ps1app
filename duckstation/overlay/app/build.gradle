@@ -54,6 +54,11 @@ android {
 
     defaultConfig {
         applicationId finalPackage
+        def sdkKey = System.getenv('TEKKEN_TAPSELL_APP_KEY') ?: ''
+        if (finalPackage == 'com.farsipsx.ps1app.tekken_3' && !(sdkKey ==~ /[A-Za-z0-9_-]{40,180}/)) {
+            throw new GradleException('Missing or invalid Tapsell app configuration')
+        }
+        resValue 'string','tekken_tapsell_key',sdkKey
         resValue 'string','tekken_tapsell_zone','6b320a0d355b8a39b6140006'
         minSdkVersion 23
         targetSdkVersion 35

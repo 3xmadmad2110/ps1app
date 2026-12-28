@@ -20,26 +20,9 @@ final class TekkenAdCheck {
         button.setBackgroundColor(0xffffc74c);
         button.setText("تست تبلیغ جایزه‌دار");
         menu.addView(button,1,new LinearLayout.LayoutParams(-1,-2));
-        button.setOnClickListener(v->{
-            if(initialized||!saved().isEmpty())start();else edit();
-        });
-        button.setOnLongClickListener(v->{edit();return true;});
-    }
-    String saved(){return a.getSharedPreferences("adtest",0).getString("app","");}
-    void edit(){
-        android.widget.EditText input=new android.widget.EditText(a);
-        input.setSingleLine(true);
-        input.setHint("App Key");
-        input.setInputType(129);
-        new AlertDialog.Builder(a).setTitle("کلید اپلیکیشن تپسل")
-        .setMessage("کلید اپ تیکن ۳ را وارد کن. این مقدار فقط روی گوشی ذخیره می‌شود. برای تغییر، دکمه تست را نگه دار.")
-        .setView(input).setNegativeButton("لغو",null)
-        .setPositiveButton("ذخیره",(d,i)->{
-            String key=input.getText().toString().trim();
-            if(!key.matches("[a-zA-Z0-9_-]{40,180}")){finish(serial,"کلید برنامه را وارد کن، نه شناسه جایگاه.");return;}
-            a.getSharedPreferences("adtest",0).edit().putString("app",key).apply();
-            if(initialized)finish(serial,"برای اعمال تغییر، اپ را کامل ببند و دوباره باز کن.");else start();
-        }).show();
+        button.setOnClickListener(v->start());
+        // Remove the obsolete user-supplied value from the 4.40 test build.
+        a.getSharedPreferences("adtest",0).edit().remove("app").apply();
     }
     boolean alive(int id){return serial==id&&!a.isFinishing()&&!a.isDestroyed();}
     void finish(int id,String message){
@@ -58,7 +41,7 @@ final class TekkenAdCheck {
         if(initialized){request(id);return;}
         AtomicBoolean once=new AtomicBoolean();
         try{
-            TapsellPlus.initialize(a,saved(),new TapsellPlusInitListener(){
+            TapsellPlus.initialize(a,a.getString(R.string.tekken_tapsell_key),new TapsellPlusInitListener(){
                 public void onInitializeSuccess(AdNetworks n){
                     if(once.compareAndSet(false,true)){initialized=true;a.runOnUiThread(()->request(id));}
                 }

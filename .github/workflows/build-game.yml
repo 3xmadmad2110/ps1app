@@ -176,7 +176,7 @@ jobs:
           fi
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --install \
-            "platforms;android-31" \
+            "platforms;android-33" \
             "build-tools;30.0.3" \
             "ndk;21.4.7075529" \
             "cmake;3.10.2.4988404"
@@ -233,9 +233,17 @@ jobs:
           fi
 
       - name: Build standalone DuckStation game APK
+        env:
+          TEKKEN_TAPSELL_APP_KEY: ${{ secrets.TEKKEN_TAPSELL_APP_KEY }}
         working-directory: ${{ env.SOURCE_DIR }}/android
         run: |
           set -euo pipefail
+          test -n "$TEKKEN_TAPSELL_APP_KEY"
+          test "$GAME_SLUG" = tekken_3
+          test "$PACKAGE_SUFFIX" = tekken_3
+          test "$APP_VERSION_NAME" = 4.41
+          test "$RELEASE_TAG" = ps1-tekken_3-v1
+          test -s release.jks
           chmod +x ./gradlew
           DATA_URL="${{ inputs.data_download_url }}"
           if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi
@@ -258,6 +266,17 @@ jobs:
             -PappLock="$APP_LOCK" \
             --no-daemon --stacktrace
 
+          python3 - <<'PY'
+          import glob, os, zipfile
+          key = os.environ["TEKKEN_TAPSELL_APP_KEY"]
+          with zipfile.ZipFile(glob.glob("app/build/outputs/apk/release/*.apk")[0]) as apk:
+              data = apk.read("resources.arsc")
+              for value in (key, "6b320a0d355b8a39b6140006"):
+                  if not any(value.encode(enc) in data for enc in ("utf8","utf-16le")):
+                      raise SystemExit("Missing Tapsell configuration in APK")
+          print("Tapsell resources verified")
+          PY
+
       - name: Publish APK to the release
         run: |
           set -euo pipefail
@@ -267,7 +286,7 @@ jobs:
           if [ -n "$APP_VERSION_NAME" ]; then SAFE_SUFFIX="-v$APP_VERSION_NAME"; else SAFE_SUFFIX="-v$VERSION_CODE"; fi
           SAFE_NAME="$(printf '%s' "$GAME_NAME" | tr ' /\:' '____')${SAFE_SUFFIX}.apk"
           cp "$APK" "$SAFE_NAME"
-          gh release upload "$RELEASE_TAG" "$SAFE_NAME" --clobber
+          gh release upload "$RELEASE_TAG" "$SAFE_NAME"
           gh release edit "$RELEASE_TAG" --draft=false
           echo "Published: $SAFE_NAME"
 
