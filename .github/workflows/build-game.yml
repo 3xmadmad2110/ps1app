@@ -241,7 +241,7 @@ jobs:
           test -n "$TEKKEN_TAPSELL_APP_KEY"
           test "$GAME_SLUG" = tekken_3
           test "$PACKAGE_SUFFIX" = tekken_3
-          test "$APP_VERSION_NAME" = 4.42
+          test "$APP_VERSION_NAME" = 4.43
           test "$RELEASE_TAG" = ps1-tekken_3-v1
           test -s release.jks
           chmod +x ./gradlew

@@ -17,20 +17,43 @@ final class TekkenAdCheck {
     final NetplayOnlineClient cl;
     final android.widget.TextView label;
     final String user;
-    String ticket="";
+    String ticket="",boundId="";
+    long waitUntil;
+    final Runnable tick=new Runnable(){
+        public void run(){
+            if(busy||current.get()!=TekkenAdCheck.this||!button.isAttachedToWindow())return;
+            long seconds=(waitUntil-android.os.SystemClock.elapsedRealtime()+999)/1000;
+            if(seconds>0){
+                button.setEnabled(false);
+                button.setText("تبلیغ بعدی تا "+seconds+" ثانیه");
+                button.postDelayed(this,1000);
+            }else{
+                button.setText("تازه‌سازی زمان");
+                button.setEnabled(true);
+                sync(a,cl);
+            }
+        }
+    };
     boolean busy;
     int bonus;
     static void attach(android.content.Context c,LinearLayout menu,NetplayOnlineClient client){
         while(c instanceof android.content.ContextWrapper&&!(c instanceof Activity))c=((android.content.ContextWrapper)c).getBaseContext();
         if(c instanceof Activity)new TekkenAdCheck((Activity)c,menu,client);
     }
-    static void send(NetplayOnlineClient cl,String op,String t){
-        try{cl.send(new org.json.JSONObject().put("op",op).put("ticket",t));}catch(org.json.JSONException ignored){}
+    static void send(NetplayOnlineClient cl,String op,String ticket,String response,long elapsed){
+        if(!cl.isAuthed())return;
+        try{
+            cl.send(new org.json.JSONObject().put("op",op).put("verification","sdk443")
+                    .put("ticket",ticket).put("response",response).put("elapsed",elapsed));
+        }catch(org.json.JSONException impossible){throw new AssertionError(impossible);}
     }
-    static android.content.SharedPreferences prefs(android.content.Context c){return c.getSharedPreferences("tekkenTime",0);}
+    static android.content.SharedPreferences prefs(android.content.Context c){return c.getSharedPreferences("tekkenTime443",0);}
     static void sync(android.content.Context c,NetplayOnlineClient cl){
-        String t=prefs(c).getString(cl.savedUsername(),"");
-        send(cl,t.isEmpty()?"tt_time":"tt_pay",t);
+        String u=cl.savedUsername();
+        android.content.SharedPreferences p=prefs(c);
+        String t=p.getString(u,"");
+        if(t.isEmpty())send(cl,"tt_time","","",0);
+        else send(cl,"tt_pay",t,p.getString(u+".id",""),p.getLong(u+".ms",0));
     }
     TekkenAdCheck(Activity host,LinearLayout menu,NetplayOnlineClient client){
         a=host;cl=client;user=client.savedUsername();current=new java.lang.ref.WeakReference<>(this);
@@ -47,9 +70,9 @@ final class TekkenAdCheck {
         button.setOnClickListener(v->{
             if(busy)return;
             if(bonus<=0||prefs(a).contains(user)){sync(a,cl);return;}
-            busy=true;button.setEnabled(false);button.setText("دریافت مجوز…");
+            ticket="";boundId="";busy=true;button.setEnabled(false);button.setText("دریافت مجوز…");
             int wait=++serial;button.postDelayed(()->{if(alive(wait)&&busy)finish(wait,"سرور پاسخ نداد. دوباره تلاش کن.");},12000);
-            send(cl,"tt_ad","");
+            send(cl,"tt_ad","","",0);
         });
         sync(a,cl);
     }
@@ -57,32 +80,48 @@ final class TekkenAdCheck {
         if(!m.has("ttLeft"))return;
         String u=cl.savedUsername(),ack=m.optString("ttAck","");
         if(!ack.isEmpty()&&ack.equals(prefs(c).getString(u,""))){
-            prefs(c).edit().remove(u).apply();
+            prefs(c).edit().remove(u).remove(u+".id").remove(u+".ms").apply();
             android.widget.Toast.makeText(c,m.optString("ttMsg"),android.widget.Toast.LENGTH_LONG).show();
         }
         TekkenAdCheck v=current.get();
         if(v==null||!v.user.equals(u)||v.a.isDestroyed()||v.a.isFinishing())return;
         int left=m.optInt("ttLeft");
         v.label.setText(left<0?"زمان آنلاین نامحدود":"زمان آنلاین امروز  •  "+(left/60)+" دقیقه و "+(left%60)+" ثانیه"+"\nبازنشانی ساعت ۰۰:۰۰ به وقت ایران");
-        v.bonus=m.optInt("ttBonus");
+        boolean enabled=m.optBoolean("ttSDK");
+        v.bonus=enabled?m.optInt("ttBonus"):0;
+        v.button.removeCallbacks(v.tick);
+        if(m.optBoolean("ttPending"))
+            android.widget.Toast.makeText(c,m.optString("ttMsg"),android.widget.Toast.LENGTH_LONG).show();
+        if(!v.boundId.isEmpty()&&!v.ticket.isEmpty()&&v.ticket.equals(m.optString("ttBound",""))&&v.busy){
+            String response=v.boundId;v.boundId="";
+            v.show(++v.serial,response);return;
+        }
         String t=m.optString("ttTicket","");
-        if(!t.isEmpty()&&v.busy&&v.button.isAttachedToWindow()){
+        if(enabled&&!t.isEmpty()&&v.busy&&v.ticket.isEmpty()&&v.button.isAttachedToWindow()){
             v.ticket=t;v.start();return;
         }
-        if(m.optBoolean("ttDenied")){v.finish(v.serial,m.optString("ttMsg"));return;}
+        if(m.optBoolean("ttDenied")&&ack.isEmpty()&&v.busy){v.finish(v.serial,m.optString("ttMsg"));return;}
         if(!v.busy){
             boolean pending=prefs(c).contains(u);
-            v.button.setText(pending?"پیگیری پاداش":v.bonus>0?"تماشای تبلیغ  •  +"+v.bonus+" دقیقه":"پاداش امروز در دسترس نیست");
+            if(!pending&&v.bonus>0&&m.optInt("ttWait")>0){
+                v.waitUntil=android.os.SystemClock.elapsedRealtime()+1000L*m.optInt("ttWait");
+                v.button.post(v.tick);return;
+            }
+            int remaining=m.optInt("ttRemaining");
+            if(enabled&&v.bonus>0)v.label.append("\nفرصت امروز • "+remaining+" ویدیو");
+            v.button.setText(pending?"پیگیری پاداش":v.bonus>0?"تماشای تبلیغ  •  +"+v.bonus+" دقیقه":enabled&&remaining==0?"سهمیهٔ امروز تمام شد":"پاداش موقتاً در دسترس نیست");
             v.button.setEnabled(pending||v.bonus>0);
         }
     }
-    boolean alive(int id){return serial==id&&!a.isFinishing()&&!a.isDestroyed();}
+    boolean alive(int id){return serial==id&&user.equals(cl.savedUsername())&&!a.isFinishing()&&!a.isDestroyed();}
     void finish(int id,String message){
         a.runOnUiThread(()->{
             if(!alive(id))return;
             serial++;
-            busy=false;button.setEnabled(true);button.setText("تازه‌سازی زمان");bonus=0;sync(a,cl);
-            if(message!=null)new AlertDialog.Builder(a).setTitle("زمان آنلاین تیکن ۳").setMessage(message).setPositiveButton("باشه",null).show();
+            busy=false;ticket="";boundId="";button.setEnabled(true);
+            button.setText(prefs(a).contains(user)?"پیگیری پاداش":"تازه‌سازی زمان");
+            bonus=0;if(button.isAttachedToWindow())send(cl,"tt_time","","",0);
+            if(message!=null)android.widget.Toast.makeText(a,message,android.widget.Toast.LENGTH_LONG).show();
         });
     }
     void start(){
@@ -117,26 +156,49 @@ final class TekkenAdCheck {
                         .setMessage("ویدیو را کامل ببین تا "+bonus+" دقیقه به زمان آنلاین امروزت اضافه شود.")
                         .setOnCancelListener(d->finish(ready,null))
                         .setNegativeButton("لغو",(d,i)->finish(ready,null))
-                        .setPositiveButton("تماشا",(d,i)->show(ready,model.getResponseId())).show();
+                        .setPositiveButton("تماشا",(d,i)->bind(ready,model.getResponseId())).show();
                     });
                 }
             });
         }catch(Exception|LinkageError e){finish(id,"خطای دریافت • "+e.getClass().getSimpleName());}
     }
-    void show(int id,String response){
+    void bind(int id,String response){
         if(!alive(id))return;
-        AtomicBoolean rewarded=new AtomicBoolean();final String claim=ticket;
+        if(response==null||response.isEmpty()||!cl.isAuthed()||cl.currentRoomState()!=null){
+            finish(id,"ویدیو قابل ثبت نیست؛ اتصال لابی را بررسی کن.");return;
+        }
+        boundId=response;
+        button.setText("ثبت ویدیو…");
+        button.postDelayed(()->finish(id,"سرور به درخواست ویدیو پاسخ نداد."),12000);
+        send(cl,"tt_bind",ticket,response,0);
+    }
+    void show(int id,String response){
+        if(!alive(id)||!button.isAttachedToWindow()||!cl.isAuthed()||cl.currentRoomState()!=null){
+            finish(id,null);return;
+        }
+        final AtomicBoolean rewarded=new AtomicBoolean();
+        final String claim=ticket;
         button.setText("بررسی پاداش…");
+        button.postDelayed(()->finish(id,null),300000);
         try{
             TapsellPlus.showRewardedVideoAd(a,response,new AdShowListener(){
-                public void onRewarded(TapsellPlusAdModel m){if(rewarded.compareAndSet(false,true)){
-                    prefs(a).edit().putString(user,claim).apply();
-                    if(user.equals(cl.savedUsername()))send(cl,"tt_pay",claim);
-                }}
-                public void onClosed(TapsellPlusAdModel m){
+                long opened=-1;
+                @Override public synchronized void onOpened(TapsellPlusAdModel m){
+                    if(opened>=0||!user.equals(cl.savedUsername()))return;
+                    opened=android.os.SystemClock.elapsedRealtime();
+                    send(cl,"tt_open",claim,response,0);
+                }
+                @Override public synchronized void onRewarded(TapsellPlusAdModel m){
+                    if(opened<0||!rewarded.compareAndSet(false,true))return;
+                    long ms=android.os.SystemClock.elapsedRealtime()-opened;
+                    prefs(a).edit().putString(user,claim).putString(user+".id",response)
+                        .putLong(user+".ms",ms).apply();
+                    if(user.equals(cl.savedUsername()))send(cl,"tt_pay",claim,response,ms);
+                }
+                @Override public void onClosed(TapsellPlusAdModel m){
                     button.postDelayed(()->finish(id,rewarded.get()?null:"ویدیو بسته شد و پیام پاداش دریافت نشد."),1200);
                 }
-                public void onError(TapsellPlusErrorModel e){finish(id,"نمایش تبلیغ ناموفق بود.");}
+                @Override public void onError(TapsellPlusErrorModel e){finish(id,"نمایش تبلیغ ناموفق بود.");}
             });
         }catch(Exception|LinkageError e){finish(id,"خطای نمایش • "+e.getClass().getSimpleName());}
     }
