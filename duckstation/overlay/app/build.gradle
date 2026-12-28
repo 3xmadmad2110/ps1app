@@ -49,11 +49,12 @@ android {
     // version of Android"). Target 35 clears that check. The build itself
     // still compiles against API 31 because AGP 4.2.1's D8 cannot read the
     // API 35 android.jar; targetSdk is taken from the merged manifest.
-    compileSdkVersion 31
+    compileSdkVersion 33
     buildToolsVersion "30.0.3"
 
     defaultConfig {
         applicationId finalPackage
+        resValue 'string','tekken_tapsell_zone','6b320a0d355b8a39b6140006'
         minSdkVersion 23
         targetSdkVersion 35
         versionCode gameVersionCode
@@ -148,5 +149,6 @@ dependencies {
     implementation "androidx.viewpager2:viewpager2:1.0.0"
     // ZXing core for QR code generation (netplay invite)
     implementation 'com.google.zxing:core:3.5.3'
+    implementation 'ir.tapsell.plus:tapsell-plus-sdk-android:2.3.3'
 
 }
