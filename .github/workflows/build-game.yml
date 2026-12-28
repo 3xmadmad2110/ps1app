@@ -234,20 +234,24 @@ jobs:
 
       - name: Build standalone DuckStation game APK
         env:
-          FCM_CONFIG: ${{ secrets.TEKKEN_FIREBASE_447 }}
-          TEKKEN_TAPSELL_APP_KEY: ${{ secrets.TEKKEN_TAPSELL_APP_KEY }}
+          FCM_CONFIG: ${{ inputs.slug == 'tekken_3' && secrets.TEKKEN_FIREBASE_447 || '' }}
+          TEKKEN_TAPSELL_APP_KEY: ${{ inputs.slug == 'tekken_3' && secrets.TEKKEN_TAPSELL_APP_KEY || '' }}
         working-directory: ${{ env.SOURCE_DIR }}/android
         run: |
           set -euo pipefail
-          test -n "$TEKKEN_TAPSELL_APP_KEY"
-          test "$GAME_SLUG" = tekken_3
-          test "$PACKAGE_SUFFIX" = tekken_3
-          test "$APP_VERSION_NAME" = 4.47
-          test "$RELEASE_TAG" = ps1-tekken_3-v1
+          [[ "$GAME_SLUG" =~ ^[a-z0-9_]+$ ]]
+          test "$PACKAGE_SUFFIX" = "$GAME_SLUG"
+          test "$APP_VERSION_NAME" = 4.48
+          test "$RELEASE_TAG" = "ps1-$GAME_SLUG-v1"
           test -s release.jks
-          test -n "$FCM_CONFIG"
-          umask 077
-          printf '%s' "$FCM_CONFIG" | base64 -d > app/google-services.json
+          if [ "$GAME_SLUG" = tekken_3 ]; then
+            test -n "$TEKKEN_TAPSELL_APP_KEY"
+            test -n "$FCM_CONFIG"
+            printf '%s' "$FCM_CONFIG" | base64 -d > app/google-services.json
+          else
+            unset TEKKEN_TAPSELL_APP_KEY
+            rm -f app/src/main/assets/tekken-ads.json
+          fi
           unset FCM_CONFIG
           chmod +x ./gradlew
           DATA_URL="${{ inputs.data_download_url }}"
@@ -273,6 +277,11 @@ jobs:
 
           python3 - <<'PY'
           import glob, os, zipfile, json
+          if os.environ["GAME_SLUG"] != "tekken_3":
+              with zipfile.ZipFile(glob.glob("app/build/outputs/apk/release/*.apk")[0]) as apk:
+                  assert "assets/tekken-ads.json" not in apk.namelist()
+                  assert "Push447".encode("utf-16le") not in apk.read("AndroidManifest.xml")
+              raise SystemExit(0)
           key = os.environ["TEKKEN_TAPSELL_APP_KEY"]
           with zipfile.ZipFile(glob.glob("app/build/outputs/apk/release/*.apk")[0]) as apk:
               assert "assets/tekken-ads.json" in apk.namelist()

@@ -62,14 +62,14 @@ android {
         def zones = new groovy.json.JsonSlurper().parse(file('tekken-zones.json'))
         def placements = ['tekken_reward_online', 'tekken_interstitial', 'tekken_banner_home',
                           'tekken_banner_download', 'tekken_native_lobby', 'tekken_native_video', 'tekken_preroll']
-        if (finalPackage != 'com.farsipsx.ps1app.tekken_3' || zones.keySet() != placements.toSet() ||
+        if (zones.keySet() != placements.toSet() ||
                 zones.values().toSet().size() != placements.size() ||
                 placements.any { !(zones[it] instanceof String) || !(zones[it] ==~ /[a-f0-9]{24}/) }) {
             throw new GradleException('Invalid Tekken 3 Tapsell placement configuration')
         }
         placements.each { placement ->
             def resource = placement == 'tekken_reward_online' ? 'tekken_tapsell_zone' : placement
-            resValue 'string', resource, zones[placement].toString()
+            resValue 'string', resource, (finalPackage == 'com.farsipsx.ps1app.tekken_3' ? zones[placement].toString() : '')
         }
         minSdkVersion 23
         targetSdkVersion 35
