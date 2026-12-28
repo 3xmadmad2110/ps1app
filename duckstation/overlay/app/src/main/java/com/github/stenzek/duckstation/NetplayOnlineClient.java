@@ -374,7 +374,7 @@ public final class NetplayOnlineClient {
 
     final TekkenFriends social;
     public void logout() {
-        if(social!=null){social.reset();mFriends=null;}
+        if(social!=null){social.plus.emit("sx_unbind","device",social.db.getString("push_device",""));social.reset();mFriends=null;}
         prefs().edit().remove("token").remove("username").remove("display")
                 .remove("pw_b64").apply();
     }
@@ -501,7 +501,7 @@ public final class NetplayOnlineClient {
                 String tk = token();
                 if (!tk.isEmpty()) {
                     writer.write(new JSONObject().put("op", "resume").put("ver", PROTO_VER)
-                            .put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx)).put("token", tk).toString());
+                            .put("social",social==null?"":"447").put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx)).put("token", tk).toString());
                     writer.newLine();
                     writer.flush();
                 }
@@ -616,7 +616,7 @@ public final class NetplayOnlineClient {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "register");
-            o.put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx));
+            o.put("social",social==null?"":"447").put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx));
             o.put("ver", PROTO_VER);
             o.put("username", username);
             o.put("display", display);
@@ -632,7 +632,7 @@ public final class NetplayOnlineClient {
         try {
             JSONObject o = new JSONObject();
             o.put("op", "login");
-            o.put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx));
+            o.put("social",social==null?"":"447").put("protocol","pad4").put("catalog_id", GameCatalog.id(mCtx));
             o.put("ver", PROTO_VER);
             o.put("username", username);
             o.put("password", password);
@@ -954,6 +954,7 @@ public final class NetplayOnlineClient {
             Listener l = mListener;
             if(social!=null){
                 social.event(op,m);
+                if(op.startsWith("sx_")){social.plus.event(op,m);return;}
                 if(op.equals("room_state"))social.remember(m);
                 if(l!=null && (op.equals("dm_sent")||op.equals("invite_sent")))l.socialAck(op,m);
             }
@@ -986,6 +987,7 @@ public final class NetplayOnlineClient {
                     String dp = m.optString("display", "");
                     prefs().edit().putString("token", tk).putString("username", un)
                             .putString("display", dp).apply();
+                    if(social!=null)social.plus.auth(m);
                     if (l != null)
                         l.onAuthOk(tk, un, dp);
                     friendsList();
@@ -1162,7 +1164,7 @@ public final class NetplayOnlineClient {
                         if (fr == null || !un.equals(fr.optString("username"))) continue;
                         // The server omits room fields after a friend leaves.
                         try {
-                            for (String key : new String[]{"state", "game", "code", "priv", "started"})
+                            for (String key : new String[]{"state", "game", "code", "priv", "started","avatar","bio","vip","games","catalog","seen","count","cap","can_notify","mode"})
                                 fr.put(key, pr.opt(key));
                         } catch (org.json.JSONException invalidPresence) {
                             break;

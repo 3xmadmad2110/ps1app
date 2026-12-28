@@ -1165,11 +1165,23 @@ final class NetplayFlowPanels {
         txt.setPadding(NetplayUiKit.dpI(c, 4), NetplayUiKit.dpI(c, 2), NetplayUiKit.dpI(c, 4), 0);
         bubble.addView(txt);
         if(dm && f.client().social!=null){
-            String stamp=android.text.format.DateFormat.format("HH:mm",msg.optLong("ts")*1000L).toString();
-            bubble.addView(NetplayUiKit.label(c,stamp+(me?(msg.optBoolean("offline")?" • در صف تحویل":" • ارسال شد"):""),10,NetplayUiKit.T.txt2,"Regular"));
+            bubble.setTag(text);
+            bubble.setOnLongClickListener(v->{
+                android.content.ClipboardManager cm=(android.content.ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("پیام",text));
+                f.toast("پیام کپی شد");return true;
+            });
+            long time=msg.optLong("ts");
+            if(time<100000000000L)time*=1000;
+            String stamp=time<=0?"":android.text.format.DateFormat.format(android.text.format.DateUtils.isToday(time)?"HH:mm":"MM/dd  HH:mm",time).toString();
+            bubble.addView(NetplayUiKit.label(c,stamp+(me?(msg.optBoolean("read")?" • خوانده شد":msg.optBoolean("delivered")?" • تحویل شد":msg.optBoolean("offline")?" • در صف تحویل":" • ارسال شد"):""),10,NetplayUiKit.T.txt2,"Regular"));
         }
 
-        if (scroll != null) {
+        if(dm&&f.client().social!=null){
+            f.client().social.pro.bubble(f,msg,bubble,txt,me);
+            if(list.isShown()&&!me){bubble.setAlpha(0f);bubble.setTranslationY(mp);bubble.animate().alpha(1f).translationY(0).setDuration(170).start();}
+        }
+        if (scroll != null && (!dm || me || !scroll.canScrollVertically(1))) {
             scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
         }
     }
@@ -1295,7 +1307,24 @@ final class NetplayFlowPanels {
         TekkenFriends h=f.client().social;
         if(h!=null){
             p.setPadding(pad/2,0,pad/2,pad/2);
-            et.setHint("جستجو یا افزودن با نام کاربری");
+            p.removeView(fs);
+            android.widget.FrameLayout floatBox=new android.widget.FrameLayout(c);
+            floatBox.addView(fs,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            fs.setPadding(0,0,0,NetplayUiKit.dpI(c,62));fs.setClipToPadding(false);
+            addRow.removeView(add);
+            int size=NetplayUiKit.dpI(c,50);
+            android.widget.FrameLayout.LayoutParams fab=new android.widget.FrameLayout.LayoutParams(size,size,Gravity.BOTTOM|Gravity.END);
+            fab.setMargins(10,6,10,8);
+            add.setGravity(Gravity.CENTER);add.setPadding(0,0,0,0);add.setTextSize(25);add.setTextColor(android.graphics.Color.WHITE);
+            add.setBackground(h.pro.bg(0xff6863fb,0xff07a7ce,50));add.setElevation(NetplayUiKit.dpI(c,7));
+            add.setContentDescription("افزودن دوست");
+            add.setOnClickListener(v->{
+                EditText username=NetplayUiKit.input(c,"نام کاربری دوست",false);username.setText(et.getText());
+                new android.app.AlertDialog.Builder(c).setTitle("درخواست دوستی").setView(username).setNegativeButton("انصراف",null)
+                  .setPositiveButton("ارسال",(d,i)->{f.doFriendAdd(username.getText().toString());et.setText("");}).show();
+            });
+            floatBox.addView(add,fab);p.addView(floatBox,fsl);
+            et.setHint("جستجو در دوستان و درخواست‌ها");
             et.setText(h.query);
             et.addTextChangedListener(new android.text.TextWatcher(){
                 public void beforeTextChanged(CharSequence a,int b,int x,int y){}
@@ -1363,7 +1392,7 @@ final class NetplayFlowPanels {
         int pad = NetplayUiKit.dpI(c, 12);
         card.setPadding(pad, pad, pad, pad);
 
-        LinearLayout av = NetplayUiKit.avatar(c, disp.isEmpty() ? "؟" : disp.substring(0, 1), NetplayUiKit.colorFor(un),
+        LinearLayout av = NetplayUiKit.avatar(c, disp.isEmpty() ? "؟" : disp.substring(0,disp.offsetByCodePoints(0,1)), NetplayUiKit.colorFor(un),
                 NetplayUiKit.shade(NetplayUiKit.colorFor(un), 0.72f));
         LinearLayout.LayoutParams avp = lp(NetplayUiKit.dpI(c, 40), NetplayUiKit.dpI(c, 40));
         avp.setMarginEnd(NetplayUiKit.dpI(c, 12));
@@ -1402,19 +1431,32 @@ final class NetplayFlowPanels {
         TekkenFriends h=f.client().social;
         if(h!=null){
             int n=h.number("new:"+un);
-            card.setOnClickListener(v->h.profile(f,fr));
+            card.setBackground(h.pro.bg(0xff1a2841,0xff182336,17));
+            ((TextView)col.getChildAt(0)).setTextColor(0xfff0f5ff);
+            stateView.setTextColor(Pro447.color(fr));
+            if(n>0){TextView badge=h.pro.label(c,String.valueOf(n),11,0xffffffff);badge.setBackground(h.pro.bg(0xffed345c,0xffc8294b,18));card.addView(badge,lp(h.pro.d(27),h.pro.d(27)));}
+            if(h.plus.enabled){
+                ((TextView)col.getChildAt(0)).setText(Social447.label(fr));
+                stateView.setText(Social447.detail(fr));
+                meta.setOrientation(LinearLayout.VERTICAL);
+            }
+            card.setOnClickListener(v->{if(h.page.equals("پیام‌ها"))h.open(f,fr);else h.profile(f,fr);});
+            av.setOnClickListener(v->h.profile(f,fr));
+            if(h.flag("mute:"+un))stateView.append(" • بی‌صدا");
             card.setPadding(pad/2,pad,pad/2,pad);
+            if(h.flag("pin:"+un))((TextView)col.getChildAt(0)).append("  📌");
             if(h.flag("fav:"+un))((TextView)col.getChildAt(0)).append("  ★");
             JSONArray a=h.list("dm:"+un);
             JSONObject last=a.optJSONObject(a.length()-1);
-            if(last!=null){
-                TextView preview=NetplayUiKit.label(c,last.optString("text"),12,NetplayUiKit.T.txt2,"Regular");
+            String draft=h.drafts.get(h.key("draft:"+un));
+            if(last!=null || draft!=null){
+                TextView preview=NetplayUiKit.label(c,draft!=null?"پیش‌نویس • "+draft:(un.equals(last.optString("from_user"))?"":"شما • ")+last.optString("text"),12,NetplayUiKit.T.txt2,"Regular");
                 preview.setSingleLine(); preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 col.addView(preview);
             }
-            card.addView(NetplayUiKit.button(c,n>0?"پیام "+n:"پیام",n>0?NetplayUiKit.BTN_ACCENT:NetplayUiKit.BTN_GHOST,v->h.open(f,fr)),lp(-2,-2));
-            if(!TekkenFriends.status(fr).equals("آفلاین"))
-                card.addView(NetplayUiKit.button(c,f.mRoomState==null&&fr.has("code")?"ورود":"دعوت",NetplayUiKit.BTN_ACCENT,v->h.invite(f,fr)),lp(-2,-2));
+            card.addView(NetplayUiKit.button(c,"پیام",n>0?NetplayUiKit.BTN_ACCENT:NetplayUiKit.BTN_GHOST,v->h.open(f,fr)),lp(-2,-2));
+            if(fr.optBoolean("can_notify")||!TekkenFriends.status(fr).equals("آفلاین"))
+                card.addView(NetplayUiKit.button(c,Social447.other(fr)?"بازی دوست":f.mRoomState==null&&fr.has("code")?"ورود":"دعوت",NetplayUiKit.BTN_ACCENT,v->h.invite(f,fr)),lp(-2,-2));
             return card;
         }
         // actions: DM, remove
@@ -1579,13 +1621,14 @@ final class NetplayFlowPanels {
             if (!text.isEmpty()) {
                 if(f.client().social!=null){
                     if(!f.client().social.send(f.mDmWith,text)){f.toast("اتصال و طول پیام را بررسی کن یا منتظر تأیید پیام قبلی بمان");return;}
-                }else f.client().dm(f.mDmWith, text);
-                input.setText("");
+                }else {f.client().dm(f.mDmWith, text);input.setText("");}
             }
         });
         if(f.client().social!=null){
+            f.client().social.chatTools(f,p,input);
+            if(f.client().social.plus.enabled)f.client().social.pro.chat(f,p,inputRow);
             p.setPadding(pad/2,0,pad/2,pad/2);
-            inputRow.addView(NetplayUiKit.button(c,f.mRoomState==null&&f.client().social.peer(f.mDmWith)!=null&&f.client().social.peer(f.mDmWith).has("code")?"ورود":"دعوت",NetplayUiKit.BTN_GHOST,v->{
+            inputRow.addView(NetplayUiKit.button(c,f.client().social.peer(f.mDmWith)!=null&&Social447.other(f.client().social.peer(f.mDmWith))?"بازی دوست":f.mRoomState==null&&f.client().social.peer(f.mDmWith)!=null&&f.client().social.peer(f.mDmWith).has("code")?"ورود":"دعوت",NetplayUiKit.BTN_GHOST,v->{
                 JSONObject peer=f.client().social.peer(f.mDmWith);
                 if(peer!=null)f.client().social.invite(f,peer);else f.toast("دوستت در فهرست نیست");
             }),lp(-2,-2));

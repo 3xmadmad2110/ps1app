@@ -132,7 +132,12 @@ public class SplashActivity extends Activity {
         if(!InternetGuard.ready(this)){pendingLaunch=false;ad=null;connect();return;}
         launched = true;
         handler.removeCallbacks(launchRunnable);
-        startActivity(new Intent(this, GameLauncherActivity.class));
+        Intent dest=new Intent(this,GameLauncherActivity.class);
+        android.net.Uri link=getIntent().getData();
+        if(link!=null&&"farsipsx".equals(link.getScheme())&&"friend".equals(link.getHost())&&link.getLastPathSegment()!=null&&link.getLastPathSegment().matches("[A-Za-z0-9_]{2,40}")){
+            dest.setAction("ps1.social").putExtra("kind","profile").putExtra("peer",link.getLastPathSegment());
+        }
+        startActivity(dest);
         overridePendingTransition(0, 0);
         finish();
     }

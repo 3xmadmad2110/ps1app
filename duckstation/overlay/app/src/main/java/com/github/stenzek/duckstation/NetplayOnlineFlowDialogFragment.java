@@ -343,6 +343,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onFriends(JSONObject data) {
             if (!isAdded() || data == null) return;
+            if(routeKind!=null)openRoute();
             if (mScreen == Screen.FRIENDS && mFriendsList != null)
                 NetplayFlowPanels.renderFriends(NetplayOnlineFlowDialogFragment.this, data);
             if (data.has("incoming")) {
@@ -375,7 +376,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void socialAck(String op,JSONObject m){
             if(!isAdded())return;
-            if(op.equals("invite_sent")){toast("دعوت برای "+m.optString("to")+" ارسال شد");return;}
+            if(op.equals("invite_sent")){toast(m.optBoolean("queued")?"دعوت در صف ارسال اعلان قرار گرفت":"دعوت برای "+m.optString("to")+" ارسال شد");return;}
+            if(!client().social.acknowledged)return;
             if(mScreen==Screen.DM && mDmWith.equals(m.optString("to"))){
                 JSONArray a=client().social.list("dm:"+mDmWith);
                 JSONObject last=a.optJSONObject(a.length()-1);
@@ -389,7 +391,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 String u=msg.optString("from_user");
                 if(mScreen==Screen.DM && u.equals(mDmWith))NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this,msg);
                 else{
-                    if(!hub.flag("mute:"+u))toast("پیام جدید از "+msg.optString("from",u));
+                    if(!hub.pro.quiet()&&!hub.flag("silence-chat:"+u)&&!hub.flag("mute:"+u))toast("پیام جدید از "+msg.optString("from",u));
                     hub.refresh(NetplayOnlineFlowDialogFragment.this);
                     if(mScreen==Screen.BROWSER && socialButton!=null)socialButton.setText(fIncomingLabel());
                 }
@@ -407,7 +409,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void onRoomInvite(JSONObject inv) {
             if (!isAdded()) return;
-            if(client().social!=null){client().social.prompt(NetplayOnlineFlowDialogFragment.this,inv);return;}
+            if(client().social!=null){if(client().social.invitation==inv&&!client().social.pro.quiet()&&!client().social.flag("silence-invite:"+inv.optString("from")))client().social.prompt(NetplayOnlineFlowDialogFragment.this,inv);return;}
             mSoundManager.playUserJoined();
             NetplayFlowPanels.joinPrompt(NetplayOnlineFlowDialogFragment.this, inv);
         }
@@ -580,6 +582,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         client().setListener(mListener);
         loadRememberMe();
         showScreen(Screen.GATEWAY);
+        if(routeKind!=null)mUi.post(this::openRoute);
         // PS1App: coming back from a game into a still-running room -> land
         // directly on the room screen (no fresh room_state will arrive, the
         // client connection never dropped)
@@ -714,21 +717,44 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     /** (Re)builds the current screen's panel. Never touches the nav stack. */
     TextView socialButton;
+    String routeKind,routePeer,routeAccount;
+    void openRoute(){
+        if(routeKind==null||routePeer==null||client().social==null||!isAdded())return;
+        if(!client().isAuthed()){resetTo(Screen.LOGIN);client().connect();return;}
+        if(!"profile".equals(routeKind)&&!client().savedUsername().equals(routeAccount)){routeKind=null;return;}
+        if(client().lastFriends()==null){client().friendsList();return;}
+        String kind=routeKind;routeKind=null;
+        TekkenFriends h=client().social;
+        h.query="";h.filter="همه";h.page="friend".equals(kind)?"درخواست‌ها":"دوستان";
+        goFriends(Screen.BROWSER);
+        JSONObject user=h.peer(routePeer);
+        if("profile".equals(kind)){
+            if(user!=null)h.profile(this,user);
+            else if(!routePeer.equals(client().savedUsername()))new android.app.AlertDialog.Builder(requireContext()).setMessage("درخواست دوستی برای @"+routePeer+" فرستاده شود؟").setNegativeButton("انصراف",null).setPositiveButton("ارسال",(d,i)->doFriendAdd(routePeer)).show();
+            return;
+        }
+        if("chat".equals(kind)&&user!=null)h.open(this,user);
+        if("invite".equals(kind)&&user!=null){
+            if(h.invitation!=null&&routePeer.equals(h.invitation.optString("from")))h.prompt(this,h.invitation);
+            else if(user.has("code"))client().joinFriend(routePeer);
+            else toast("دعوت دیگر در دسترس نیست");
+        }
+    }
     String inviteAfterCreate;
     @Override public void onResume(){
         super.onResume();
         TekkenFriends h=client().social;
-        if(h!=null){h.visible=true;if(mScreen==Screen.DM)h.read(mDmWith);if(h.invitation!=null)h.prompt(this,h.invitation);}
+        if(h!=null){h.visible=true;if(mScreen==Screen.DM)h.read(mDmWith);if(h.invitation!=null&&!h.pro.quiet()&&!h.flag("silence-invite:"+h.invitation.optString("from")))h.prompt(this,h.invitation);}
     }
     @Override public void onPause(){
         TekkenFriends h=client().social;
-        if(h!=null)h.visible=false;
+        if(h!=null){h.visible=false;h.pro.stop(false);h.pro.stopPlayer();}
         super.onPause();
     }
     void renderScreen(Screen s) {
         socialButton=null;
         if(s!=Screen.CREATE)inviteAfterCreate=null;
-        if(client().social!=null)client().social.reading="";
+        if(client().social!=null){client().social.pro.leave();client().social.reading="";}
         mScreen = s;
         stopPollers();
         closeDrawer();
@@ -1129,6 +1155,10 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     void doFriendAdd(String username) {
         String u = username.trim();
+        if(client().social!=null){
+            u=u.replaceFirst("^@","").toLowerCase(java.util.Locale.ROOT);
+            if(client().social.peer(u)!=null){toast("این کاربر در فهرست دوستانت هست");return;}
+        }
         if (u.isEmpty()) {
             toast("یوزرنیم را وارد کن");
             return;

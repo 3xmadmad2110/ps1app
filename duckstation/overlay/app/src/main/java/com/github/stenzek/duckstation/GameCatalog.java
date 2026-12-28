@@ -23,6 +23,12 @@ final class GameCatalog {
     private TextView currentTitle;
     private JSONObject latest;
     private String[][] shown;
+    private static volatile String[][] socialRows=games;
+    static String[] socialGame(String slug){
+        for(String[] r:socialRows)if(r.length>=3&&slug.equals(r[0]))return r;
+        for(String[] r:games)if(slug.equals(r[0]))return r;
+        return new String[]{slug,slug,"https://cafebazaar.ir/app/com.farsipsx.ps1app."+slug};
+    }
     private final Map<String,ImageView> covers=new HashMap<>();
     private final Map<String,TextView> stats=new LinkedHashMap<>();
     private final TextView total;
@@ -128,7 +134,7 @@ final class GameCatalog {
     void apply(String[][] rows){
         String current=id(c);
         if(!Arrays.deepEquals(rows,shown)){
-            shown=rows;
+            shown=rows;socialRows=rows;
             others.removeAllViews();
             stats.keySet().retainAll(Collections.singleton(current));
             covers.keySet().retainAll(Collections.singleton(current));

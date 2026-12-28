@@ -2490,6 +2490,26 @@ public class GameLauncherActivity extends AppCompatActivity {
         });
     }
 
+    @Override protected void onNewIntent(Intent i){
+        super.onNewIntent(i);setIntent(i);openSocialAlert();
+    }
+    private void openSocialAlert(){
+        Intent i=getIntent();
+        if(i==null||!"ps1.social".equals(i.getAction())||!TekkenFriends.active(this)
+            ||pendingUpdateForced()||!InternetGuard.ready(this)||getSupportFragmentManager().isStateSaved())return;
+        NetplayOnlineClient cl=NetplayOnlineClient.get(this);
+        if(!"profile".equals(i.getStringExtra("kind"))&&!cl.savedUsername().equals(i.getStringExtra("account")))return;
+        if(cl.currentRoomState()!=null)return;
+        i.setAction(null);
+        NetplayOnlineFlowDialogFragment flow=(NetplayOnlineFlowDialogFragment)getSupportFragmentManager().findFragmentByTag("NetplayFlow");
+        boolean fresh=flow==null;
+        if(fresh){
+            flow=new NetplayOnlineFlowDialogFragment();
+            Bundle b=new Bundle();b.putString("game",BuildConfig.GAME_NAME);flow.setArguments(b);
+        }
+        flow.routeKind=i.getStringExtra("kind");flow.routePeer=i.getStringExtra("peer");flow.routeAccount=cl.savedUsername();
+        if(fresh)flow.show(getSupportFragmentManager(),"NetplayFlow");else flow.openRoute();
+    }
     private void setupNetplayButton() {
         try {
             final Button netBtn = findViewById(R.id.ps1_btn_netplay);
@@ -2650,6 +2670,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
         if(!focused){clearPlacements();return;}
+        openSocialAlert();
         if(homeAd==null)return;
         if(pendingOffline){continueOffline();return;}
         if(offlineAd!=null)return;

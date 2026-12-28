@@ -234,6 +234,7 @@ jobs:
 
       - name: Build standalone DuckStation game APK
         env:
+          FCM_CONFIG: ${{ secrets.TEKKEN_FIREBASE_447 }}
           TEKKEN_TAPSELL_APP_KEY: ${{ secrets.TEKKEN_TAPSELL_APP_KEY }}
         working-directory: ${{ env.SOURCE_DIR }}/android
         run: |
@@ -241,9 +242,13 @@ jobs:
           test -n "$TEKKEN_TAPSELL_APP_KEY"
           test "$GAME_SLUG" = tekken_3
           test "$PACKAGE_SUFFIX" = tekken_3
-          test "$APP_VERSION_NAME" = 4.46
+          test "$APP_VERSION_NAME" = 4.47
           test "$RELEASE_TAG" = ps1-tekken_3-v1
           test -s release.jks
+          test -n "$FCM_CONFIG"
+          umask 077
+          printf '%s' "$FCM_CONFIG" | base64 -d > app/google-services.json
+          unset FCM_CONFIG
           chmod +x ./gradlew
           DATA_URL="${{ inputs.data_download_url }}"
           if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi
@@ -272,6 +277,11 @@ jobs:
           with zipfile.ZipFile(glob.glob("app/build/outputs/apk/release/*.apk")[0]) as apk:
               assert "assets/tekken-ads.json" in apk.namelist()
               data = apk.read("resources.arsc")
+              fb = json.load(open('app/google-services.json'))
+              assert fb['project_info']['project_id']=='farsipsx'
+              assert any(fb['client'][0]['client_info']['mobilesdk_app_id'].encode(enc) in data for enc in ('utf8','utf-16le'))
+              assert 'Push447'.encode('utf-16le') in apk.read('AndroidManifest.xml')
+              assert any(b'Pro447' in apk.read(n) for n in apk.namelist() if n.endswith('.dex'))
               for value in [key, *json.load(open('app/tekken-zones.json')).values()]:
                   if not any(value.encode(enc) in data for enc in ("utf8","utf-16le")):
                       raise SystemExit("Missing Tapsell configuration in APK")
