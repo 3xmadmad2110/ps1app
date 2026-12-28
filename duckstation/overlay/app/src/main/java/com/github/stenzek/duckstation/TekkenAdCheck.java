@@ -13,25 +13,76 @@ final class TekkenAdCheck {
     final Button button;
     int serial;
     static volatile boolean initialized;
-    TekkenAdCheck(Activity host, LinearLayout menu){
-        a=host;
-        button=new Button(a);
-        button.setTextColor(0xff171c29);
-        button.setBackgroundColor(0xffffc74c);
-        button.setText("تست تبلیغ جایزه‌دار");
-        menu.addView(button,1,new LinearLayout.LayoutParams(-1,-2));
-        button.setOnClickListener(v->start());
-        // Remove the obsolete user-supplied value from the 4.40 test build.
-        a.getSharedPreferences("adtest",0).edit().remove("app").apply();
+    static java.lang.ref.WeakReference<TekkenAdCheck> current=new java.lang.ref.WeakReference<>(null);
+    final NetplayOnlineClient cl;
+    final android.widget.TextView label;
+    final String user;
+    String ticket="";
+    boolean busy;
+    int bonus;
+    static void attach(android.content.Context c,LinearLayout menu,NetplayOnlineClient client){
+        while(c instanceof android.content.ContextWrapper&&!(c instanceof Activity))c=((android.content.ContextWrapper)c).getBaseContext();
+        if(c instanceof Activity)new TekkenAdCheck((Activity)c,menu,client);
+    }
+    static void send(NetplayOnlineClient cl,String op,String t){
+        try{cl.send(new org.json.JSONObject().put("op",op).put("ticket",t));}catch(org.json.JSONException ignored){}
+    }
+    static android.content.SharedPreferences prefs(android.content.Context c){return c.getSharedPreferences("tekkenTime",0);}
+    static void sync(android.content.Context c,NetplayOnlineClient cl){
+        String t=prefs(c).getString(cl.savedUsername(),"");
+        send(cl,t.isEmpty()?"tt_time":"tt_pay",t);
+    }
+    TekkenAdCheck(Activity host,LinearLayout menu,NetplayOnlineClient client){
+        a=host;cl=client;user=client.savedUsername();current=new java.lang.ref.WeakReference<>(this);
+        int pad=(int)(12*a.getResources().getDisplayMetrics().density);
+        LinearLayout box=new LinearLayout(a);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad,pad,pad,pad);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xff192640);bg.setCornerRadius(1.5f*pad);box.setBackground(bg);
+        label=new android.widget.TextView(a);label.setTextColor(0xfff1f5ff);label.setTextSize(15);
+        label.setGravity(17);label.setPadding(0,0,0,pad);label.setText("دریافت زمان آنلاین…");box.addView(label);
+        button=new Button(a);button.setTextColor(0xff171c29);button.setBackgroundColor(0xffffc74c);
+        button.setText("تازه‌سازی زمان");box.addView(button,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=pad;menu.addView(box,lp);
+        button.setOnClickListener(v->{
+            if(busy)return;
+            if(bonus<=0||prefs(a).contains(user)){sync(a,cl);return;}
+            busy=true;button.setEnabled(false);button.setText("دریافت مجوز…");
+            int wait=++serial;button.postDelayed(()->{if(alive(wait)&&busy)finish(wait,"سرور پاسخ نداد. دوباره تلاش کن.");},12000);
+            send(cl,"tt_ad","");
+        });
+        sync(a,cl);
+    }
+    static void receive(android.content.Context c,NetplayOnlineClient cl,org.json.JSONObject m){
+        if(!m.has("ttLeft"))return;
+        String u=cl.savedUsername(),ack=m.optString("ttAck","");
+        if(!ack.isEmpty()&&ack.equals(prefs(c).getString(u,""))){
+            prefs(c).edit().remove(u).apply();
+            android.widget.Toast.makeText(c,m.optString("ttMsg"),android.widget.Toast.LENGTH_LONG).show();
+        }
+        TekkenAdCheck v=current.get();
+        if(v==null||!v.user.equals(u)||v.a.isDestroyed()||v.a.isFinishing())return;
+        int left=m.optInt("ttLeft");
+        v.label.setText(left<0?"زمان آنلاین نامحدود":"زمان آنلاین امروز  •  "+(left/60)+" دقیقه و "+(left%60)+" ثانیه"+"\nبازنشانی ساعت ۰۰:۰۰ به وقت ایران");
+        v.bonus=m.optInt("ttBonus");
+        String t=m.optString("ttTicket","");
+        if(!t.isEmpty()&&v.busy&&v.button.isAttachedToWindow()){
+            v.ticket=t;v.start();return;
+        }
+        if(m.optBoolean("ttDenied")){v.finish(v.serial,m.optString("ttMsg"));return;}
+        if(!v.busy){
+            boolean pending=prefs(c).contains(u);
+            v.button.setText(pending?"پیگیری پاداش":v.bonus>0?"تماشای تبلیغ  •  +"+v.bonus+" دقیقه":"پاداش امروز در دسترس نیست");
+            v.button.setEnabled(pending||v.bonus>0);
+        }
     }
     boolean alive(int id){return serial==id&&!a.isFinishing()&&!a.isDestroyed();}
     void finish(int id,String message){
         a.runOnUiThread(()->{
             if(!alive(id))return;
             serial++;
-            button.setEnabled(true);
-            button.setText("تست تبلیغ جایزه‌دار");
-            if(message!=null)new AlertDialog.Builder(a).setTitle("آزمایش تپسل").setMessage(message).setPositiveButton("باشه",null).show();
+            busy=false;button.setEnabled(true);button.setText("تازه‌سازی زمان");bonus=0;sync(a,cl);
+            if(message!=null)new AlertDialog.Builder(a).setTitle("زمان آنلاین تیکن ۳").setMessage(message).setPositiveButton("باشه",null).show();
         });
     }
     void start(){
@@ -60,10 +111,10 @@ final class TekkenAdCheck {
                 public void response(TapsellPlusAdModel model){
                     a.runOnUiThread(()->{
                         if(!alive(id))return;
-                        int ready=++serial;
+                        if(!button.isAttachedToWindow()||!a.hasWindowFocus()){finish(id,null);return;}int ready=++serial;
                         button.setText("ویدیو آماده است");
                         new AlertDialog.Builder(a).setTitle("ویدیوی جایزه‌دار آماده است")
-                        .setMessage("این تست فقط دریافت پیام پاداش را بررسی می‌کند. زمان بازی حسابت تغییر نمی‌کند.")
+                        .setMessage("ویدیو را کامل ببین تا "+bonus+" دقیقه به زمان آنلاین امروزت اضافه شود.")
                         .setOnCancelListener(d->finish(ready,null))
                         .setNegativeButton("لغو",(d,i)->finish(ready,null))
                         .setPositiveButton("تماشا",(d,i)->show(ready,model.getResponseId())).show();
@@ -74,13 +125,16 @@ final class TekkenAdCheck {
     }
     void show(int id,String response){
         if(!alive(id))return;
-        AtomicBoolean rewarded=new AtomicBoolean();
+        AtomicBoolean rewarded=new AtomicBoolean();final String claim=ticket;
         button.setText("بررسی پاداش…");
         try{
             TapsellPlus.showRewardedVideoAd(a,response,new AdShowListener(){
-                public void onRewarded(TapsellPlusAdModel m){rewarded.set(true);}
+                public void onRewarded(TapsellPlusAdModel m){if(rewarded.compareAndSet(false,true)){
+                    prefs(a).edit().putString(user,claim).apply();
+                    if(user.equals(cl.savedUsername()))send(cl,"tt_pay",claim);
+                }}
                 public void onClosed(TapsellPlusAdModel m){
-                    button.postDelayed(()->finish(id,rewarded.get()?"پاداش آزمایشی از تپسل دریافت شد.":"ویدیو بسته شد و پیام پاداش دریافت نشد."),1200);
+                    button.postDelayed(()->finish(id,rewarded.get()?null:"ویدیو بسته شد و پیام پاداش دریافت نشد."),1200);
                 }
                 public void onError(TapsellPlusErrorModel e){finish(id,"نمایش تبلیغ ناموفق بود.");}
             });

@@ -1030,7 +1030,11 @@ public final class NetplayOnlineClient {
                 case "pad_notice":
                     android.widget.Toast.makeText(mCtx,m.optString("msg"),android.widget.Toast.LENGTH_SHORT).show();
                     break;
+                case "tt_update":
+                    if(TekkenFriends.active(mCtx))TekkenAdCheck.receive(mCtx,this,m);
+                    break;
                 case "room_list":
+                    if(TekkenFriends.active(mCtx))TekkenAdCheck.receive(mCtx,this,m);
                     naturalPlayers=Math.max(1,Math.min(4,m.optInt("natural_players",2)));
                     if (l != null) {
                         boolean match=GameCatalog.id(mCtx).equals(m.optString("catalog_id"));

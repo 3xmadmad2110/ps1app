@@ -558,7 +558,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         verLp.bottomMargin = (int) (10 * getResources().getDisplayMetrics().density + 0.5f);
         drawerView.addView(verItem, 0, verLp);
-        if ("com.farsipsx.ps1app.tekken_3".equals(getPackageName())) new TekkenAdCheck(this,drawerView);
+        
         burgerButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

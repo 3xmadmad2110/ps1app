@@ -480,6 +480,7 @@ final class NetplayFlowPanels {
         searchRow.addView(clear, cl);
         p.addView(searchRow, marginTop(c, 12));
 
+        if(TekkenFriends.active(c)) TekkenAdCheck.attach(c,p,f.client());
         // create room button
         TextView create = NetplayUiKit.button(c, "＋  اتاق جدید", NetplayUiKit.BTN_ACCENT, v ->
                 f.showScreen(NetplayOnlineFlowDialogFragment.Screen.CREATE));
