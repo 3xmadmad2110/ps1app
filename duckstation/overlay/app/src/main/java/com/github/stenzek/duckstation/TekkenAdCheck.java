@@ -111,7 +111,7 @@ final class TekkenAdCheck {
                 public void response(TapsellPlusAdModel model){
                     a.runOnUiThread(()->{
                         if(!alive(id))return;
-                        if(!button.isAttachedToWindow()||!a.hasWindowFocus()){finish(id,null);return;}int ready=++serial;
+                        if(!button.isAttachedToWindow()||!button.hasWindowFocus()){finish(id,null);return;}int ready=++serial;
                         button.setText("ویدیو آماده است");
                         new AlertDialog.Builder(a).setTitle("ویدیوی جایزه‌دار آماده است")
                         .setMessage("ویدیو را کامل ببین تا "+bonus+" دقیقه به زمان آنلاین امروزت اضافه شود.")
