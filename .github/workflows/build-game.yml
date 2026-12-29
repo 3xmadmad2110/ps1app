@@ -241,7 +241,8 @@ jobs:
           set -euo pipefail
           [[ "$GAME_SLUG" =~ ^[a-z0-9_]+$ ]]
           test "$PACKAGE_SUFFIX" = "$GAME_SLUG"
-          test "$APP_VERSION_NAME" = 4.48
+          test "$APP_VERSION_NAME" = 4.49
+          test "$GAME_SLUG" = tekken_3
           test "$RELEASE_TAG" = "ps1-$GAME_SLUG-v1"
           test -s release.jks
           if [ "$GAME_SLUG" = tekken_3 ]; then
@@ -253,6 +254,9 @@ jobs:
             rm -f app/src/main/assets/tekken-ads.json
           fi
           unset FCM_CONFIG
+          mkdir -p app/libs
+          curl -fsSL --retry 3 'https://jitpack.io/com/github/cafebazaar/Poolakey/poolakey/2.3.0/poolakey-2.3.0.aar' -o app/libs/poolakey.aar
+          echo 'c2b146c0387c3f3724818202275e9da9cb686e70f6966b5bffd8c7354fa52dd0  app/libs/poolakey.aar' | sha256sum -c -
           chmod +x ./gradlew
           DATA_URL="${{ inputs.data_download_url }}"
           if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi

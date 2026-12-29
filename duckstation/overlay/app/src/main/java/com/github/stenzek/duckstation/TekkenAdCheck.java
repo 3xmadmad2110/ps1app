@@ -33,7 +33,7 @@ final class TekkenAdCheck {
             }
         }
     };
-    boolean busy,boxVip;
+    boolean busy,boxVip,paying; String order="";
     int bonus;
     static void attach(android.content.Context c,LinearLayout menu,NetplayOnlineClient client){
         while(c instanceof android.content.ContextWrapper&&!(c instanceof Activity))c=((android.content.ContextWrapper)c).getBaseContext();
@@ -87,6 +87,8 @@ final class TekkenAdCheck {
         TekkenAdCheck v=current.get();
         if(v==null||!v.user.equals(u)||v.a.isDestroyed()||v.a.isFinishing())return;
         v.boxVip=m.optBoolean("ttVip");
+        v.order=m.optString("test449","");
+        if(m.has("result449"))android.widget.Toast.makeText(c,m.optString("result449"),android.widget.Toast.LENGTH_LONG).show();
         int left=m.optInt("ttLeft");
         v.label.setText(left<0?"زمان آنلاین نامحدود":"زمان آنلاین امروز  •  "+(left/60)+" دقیقه و "+(left%60)+" ثانیه"+"\nبازنشانی ساعت ۰۰:۰۰ به وقت ایران");
         boolean enabled=m.optBoolean("ttSDK");
