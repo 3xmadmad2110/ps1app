@@ -33,7 +33,7 @@ final class TekkenAdCheck {
             }
         }
     };
-    boolean busy;
+    boolean busy,boxVip;
     int bonus;
     static void attach(android.content.Context c,LinearLayout menu,NetplayOnlineClient client){
         while(c instanceof android.content.ContextWrapper&&!(c instanceof Activity))c=((android.content.ContextWrapper)c).getBaseContext();
@@ -65,6 +65,7 @@ final class TekkenAdCheck {
         label.setGravity(17);label.setPadding(0,0,0,pad);label.setText("دریافت زمان آنلاین…");box.addView(label);
         button=new Button(a);button.setTextColor(0xff171c29);button.setBackgroundColor(0xffffc74c);
         button.setText("تازه‌سازی زمان");box.addView(button,new LinearLayout.LayoutParams(-1,-2));
+        Shop448.attach(a,box,this);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=pad;menu.addView(box,lp);
         button.setOnClickListener(v->{
             if(busy)return;
@@ -85,6 +86,7 @@ final class TekkenAdCheck {
         }
         TekkenAdCheck v=current.get();
         if(v==null||!v.user.equals(u)||v.a.isDestroyed()||v.a.isFinishing())return;
+        v.boxVip=m.optBoolean("ttVip");
         int left=m.optInt("ttLeft");
         v.label.setText(left<0?"زمان آنلاین نامحدود":"زمان آنلاین امروز  •  "+(left/60)+" دقیقه و "+(left%60)+" ثانیه"+"\nبازنشانی ساعت ۰۰:۰۰ به وقت ایران");
         boolean enabled=m.optBoolean("ttSDK");
