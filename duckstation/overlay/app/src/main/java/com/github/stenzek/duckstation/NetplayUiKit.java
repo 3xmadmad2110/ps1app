@@ -75,7 +75,7 @@ public final class NetplayUiKit {
     public static void reload(Context ctx) {
         SharedPreferences p = ctx.getSharedPreferences("NetplayUiKit", Context.MODE_PRIVATE);
         mode = p.getString("mode", "dark");
-        accent = p.getString("accent", "teal");
+        accent = p.getString("accent", "amber");
 
         // base mode
         if ("oled".equals(mode)) {
@@ -99,15 +99,15 @@ public final class NetplayUiKit {
             T.txt2 = 0xA3101828;
             T.txt3 = 0x6B101828;
         } else { // dark (midnight) — default
-            T.bg1 = 0xFF0B1020;
-            T.bg2 = 0xFF141B2E;
+            T.bg1 = 0xFF241E36;
+            T.bg2 = 0xFF121220;
             T.glass = 0x16FFFFFF;
             T.glass2 = 0x0BFFFFFF;
             T.stroke = 0x29FFFFFF;
             T.strokeSoft = 0x17FFFFFF;
             T.txt = 0xFFF3F6FB;
-            T.txt2 = 0x9EF3F6FB;
-            T.txt3 = 0x61F3F6FB;
+            T.txt2 = 0xFFBDB7D2;
+            T.txt3 = 0xFFABA4C2;
         }
         T.scrim = "light".equals(mode) ? 0xB32A3550 : 0xC4060B18;
 
@@ -116,8 +116,8 @@ public final class NetplayUiKit {
             T.acc1 = 0xFFA78BFA;
             T.acc2 = 0xFF6366F1;
         } else if ("amber".equals(accent)) {
-            T.acc1 = 0xFFFBBF24;
-            T.acc2 = 0xFFF97316;
+            T.acc1 = 0xFFFFB558;
+            T.acc2 = 0xFFFF846A;
         } else if ("rose".equals(accent)) {
             T.acc1 = 0xFFFB7185;
             T.acc2 = 0xFFE11D48;

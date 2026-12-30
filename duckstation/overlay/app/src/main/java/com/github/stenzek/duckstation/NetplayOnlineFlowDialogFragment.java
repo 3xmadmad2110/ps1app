@@ -65,6 +65,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     // friends / DM state
     Screen mFriendsFrom = Screen.GATEWAY;
+    boolean arcFriends450;
     int mAfterAuth = 0;
     int mIncomingCount = 0;
     int mLastBadgeShown = -1;
@@ -583,6 +584,15 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         loadRememberMe();
         showScreen(Screen.GATEWAY);
         if(routeKind!=null)mUi.post(this::openRoute);
+        else if(args!=null && args.getBoolean("arcRooms",false)){
+            arcFriends450=args.getBoolean("arcFriends",false);
+            client().connect();
+            if(client().isAuthed())enterPostAuth();
+            else{
+                showScreen(Screen.LOGIN);
+                if(!client().token().isEmpty())showLoading(true);
+            }
+        }
         // PS1App: coming back from a game into a still-running room -> land
         // directly on the room screen (no fresh room_state will arrive, the
         // client connection never dropped)
@@ -1033,6 +1043,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mLoginMode = 0;
         mFriendsFrom = Screen.GATEWAY;
         resetTo(Screen.BROWSER);
+        if(arcFriends450){arcFriends450=false;goFriends(Screen.BROWSER);}
     }
 
     void setStatusChip(boolean connected, String text) {

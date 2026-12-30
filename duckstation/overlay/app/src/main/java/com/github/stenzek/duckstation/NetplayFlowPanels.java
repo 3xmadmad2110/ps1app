@@ -116,7 +116,7 @@ final class NetplayFlowPanels {
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
 
-        TextView title = NetplayUiKit.label(c, "بازی مولتی‌پلیر", 22, NetplayUiKit.T.txt, "Bold");
+        TextView title = NetplayUiKit.label(c, "انتخاب نوع بازی", 22, NetplayUiKit.T.txt, "Bold");
         title.setGravity(Gravity.CENTER);
         p.addView(title, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -128,9 +128,9 @@ final class NetplayFlowPanels {
         p.addView(sub, sl);
 
         // Only two options: Online multiplayer and LAN/Hotspot
-        p.addView(gwCard(f, c, "🌐", "بازی چند نفره آنلاین", "اتاق‌های سرور، چت، تماشاگر", true),
+        p.addView(gwCard(f, c, "🌐", "بازی آنلاین", "اتاق‌های سرور، چت، تماشاگر", true),
                 marginTop(c, 24));
-        p.addView(gwCard(f, c, "📶", "بازی آنلاین با هات‌اسپت", "هات‌اسپات یا وای‌فای، بدون سرور", false),
+        p.addView(gwCard(f, c, "📶", "شبکهٔ محلی", "وای‌فای مشترک یا هات‌اسپات", false),
                 marginTop(c, 12));
 
         f.mCard.addView(p);

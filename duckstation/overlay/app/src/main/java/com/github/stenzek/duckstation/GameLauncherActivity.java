@@ -230,6 +230,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupLauncherButtons();
         setupNetplayButton();
         setupPadButton();
+        new Arcade450(this);
         setupUpdateUi();
         setupMenu();
         setupOverlays();
@@ -244,7 +245,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         loadStoreGames();
         setupSparks();
         setupAmbientAnimations();
-        setupCoverEffects();
+        coverFrame.setClipToOutline(true);
         startWordAnimations(footerWords);
         startWordAnimations(sheetWords);
         int graphicsMode = loadGraphicsSelection();
@@ -2421,7 +2422,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     private void continueOffline(){
         if(!pendingOffline || !hasWindowFocus() || isFinishing() || isDestroyed())return;
         pendingOffline=false;
-        playButton.setText(R.string.ps1_play);
+        playButton.setText("بازی آفلاین");
         playButton.setEnabled(playEnabled);
         if(!playEnabled || busy || launching || pendingUpdateForced() || TekkenPlacements.inRoom() || getSupportFragmentManager().findFragmentByTag("NetplayFlow")!=null)return;
         if(InternetGuard.ready(this))beginOffline();
