@@ -221,6 +221,13 @@ public class GameLauncherActivity extends AppCompatActivity {
         launchMain();
     }
     /** Interface setup is separate so a device-local unlock can enter without recreating the activity. */
+    private Arcade450 arcade451;
+    void arcData(){
+        if(busy||setupInProgress){showDownloadSheet();return;}
+        new android.app.AlertDialog.Builder(this).setTitle("دیتای بازی").setMessage(currentStatus)
+            .setPositiveButton("افزودن دستی",(dialog,which)->showManualSheet())
+            .setNegativeButton("بستن",null).show();
+    }
     private void launchMain() {
         setContentView(R.layout.activity_game_launcher);
         bindViews();
@@ -230,7 +237,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupLauncherButtons();
         setupNetplayButton();
         setupPadButton();
-        new Arcade450(this);
+        arcade451=new Arcade450(this);
         setupUpdateUi();
         setupMenu();
         setupOverlays();
@@ -243,10 +250,11 @@ public class GameLauncherActivity extends AppCompatActivity {
             refreshPlacement();
         }
         loadStoreGames();
-        setupSparks();
-        setupAmbientAnimations();
+        blob1.setVisibility(View.GONE);
+        blob2.setVisibility(View.GONE);
+        blob3.setVisibility(View.GONE);
         coverFrame.setClipToOutline(true);
-        startWordAnimations(footerWords);
+        // The Arcade navigation replaces the old animated footer.
         startWordAnimations(sheetWords);
         int graphicsMode = loadGraphicsSelection();
         applyGraphicsPreset(graphicsMode);
@@ -1891,7 +1899,13 @@ public class GameLauncherActivity extends AppCompatActivity {
         // Progress changes must not rescan the disc or BIOS directory.
         if (manualButton != null)
             manualButton.setVisibility(!playEnabled && !busy && !setupInProgress ? View.VISIBLE : View.GONE);
-        playButton.setVisibility(playEnabled ? View.VISIBLE : View.GONE);
+        if(arcade451!=null){
+            boolean preparing=!playEnabled&&!busy&&!downloadEnabled;
+            playButton.setText(preparing?"آماده‌سازی…":"بازی آفلاین");
+            playButton.setAlpha(preparing?0.65f:1f);
+            arcade451.data.setText(busy?"دریافت دیتا   "+toFa(String.valueOf(currentPercent))+"٪":playEnabled?"دیتای بازی   •   آماده":"دیتای بازی");
+        }
+        playButton.setVisibility(playEnabled||(!busy&&!downloadEnabled)?View.VISIBLE:View.GONE);
         playButton.setEnabled(playEnabled);
         dlgPause.setEnabled(pauseEnabled);
         dlgCancel.setEnabled(cancelEnabled);
@@ -2669,7 +2683,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     }
     @Override protected void onPause(){clearPlacements();super.onPause();}
     @Override public void onWindowFocusChanged(boolean focused){
-        super.onWindowFocusChanged(focused);
+        super.onWindowFocusChanged(focused);if(focused&&arcade451!=null)arcade451.refresh();
         if(!focused){clearPlacements();return;}
         openSocialAlert();
         if(homeAd==null)return;

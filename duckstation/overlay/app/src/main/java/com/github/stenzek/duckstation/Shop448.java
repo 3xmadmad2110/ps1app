@@ -18,7 +18,9 @@ final class Shop448 {
  static final String STORE="MIHNMA0GCSqGSIb3DQEBAQUAA4G7ADCBtwKBrwClKHFvqATB50aUczze45x31Tk6SJtoqEuqlFYn+fv5RAZwftXoPS8fgth3EYMJsGUR1e3LCJ7LPpJhQDNh3hrteQzRKI9d6CTiVuLDY+t47P6OxOkE8Tm9K5WIMvxDK63EROBx3BSRi4tZapXlEjlQgBWmPyCs7Fxxw7x8lOwxpmcQthwZTQfwecL0pByZkjUcGaj+dnhl8DfhjSQA0bZ47KS9tXoTO+uvJ5ejJ38CAwEAAQ==", SERVER="MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxmMvGq8TTOkLtnfmPoYS8HjAWI8n5w6oTITDA51k8RJVHWxUHLkc0T4O3BMKn6bblJyij3+cqjKk1w7/GnnOqopoHkIAC7zK/P2Z1cwn3wXniPvVPMh9bqV8NjTO1qKMotGDASgUtn0tnCw3gtBchlgfRNCZOtXiWPZUq5mIYJA1LD0+QEpvm07YxlzFsB3MOyp4dB9eAFqa/P+Eb6i1J1v9l+7gx6uXlbwtX3d1M+mHjG5eYff7WwgQAQvjSrJiZyMj7jTYhBZICEY3Ug7lciGa76wsopWbORn/57nKBJECJ6qzs2ohKM1pBkyrjKCeS8koEQqE6wZ1AtH61qOAgykgCocrkn7KuvLBmyKrdT0Zjflw21rllWGzOKehejUsCGiJMubu6XDbL3TXYy4aM0WXTFqU1rY6lEh7QpRirLcIo0WcVTIxu6CBEiH4R+RNQrpthQnr4S8xwsmpb+oSiZCmEPXYyGM8028q6XDNjVGbmHfZdfxqrWNSDrSVNQLDAgMBAAE=";
  static void attach(Activity a,LinearLayout box,TekkenAdCheck s){
   if(!"com.farsipsx.ps1app.tekken_3".equals(a.getPackageName()))return;
-  Button b=new Button(a);b.setText("اشتراک ویژه  •  VIP");b.setTextColor(0xffffcd62);b.setBackgroundColor(0xff242e46);
+  Button b=new Button(a);b.setText("اشتراک ویژه  •  VIP");b.setTextColor(0xffffcd62);b.setBackgroundTintList(null);
+  b.setBackground(NetplayUiKit.ripple(a,ArcadeUi.surface(a,0xff442d3f,0xff31273c,14)));
+  b.setTypeface(NetplayUiKit.font(a,"Bold"));b.setStateListAnimator(null);
   b.setOnClickListener(v->{
    if(a.isFinishing()||a.isDestroyed())return;
    AlertDialog.Builder d=new AlertDialog.Builder(a).setTitle("اشتراک ویژه تیکن ۳")

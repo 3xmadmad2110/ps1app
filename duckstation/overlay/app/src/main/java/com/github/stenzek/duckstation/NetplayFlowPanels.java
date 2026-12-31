@@ -213,6 +213,15 @@ final class NetplayFlowPanels {
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
 
+        LinearLayout welcome=row(c);welcome.setGravity(Gravity.CENTER_VERTICAL);
+        welcome.setBackground(NetplayUiKit.glassBg(c,16));
+        int gap=NetplayUiKit.dpI(c,12);welcome.setPadding(gap,gap,gap,gap);
+        android.widget.ImageView logo=new android.widget.ImageView(c);
+        logo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        logo.setImageResource(R.drawable.ps1_cover);logo.setBackground(NetplayUiKit.opaqueBg(c,12));logo.setClipToOutline(true);
+        welcome.addView(logo,lp(gap*4,gap*4));
+        TextView intro=NetplayUiKit.label(c,"برای ورود به اتاق‌ها و گفت‌وگو با دوستان وارد حسابت شو.",13,NetplayUiKit.T.txt,"Medium");
+        intro.setPadding(gap,0,0,0);welcome.addView(intro,lp(0,-2,1));p.addView(welcome);
         // connection status pill
         LinearLayout pill = new LinearLayout(c);
         pill.setOrientation(LinearLayout.HORIZONTAL);
@@ -230,10 +239,10 @@ final class NetplayFlowPanels {
         LinearLayout.LayoutParams pl = marginTop(c, 16);
         p.addView(pill, pl);
 
-        final EditText user = NetplayUiKit.input(c, "یوزرنیم", false);
+        final EditText user = NetplayUiKit.input(c, "نام کاربری", false);
         user.setText(f.client().savedUsername());
         p.addView(user, marginTop(c, 16));
-        final EditText pass = NetplayUiKit.input(c, "رمز", true);
+        final EditText pass = NetplayUiKit.input(c, "رمز عبور", true);
         // Prefill the remembered password so the user never types it again
         if (f.isRememberPassword()) pass.setText(f.client().savedPassword());
         p.addView(pass, marginTop(c, 10));
@@ -294,7 +303,9 @@ final class NetplayFlowPanels {
         rec.setPadding(0, NetplayUiKit.dpI(c, 8), 0, 0);
         p.addView(rec, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        f.mCard.addView(p);
+        ScrollView viewport=new ScrollView(c);
+        viewport.setFillViewport(true);
+        viewport.addView(p);f.mCard.addView(viewport,lp(-1,-1));
     }
 
     // ------------------------------------------------------------------ register
@@ -427,33 +438,68 @@ final class NetplayFlowPanels {
             p.addView(go, marginTop(c, 18));
         }
 
-        f.mCard.addView(p);
+        ScrollView viewport=new ScrollView(c);
+        viewport.setFillViewport(true);
+        viewport.addView(p);f.mCard.addView(viewport,lp(-1,-1));
     }
 
     // ------------------------------------------------------------------ browser
 
     static void buildBrowser(NetplayOnlineFlowDialogFragment f, Context c) {
         LinearLayout p = column(c);
-        // profile row
-        LinearLayout top = row(c);
-        String un = f.client().savedUsername();
-        String disp = f.client().savedDisplay();
-        int uc = NetplayUiKit.colorFor(un);
-        LinearLayout av = NetplayUiKit.avatar(c, disp.isEmpty() ? "؟" : disp.substring(0, 1), uc, shade(uc, 0.72f));
-        top.addView(av, lp(NetplayUiKit.dpI(c, 40), NetplayUiKit.dpI(c, 40)));
-        LinearLayout nameCol = column(c);
-        LinearLayout.LayoutParams ncl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ncl.setMarginStart(NetplayUiKit.dpI(c, 12));
-        nameCol.addView(NetplayUiKit.label(c, disp, 14, NetplayUiKit.T.txt, "Bold"));
-        nameCol.addView(NetplayUiKit.label(c, "@" + un, 11, NetplayUiKit.T.txt2, "Regular"));
-        top.addView(nameCol, ncl);
-        p.addView(top, marginTop(c, 6));
-
+        if(TekkenFriends.active(c)){
+            LinearLayout wallet=column(c);
+            TextView time=NetplayUiKit.button(c,"زمان آنلاین و اشتراک",NetplayUiKit.BTN_GHOST,v->{
+                boolean open=wallet.getVisibility()!=View.VISIBLE;
+                wallet.setVisibility(open?View.VISIBLE:View.GONE);
+                if(open)TekkenAdCheck.sync(c,f.client());
+            });
+            time.setTextColor("light".equals(NetplayUiKit.mode)?0xff734425:0xffffbf78);
+            time.setCompoundDrawables(ArcadeUi.icon(c,"clock",time.getCurrentTextColor(),18),null,null,null);
+            p.addView(time,marginTop(c,0));p.addView(wallet,marginTop(c,4));
+            TekkenAdCheck.attach(c,wallet,f.client());wallet.setVisibility(f.arcWallet?View.VISIBLE:View.GONE);f.arcWallet=false;
+        }
+        LinearLayout actions=row(c);
+        TextView quick=NetplayUiKit.button(c,"ورود سریع",NetplayUiKit.BTN_ACCENT,v->quickJoin(f));
+        TextView create=NetplayUiKit.button(c,"ساخت اتاق",NetplayUiKit.BTN_GHOST,
+            v->f.showScreen(NetplayOnlineFlowDialogFragment.Screen.CREATE));
+        quick.setCompoundDrawables(null,null,ArcadeUi.icon(c,"flash",quick.getCurrentTextColor(),18),null);
+        create.setCompoundDrawables(null,null,ArcadeUi.icon(c,"plus",create.getCurrentTextColor(),18),null);
+        actions.addView(quick,lp(0,-2,1));
+        LinearLayout.LayoutParams cp=lp(0,-2,1);cp.setMarginStart(NetplayUiKit.dpI(c,8));
+        actions.addView(create,cp);p.addView(actions,marginTop(c,6));
+        LinearLayout filters=row(c);
+        String[] names={"همه","آزاد","داستانی","در بازی"};
+        TextView[] tabs=new TextView[4];
+        for(int i=0;i<tabs.length;i++){
+            int index=i;
+            TextView b=NetplayUiKit.button(c,names[i],i==f.roomFilter?0:2,v->{
+                f.roomFilter=index;
+                for(int k=0;k<tabs.length;k++)NetplayUiKit.styleButton(tabs[k],c,k==index?0:2);
+                if(f.visibleRooms!=null)renderRooms(f,f.visibleRooms);
+            });
+            b.setTextSize(12);b.setPadding(0,0,0,0);
+            LinearLayout.LayoutParams fp=lp(0,-2,1);fp.setMarginEnd(NetplayUiKit.dpI(c,4));
+            filters.addView(b,fp);tabs[i]=b;
+        }
+        p.addView(filters,marginTop(c,12));
         // search
         LinearLayout searchRow = row(c);
         final EditText search = NetplayUiKit.input(c, "جستجوی اتاق…", false);
         search.setText(f.mSearchText);
         searchRow.addView(search, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout options=column(c);
+        TextView find=NetplayUiKit.button(c,"",NetplayUiKit.BTN_GHOST,v->{
+            f.roomSearch=!f.roomSearch;
+            options.setVisibility(f.roomSearch?View.VISIBLE:View.GONE);
+            if(f.roomSearch)search.requestFocus();
+            else if(search.length()>0)search.setText("");
+        });
+        find.setPadding(0,NetplayUiKit.dpI(c,13),0,0);
+        find.setCompoundDrawables(null,ArcadeUi.icon(c,"search",NetplayUiKit.T.txt,20),null,null);
+        find.setContentDescription("جستجو و مرتب‌سازی");find.setGravity(Gravity.CENTER_HORIZONTAL);
+        filters.addView(find,lp(NetplayUiKit.dpI(c,46),NetplayUiKit.dpI(c,46)));
+        options.setVisibility(f.roomSearch||search.length()>0?View.VISIBLE:View.GONE);
         // Debounced live search — mSearchText must follow typing or the
         // periodic refresher keeps listing the unfiltered rooms.
         final Runnable[] searchDebounce = new Runnable[1];
@@ -462,9 +508,10 @@ final class NetplayFlowPanels {
             @Override public void onTextChanged(CharSequence s, int a, int b, int d) { }
             @Override public void afterTextChanged(Editable s) {
                 f.mSearchText = s.toString().trim();
+                f.visibleRooms=null;
                 if (searchDebounce[0] != null) f.mUi.removeCallbacks(searchDebounce[0]);
                 searchDebounce[0] = () -> {
-                    if (f.mScreen == NetplayOnlineFlowDialogFragment.Screen.BROWSER)
+                    if (f.isAdded()&&search.isAttachedToWindow()&&f.mScreen == NetplayOnlineFlowDialogFragment.Screen.BROWSER)
                         f.client().listRooms(f.mSearchText);
                 };
                 f.mUi.postDelayed(searchDebounce[0], 350);
@@ -472,34 +519,22 @@ final class NetplayFlowPanels {
         });
         TextView clear = NetplayUiKit.button(c, "✕", NetplayUiKit.BTN_GHOST, v -> {
             search.setText("");
-            f.mSearchText = "";
-            f.client().listRooms("");
         });
         LinearLayout.LayoutParams cl = lp(NetplayUiKit.dpI(c, 44), ViewGroup.LayoutParams.WRAP_CONTENT);
         cl.setMarginStart(NetplayUiKit.dpI(c, 8));
         searchRow.addView(clear, cl);
-        p.addView(searchRow, marginTop(c, 12));
-
-        if(TekkenFriends.active(c)) TekkenAdCheck.attach(c,p,f.client());
-        // create room button
-        TextView create = NetplayUiKit.button(c, "＋  اتاق جدید", NetplayUiKit.BTN_ACCENT, v ->
-                f.showScreen(NetplayOnlineFlowDialogFragment.Screen.CREATE));
-        GradientDrawable createBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFFFFB34C, 0xFFFFDB7A});
-        createBg.setCornerRadius(NetplayUiKit.dpI(c, 16));
-        create.setBackground(NetplayUiKit.ripple(c, createBg));
-        create.setTextColor(0xFF322000);
-        if(f.client().social!=null){
-            LinearLayout actions=row(c);
-            actions.addView(create,lp(0,-2,1f));
-            f.socialButton=NetplayUiKit.button(c,f.fIncomingLabel(),NetplayUiKit.BTN_GHOST,v->f.goFriends(f.mScreen));
-            actions.addView(f.socialButton,lp(0,-2,1f));
-            p.addView(actions,marginTop(c,10));
-        }else p.addView(create, marginTop(c, 12));
-        TextView logs = NetplayUiKit.button(c, "گزارش اتصال", NetplayUiKit.BTN_GHOST,
-                v -> f.client().showReport(c));
-        p.addView(logs, marginTop(c, 6));
-
+        clear.setContentDescription("پاک کردن جستجو");
+        options.addView(searchRow,marginTop(c,6));
+        LinearLayout tools=row(c);
+        String[] sort={"پیشنهادی","کمترین پینگ","خلوت‌ترین"};
+        TextView order=NetplayUiKit.button(c,sort[f.roomOrder],2,v->
+            new android.app.AlertDialog.Builder(c).setTitle("ترتیب اتاق‌ها").setItems(sort,(dialog,k)->{
+                f.roomOrder=k;((TextView)v).setText(sort[k]);
+                if(f.visibleRooms!=null)renderRooms(f,f.visibleRooms);
+            }).show());
+        tools.addView(order,lp(0,-2,1));
+        tools.addView(NetplayUiKit.button(c,"گزارش اتصال",2,v->f.client().showReport(c)),lp(0,-2,1));
+        options.addView(tools,marginTop(c,6));p.addView(options,marginTop(c,0));
         // room list
         f.mRoomList = column(c);
         p.addView(f.mRoomList, marginTop(c, 8));
@@ -511,21 +546,44 @@ final class NetplayFlowPanels {
         if (f.mRoomList == null) return;
         f.mRoomList.removeAllViews();
         Context c = f.requireContext();
-        int added = 0;
-        for (int i = 0; i < rooms.length(); i++) {
-            JSONObject r = rooms.optJSONObject(i);
-            if (r == null) continue;
-            f.mRoomList.addView(roomCard(f, c, r), marginTop(c, 10));
-            added++;
+        f.visibleRooms=rooms;
+        java.util.ArrayList<JSONObject> results=new java.util.ArrayList<>();
+        for(int i=0;i<rooms.length();i++){
+            JSONObject r=rooms.optJSONObject(i);
+            if(r!=null&&matches(r,f.roomFilter))results.add(r);
         }
-        if (added == 0) {
-            // Empty state so the screen never looks broken
-            TextView empty = NetplayUiKit.label(c, "اتاقی پیدا نشد — اولین اتاق را بساز!",
-                    13, NetplayUiKit.T.txt3, "Medium");
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, NetplayUiKit.dpI(c, 32), 0, NetplayUiKit.dpI(c, 32));
-            f.mRoomList.addView(empty, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if(f.roomOrder!=0)java.util.Collections.sort(results,(a,b)->Integer.compare(rank(a,f.roomOrder),rank(b,f.roomOrder)));
+        for(JSONObject r:results)f.mRoomList.addView(roomCard(f,c,r),marginTop(c,8));
+        if(results.isEmpty()){
+            String msg=f.roomFilter==0&&f.mSearchText.isEmpty()?"هنوز اتاقی نیست. اولین اتاق را بساز!":"اتاقی با این مشخصات پیدا نشد.";
+            TextView empty=NetplayUiKit.label(c,msg,13,NetplayUiKit.T.txt2,"Medium");
+            empty.setGravity(Gravity.CENTER);int d=NetplayUiKit.dpI(c,22);
+            empty.setPadding(d,d,d,d);empty.setBackground(NetplayUiKit.glassBg(c,16));f.mRoomList.addView(empty);
         }
+    }
+    static boolean free(JSONObject r){
+        return !r.optBoolean("priv")&&!r.optBoolean("started")&&!r.optString("code").isEmpty()
+            &&r.optInt("count",0)<r.optInt("cap",2);
+    }
+    static boolean matches(JSONObject r,int mode){
+        return mode==1?free(r):mode==2?r.optBoolean("single"):mode==3?r.optBoolean("started"):true;
+    }
+    static int rank(JSONObject r,int order){
+        if(order==2)return r.optInt("count",0);
+        int p=r.optInt("ping",-1);
+        return p<0?Integer.MAX_VALUE:p;
+    }
+    private static void quickJoin(NetplayOnlineFlowDialogFragment f){
+        if(!f.client().isAuthed()){f.toast("اتصال به لابی را بررسی کن");return;}
+        if(f.visibleRooms==null){f.toast("در حال دریافت اتاق‌ها");return;}
+        JSONObject best=null;
+        for(int i=0;i<f.visibleRooms.length();i++){
+            JSONObject r=f.visibleRooms.optJSONObject(i);
+            if(r!=null&&free(r)&&matches(r,f.roomFilter)&&
+               (best==null||rank(r,1)<rank(best,1)))best=r;
+        }
+        if(best==null){f.toast("اتاق عمومی آزاد پیدا نشد. فیلترها را تغییر بده یا اتاق بساز.");return;}
+        joinPrompt(f,best,"player");
     }
 
     private static LinearLayout roomCard(NetplayOnlineFlowDialogFragment f, Context c, JSONObject r) {
@@ -533,56 +591,36 @@ final class NetplayFlowPanels {
         String game = r.optString("game", "");
         boolean priv = r.optBoolean("priv", false);
         boolean started = r.optBoolean("started", false);
-        boolean spectOk = r.optBoolean("spect_ok", true);
-        int players = r.optInt("count", 0);
-        int capacity = r.optInt("cap", 2);
-        int ping = r.optInt("ping", -1);
-        String host = r.optString("owner", "");
-
-        LinearLayout card = new LinearLayout(c);
-        card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = NetplayUiKit.glassBg(c, 18);
-        card.setBackground(g);
-        card.setForeground(NetplayUiKit.ripple(c, g));
-        int pad = NetplayUiKit.dpI(c, 16);
-        card.setPadding(pad, pad, pad, pad);
-
-        LinearLayout top = row(c);
-        TextView codeView = NetplayUiKit.label(c, code, 16, NetplayUiKit.T.acc1, "Bold");
-        LinearLayout.LayoutParams clp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        top.addView(codeView, clp);
-        if (started) {
-            TextView live = NetplayUiKit.chip(c, "در حال بازی", NetplayUiKit.T.red);
-            top.addView(live, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        } else if (priv) {
-            TextView privView = NetplayUiKit.chip(c, "خصوصی", NetplayUiKit.T.txt3);
-            top.addView(privView, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        card.addView(top, marginTop(c, 4));
-
-        LinearLayout info = row(c);
-        info.addView(NetplayUiKit.label(c, game + (r.optBoolean("single") ? " • داستانی و تغییر دسته" : " • چندنفره"), 12, NetplayUiKit.T.txt, "Medium"),
-                lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        info.addView(NetplayUiKit.label(c, host + " • " + players + "/" + capacity, 11, NetplayUiKit.T.txt2, "Regular"));
-        if (ping >= 0) {
-            TextView pingView = NetplayUiKit.label(c, ping + " ms", 11, pingDotColor(ping), "Medium");
-            info.addView(pingView, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        card.addView(info, marginTop(c, 4));
-
-        TextView join;
-        if (started && players < capacity && r.optBoolean("join_live")) {
-            join = NetplayUiKit.button(c, "درخواست ادامه بازی", NetplayUiKit.BTN_GREEN,
-                    v -> joinPrompt(f, r, "player"));
-        } else if (started) {
-            join = NetplayUiKit.button(c, "بازی در حال اجراست…", NetplayUiKit.BTN_GHOST, v -> { });
-            join.setEnabled(false);
-        } else {
-            join = NetplayUiKit.button(c, "ورود به اتاق", NetplayUiKit.BTN_ACCENT,
-                    v -> joinPrompt(f, r, "player"));
-        }
-        card.addView(join, marginTop(c, 12));
-
+        int players=r.optInt("count",0), capacity=r.optInt("cap",2), ping=r.optInt("ping",-1);
+        String host=r.optString("owner","");
+        boolean full=players>=capacity;
+        boolean request=started&&!full&&r.optBoolean("join_live");
+        boolean enabled=!full&&(!started||request);
+        LinearLayout card=column(c);
+        card.setBackground(NetplayUiKit.glassBg(c,17));
+        int pad=NetplayUiKit.dpI(c,12);
+        card.setPadding(pad,pad,pad,pad);
+        LinearLayout top=row(c);top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout info=column(c);
+        TextView title=NetplayUiKit.label(c,(game.isEmpty()?code:game)+"  ·  "+(r.optBoolean("single")?"داستانی":"چندنفره"),14,NetplayUiKit.T.txt,"Bold");
+        title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(title);
+        TextView details=NetplayUiKit.label(c,host+"   •   #"+code,12,NetplayUiKit.T.txt2,"Medium");
+        details.setSingleLine(true);details.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(details,marginTop(c,3));
+        top.addView(info,lp(0,-2,1));
+        String state=started?"در بازی":full?"تکمیل":priv?"خصوصی":"آزاد";
+        top.addView(NetplayUiKit.chip(c,state,started?NetplayUiKit.T.red:full||priv?NetplayUiKit.T.acc1:NetplayUiKit.T.green1));
+        card.addView(top);
+        LinearLayout bar=row(c);bar.setGravity(Gravity.CENTER_VERTICAL);
+        String seats=ArcadeUi.digits(players)+" از "+ArcadeUi.digits(capacity);
+        bar.addView(NetplayUiKit.label(c,seats,13,NetplayUiKit.T.txt,"Medium"),lp(0,-2,1));
+        if(ping>=0)bar.addView(NetplayUiKit.label(c,ping+" ms",12,pingDotColor(ping),"Bold"),lp(0,-2,1));
+        TextView join=NetplayUiKit.button(c,request?"درخواست ورود":full?"ظرفیت تکمیل":started?"در حال بازی":priv?"ورود با رمز":"ورود به اتاق",
+            enabled?NetplayUiKit.BTN_ACCENT:NetplayUiKit.BTN_GHOST,v->joinPrompt(f,r,"player"));
+        join.setTextSize(13);join.setEnabled(enabled);join.setAlpha(enabled?1:0.65f);
+        bar.addView(join,lp(-2,-2));
+        card.addView(bar,marginTop(c,9));
         return card;
     }
 
@@ -621,9 +659,10 @@ final class NetplayFlowPanels {
         int pad = NetplayUiKit.dpI(c, 24);
         p.setPadding(pad, pad, pad, pad);
 
-        final EditText game = NetplayUiKit.input(c, "اسم بازی", false);
+        p.addView(NetplayUiKit.label(c,"نام اتاق",14,NetplayUiKit.T.txt2,"Bold"));
+        final EditText game = NetplayUiKit.input(c, "نام اتاق", false);
         game.setText(f.mGame);
-        p.addView(game, marginTop(c, 16));
+        p.addView(game, marginTop(c, 6));
 
         LinearLayout privRow = row(c);
         privRow.addView(NetplayUiKit.label(c, "اتاق خصوصی (با رمز)", 14, NetplayUiKit.T.txt, "Medium"),
@@ -653,6 +692,8 @@ final class NetplayFlowPanels {
             mode.setButtonTintList(android.content.res.ColorStateList.valueOf(NetplayUiKit.T.acc1));
             mode.setTextSize(14);
             mode.setMinHeight(NetplayUiKit.dpI(c,44));
+            mode.setTypeface(NetplayUiKit.font(c,"Medium"));
+            mode.setPadding(NetplayUiKit.dpI(c,6),0,NetplayUiKit.dpI(c,6),0);
             modes.addView(mode);
         }
         modes.check(count==1 ? story.getId() : multi.getId());
@@ -660,7 +701,7 @@ final class NetplayFlowPanels {
         TextView capacity=new TextView(c);
         capacity.setGravity(Gravity.CENTER);
         capacity.setTextSize(15);
-        capacity.setTextColor(0xffffd36a);
+        capacity.setTextColor(NetplayUiKit.T.txt);
         capacity.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         p.addView(capacity,marginTop(c,12));
         LinearLayout seats=row(c);
@@ -668,10 +709,15 @@ final class NetplayFlowPanels {
         p.addView(seats,marginTop(c,6));
         Runnable paintSeats=()->{
             boolean shared=story.isChecked();
+            for(android.widget.RadioButton button:new android.widget.RadioButton[]{story,multi}){
+                GradientDrawable card=NetplayUiKit.glassBg(c,14);
+                if(button.isChecked())card.setStroke(NetplayUiKit.dpI(c,1),NetplayUiKit.T.acc1);
+                button.setBackground(card);
+            }
             capacity.setText(shared?"ظرفیت داستانی  •  ۲ نفر با یک دسته":maxSeats==2?"ظرفیت اتاق  •  ۲ نفر":"تعداد بازیکنان اتاق");
             seats.removeAllViews();
-            seats.setVisibility(shared?View.GONE:View.VISIBLE);
-            if(shared)return;
+            seats.setVisibility(shared||maxSeats==2?View.GONE:View.VISIBLE);
+            if(shared||maxSeats==2)return;
             for(int i=2;i<=maxSeats;i++){
                 final int n=i;
                 boolean checked=n==selectedSeats[0];
@@ -733,38 +779,33 @@ final class NetplayFlowPanels {
         f.mBuiltAsHost = host;  // host migration -> rebuild so the new host gets start controls
 
         LinearLayout p = column(c);
-        int pad = NetplayUiKit.dpI(c, 20);
-        p.setPadding(pad, pad, pad, pad);
-
-        // header: code + copy + game + status
-        LinearLayout head = row(c);
-        TextView codeView = NetplayUiKit.label(c, code, 18, NetplayUiKit.T.acc1, "Bold");
-        LinearLayout.LayoutParams clp = lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        head.addView(codeView, clp);
-        TextView copy = NetplayUiKit.button(c, "📋 کپی", NetplayUiKit.BTN_GHOST, v -> {
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                    c.getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("room", code));
-            f.toast("کد کپی شد");
+        int pad=NetplayUiKit.dpI(c,12);
+        p.setPadding(pad,0,pad,pad);
+        LinearLayout head=row(c);head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackground(NetplayUiKit.glassBg(c,16));head.setPadding(pad,pad/2,pad,pad/2);
+        LinearLayout details=column(c);
+        TextView title=NetplayUiKit.label(c,game+"  ·  "+(rs.optBoolean("single")?"داستانی":"چندنفره"),14,NetplayUiKit.T.txt,"Bold");
+        title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(title);
+        f.mRoomSummary=NetplayUiKit.label(c,"",12,NetplayUiKit.T.txt2,"Medium");
+        details.addView(f.mRoomSummary);
+        head.addView(details,lp(0,-2,1));
+        TextView copy=NetplayUiKit.button(c,"#"+code,NetplayUiKit.BTN_GHOST,v->{
+            android.content.ClipboardManager cm=(android.content.ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE);
+            if(cm!=null){cm.setPrimaryClip(android.content.ClipData.newPlainText("room",code));f.toast("کد اتاق کپی شد");}
         });
-        LinearLayout.LayoutParams cpl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cpl.setMarginStart(NetplayUiKit.dpI(c, 8));
-        head.addView(copy, cpl);
-        p.addView(head, marginTop(c, 6));
-
-        LinearLayout info = row(c);
-        info.addView(NetplayUiKit.label(c, game, 13, NetplayUiKit.T.txt, "Medium"));
-        if (started) {
-            TextView live = NetplayUiKit.chip(c, "در حال بازی", NetplayUiKit.T.red);
-            f.mRoomStartedChip = live;
-            info.addView(live, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        copy.setContentDescription("کپی کد اتاق "+code);
+        copy.setTextColor("light".equals(NetplayUiKit.mode)?0xff734425:NetplayUiKit.T.acc1);
+        copy.setTextDirection(View.TEXT_DIRECTION_LTR);copy.setTextSize(13);head.addView(copy,lp(-2,-2));
+        if(f.client().social!=null){
+            TextView invite=NetplayUiKit.button(c,"دعوت",NetplayUiKit.BTN_GHOST,v->{
+                f.client().social.page="دوستان";f.client().social.filter="همه";f.client().social.query="";
+                f.goFriends(NetplayOnlineFlowDialogFragment.Screen.ROOM);
+            });
+            LinearLayout.LayoutParams ip=lp(-2,-2);ip.setMarginStart(pad/2);
+            head.addView(invite,ip);
         }
-        p.addView(info, marginTop(c, 8));
-
-        // live occupancy summary: players / capacity / spectators
-        TextView summary = NetplayUiKit.label(c, "", 11.5f, NetplayUiKit.T.txt2, "Medium");
-        f.mRoomSummary = summary;
-        p.addView(summary, marginTop(c, 2));
+        p.addView(head);
+        f.mRoomStartedChip=null;
 
         // members: one horizontal strip - everyone's name side by side
         android.widget.HorizontalScrollView stripScroll = new android.widget.HorizontalScrollView(c);
@@ -772,13 +813,14 @@ final class NetplayFlowPanels {
         f.mMembersStrip = row(c);
         stripScroll.addView(f.mMembersStrip, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        p.addView(stripScroll, marginTop(c, 12));
+        p.addView(stripScroll, marginTop(c, 6));
 
         // info + host actions for the member tapped in the strip (filled on demand)
         f.mMemberActions = row(c);
         f.mMemberActions.setGravity(Gravity.CENTER_VERTICAL);
         f.mMemberActions.setVisibility(View.GONE);
-        p.addView(f.mMemberActions, marginTop(c, 8));
+        android.widget.HorizontalScrollView actionsScroll=new android.widget.HorizontalScrollView(c);
+        actionsScroll.addView(f.mMemberActions);p.addView(actionsScroll,marginTop(c,3));
 
         // rejoin: this device dropped from a running game and came back
         { // The exit acknowledgement may arrive after the room view is built.
@@ -807,6 +849,8 @@ final class NetplayFlowPanels {
         f.mChatScroll = new ScrollView(c);
         f.mChatList = column(c);
         f.mChatScroll.addView(f.mChatList);
+        f.mChatScroll.setFillViewport(true);
+        f.mChatList.setGravity(Gravity.BOTTOM);
         LinearLayout chatBox = column(c);
         chatBox.setBackground(NetplayUiKit.glassBg(c, 16));
         int mp = NetplayUiKit.dpI(c, 10);
@@ -820,7 +864,7 @@ final class NetplayFlowPanels {
         // input - pinned to the bottom, like a regular chat app
         LinearLayout inputRow = row(c);
         inputRow.setGravity(Gravity.BOTTOM);
-        final EditText input = NetplayUiKit.input(c, "پیام…", false);
+        final EditText input = NetplayUiKit.input(c, "پیام به اتاق…", false);
         input.setMaxLines(3);
         inputRow.addView(input, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView send = NetplayUiKit.button(c, "➤", NetplayUiKit.BTN_ACCENT, v -> {
@@ -831,7 +875,9 @@ final class NetplayFlowPanels {
             }
         });
         inputRow.addView(f.client().voice.button(c,false));
-        inputRow.addView(send, lp(NetplayUiKit.dpI(c, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
+        ArcadeUi.send(send,input);
+        LinearLayout.LayoutParams sendParams=lp(NetplayUiKit.dpI(c,46),NetplayUiKit.dpI(c,46));
+        sendParams.setMarginStart(NetplayUiKit.dpI(c,5));inputRow.addView(send,sendParams);
         p.addView(inputRow, marginTop(c, 10));
 
         // controls - one row under the input
@@ -846,7 +892,12 @@ final class NetplayFlowPanels {
             stl.setMarginEnd(NetplayUiKit.dpI(c, 8));
             ctl.addView(start, stl);
             TextView close = NetplayUiKit.button(c, "بستن اتاق", NetplayUiKit.BTN_DANGER, v -> {
-                f.client().closeRoom();
+                new android.app.AlertDialog.Builder(c).setTitle("اتاق بسته شود؟")
+                    .setMessage("همهٔ بازیکن‌ها از اتاق خارج می‌شوند.")
+                    .setNegativeButton("انصراف",null).setPositiveButton("بستن اتاق",(dialog,index)->{
+                        if(f.isAdded()&&f.mRoomState!=null&&code.equals(f.mRoomState.optString("code"))&&f.isMeHost())
+                            f.client().closeRoom();
+                    }).show();
             });
             ctl.addView(close, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
@@ -914,8 +965,9 @@ final class NetplayFlowPanels {
                 if ("spectator".equals(m.optString("role", "player"))) specs++;
                 else players++;
             }
-            f.mRoomSummary.setText(players + "/" + rs.optInt("cap", players) + " بازیکن • "
-                    + specs + " تماشاگر");
+            f.mRoomSummary.setText(ArcadeUi.digits(players)+" از "+ArcadeUi.digits(rs.optInt("cap",players))+" بازیکن"
+                    +(specs>0?"  •  "+ArcadeUi.digits(specs)+" تماشاگر":"")
+                    +(rs.optBoolean("started")?"  •  در بازی":""));
         }
         if (f.mStartBtn != null) {
             boolean startedNow = rs.optBoolean("started", false);
@@ -960,7 +1012,7 @@ final class NetplayFlowPanels {
 
         LinearLayout chip = row(c);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setBackground(NetplayUiKit.ripple(c, NetplayUiKit.glassBg(c, 999)));
+        chip.setBackground(NetplayUiKit.ripple(c, NetplayUiKit.glassBg(c, 15)));
         int hp = NetplayUiKit.dpI(c, 10);
         chip.setPadding(hp, NetplayUiKit.dpI(c, 5), hp, NetplayUiKit.dpI(c, 5));
 
@@ -980,7 +1032,7 @@ final class NetplayFlowPanels {
         boolean offline = m.optBoolean("offline", false);
         boolean spectator = "spectator".equals(m.optString("role", "player"));
         String mark = offline ? "  قطع"
-                : m.optBoolean("host", false) ? "👑"
+                : m.optBoolean("host", false) ? "  میزبان"
                 : spectator ? "  تماشاگر"
                 : "";
         if (mark.isEmpty()) {
@@ -1109,6 +1161,10 @@ final class NetplayFlowPanels {
     static void appendBubbleView(NetplayOnlineFlowDialogFragment f, JSONObject msg) {
         if (f.mChatList == null) return;
         // keep the message so re-rendering the room restores the chat
+        if(f.mChatMsgs.size()>=200){
+            f.mChatMsgs.remove(0);
+            if(f.mChatList.getChildCount()>0)f.mChatList.removeViewAt(0);
+        }
         f.mChatMsgs.add(msg);
         appendChatBubble(f, msg, f.mChatList, f.mChatScroll, false);
     }
@@ -1137,23 +1193,9 @@ final class NetplayFlowPanels {
 
         LinearLayout bubble = new LinearLayout(c);
         bubble.setOrientation(LinearLayout.VERTICAL);
-        // one uniform column: every user's messages fall under each other
-        bubble.setGravity(Gravity.START);
-        int mp = NetplayUiKit.dpI(c, 12);
-        bubble.setPadding(mp, mp, mp, mp);
-
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(NetplayUiKit.dp(c, 16));
-        g.setColor(NetplayUiKit.T.glass);
-        // own messages get a stroke in the own color; system notices no border
-        g.setStroke(NetplayUiKit.dpI(c, system ? 0 : (me ? 2 : 1)),
-                system ? 0x00000000 : (me ? NetplayUiKit.colorFor(from) : NetplayUiKit.T.strokeSoft));
-        bubble.setBackground(g);
-
-        LinearLayout.LayoutParams bl = lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.gravity = dm && me ? Gravity.END : Gravity.START;
-        bl.setMargins(NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4),
-                NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 4));
+        int mp=NetplayUiKit.dpI(c,10);
+        LinearLayout.LayoutParams bl=lp(-2,-2);
+        ArcadeUi.bubble(bubble,bl,me,system);
         list.addView(bubble, bl);
 
         if (!me && !system) {
@@ -1161,7 +1203,7 @@ final class NetplayFlowPanels {
             name.setPadding(NetplayUiKit.dpI(c, 4), 0, 0, NetplayUiKit.dpI(c, 2));
             bubble.addView(name);
         }
-        TextView txt = NetplayUiKit.label(c, text, 13.5f, color, "Regular");
+        TextView txt = NetplayUiKit.label(c,text,system?12:14,system?NetplayUiKit.T.txt2:NetplayUiKit.T.txt,"Regular");
         txt.setPadding(NetplayUiKit.dpI(c, 4), NetplayUiKit.dpI(c, 2), NetplayUiKit.dpI(c, 4), 0);
         bubble.addView(txt);
         if(dm && f.client().social!=null){
@@ -1181,8 +1223,8 @@ final class NetplayFlowPanels {
             f.client().social.pro.bubble(f,msg,bubble,txt,me);
             if(list.isShown()&&!me){bubble.setAlpha(0f);bubble.setTranslationY(mp);bubble.animate().alpha(1f).translationY(0).setDuration(170).start();}
         }
-        if (scroll != null && (!dm || me || !scroll.canScrollVertically(1))) {
-            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        if (scroll != null && (me || !scroll.canScrollVertically(1))) {
+            scroll.post(()->{if(scroll.isAttachedToWindow())scroll.scrollTo(0,list.getHeight());});
         }
     }
 
@@ -1223,7 +1265,9 @@ final class NetplayFlowPanels {
         });
         p.addView(done, marginTop(c, 24));
 
-        f.mCard.addView(p);
+        ScrollView viewport=new ScrollView(c);
+        viewport.setFillViewport(true);
+        viewport.addView(p);f.mCard.addView(viewport,lp(-1,-1));
     }
 
     private static void addThemeChip(NetplayOnlineFlowDialogFragment f, Context c, LinearLayout row,
@@ -1315,8 +1359,8 @@ final class NetplayFlowPanels {
             int size=NetplayUiKit.dpI(c,50);
             android.widget.FrameLayout.LayoutParams fab=new android.widget.FrameLayout.LayoutParams(size,size,Gravity.BOTTOM|Gravity.END);
             fab.setMargins(10,6,10,8);
-            add.setGravity(Gravity.CENTER);add.setPadding(0,0,0,0);add.setTextSize(25);add.setTextColor(android.graphics.Color.WHITE);
-            add.setBackground(h.pro.bg(0xff6863fb,0xff07a7ce,50));add.setElevation(NetplayUiKit.dpI(c,7));
+            add.setGravity(Gravity.CENTER);add.setPadding(0,0,0,0);add.setTextSize(25);add.setTextColor(0xff21142a);
+            add.setBackground(h.pro.bg(0xffffb558,0xffff846a,50));add.setElevation(NetplayUiKit.dpI(c,7));
             add.setContentDescription("افزودن دوست");
             add.setOnClickListener(v->{
                 EditText username=NetplayUiKit.input(c,"نام کاربری دوست",false);username.setText(et.getText());
@@ -1607,6 +1651,8 @@ final class NetplayFlowPanels {
         // messages
         f.mDmScroll = new ScrollView(c);
         f.mDmList = column(c);
+        f.mDmScroll.setFillViewport(true);
+        f.mDmList.setGravity(Gravity.BOTTOM);
         f.mDmScroll.addView(f.mDmList);
         LinearLayout.LayoutParams dsl = lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         dsl.topMargin = NetplayUiKit.dpI(c, 12);
@@ -1633,7 +1679,9 @@ final class NetplayFlowPanels {
                 if(peer!=null)f.client().social.invite(f,peer);else f.toast("دوستت در فهرست نیست");
             }),lp(-2,-2));
         }
-        inputRow.addView(send, lp(NetplayUiKit.dpI(c, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
+        ArcadeUi.send(send,input);
+        LinearLayout.LayoutParams sendParams=lp(NetplayUiKit.dpI(c,46),NetplayUiKit.dpI(c,46));
+        sendParams.setMarginStart(NetplayUiKit.dpI(c,5));inputRow.addView(send,sendParams);
         p.addView(inputRow, marginTop(c, 10));
 
         f.mCard.addView(p);

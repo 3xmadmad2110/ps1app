@@ -20,6 +20,20 @@ final class GameCatalog {
     private final Context c;
     private final LobbyFeed feed;
     private final LinearLayout others;
+    private final NetplayOnlineFlowDialogFragment flow;
+    private final LinearLayout browser;
+    private final ScrollView sc;
+    private final TextView toggle;
+    void display(){
+        boolean rooms=flow.catalogOpen;
+        browser.setVisibility(rooms?View.VISIBLE:View.GONE);
+        others.setVisibility(rooms?View.GONE:View.VISIBLE);
+        total.setVisibility(rooms?View.GONE:View.VISIBLE);
+        toggle.setText(rooms?"تغییر بازی":"اتاق‌های من");
+        flow.mTitleView.setText(rooms?"لابی آنلاین":"بازی‌ها");
+        flow.updateNav();
+        sc.scrollTo(0,0);
+    }
     private TextView currentTitle;
     private JSONObject latest;
     private String[][] shown;
@@ -85,14 +99,14 @@ final class GameCatalog {
         c=context;
         feed=new LobbyFeed(c,this);
         others=box(false);
-        ScrollView sc=new ScrollView(c);
+        flow=f;browser=rooms;sc=new ScrollView(c);
         list=box(false);
         list.setGravity(Gravity.TOP);
         list.setPadding(dp(12),0,dp(12),dp(14));
         sc.addView(list);
         f.mCard.addView(sc,MATCH,MATCH);
         total=text("در حال دریافت آمار…",13,NetplayUiKit.T.txt);
-        add(total);
+
         String current=id(c);
         String name=BuildConfig.GAME_NAME_FA.isEmpty()?BuildConfig.GAME_NAME:BuildConfig.GAME_NAME_FA;
         String[] selected={current,name,""};
@@ -100,31 +114,22 @@ final class GameCatalog {
         {
             String[] g=selected;
             LinearLayout holder=box(false);
-            holder.setPadding(dp(10),dp(10),dp(10),dp(10));
-            holder.setBackground(bg(0xff422340,0xff211c36,0xffff8365));
+            holder.setPadding(dp(12),dp(10),dp(12),dp(10));
+            holder.setBackground(bg(0xff44243d,0xff241e38,0x55ff9667));
             add(holder);
             LinearLayout head=card(g,true);
             holder.addView(head);
-            TextView toggle=text("",14,0xff261327);
-            toggle.setGravity(Gravity.CENTER);
-            toggle.setBackground(NetplayUiKit.ripple(c,bg(0xffffb35a,0xffff6590,0)));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,dp(46));
-            lp.topMargin=dp(10);
-            holder.addView(toggle,lp);
-            holder.addView(rooms,MATCH,WRAP);
-            Runnable show=()->{
-                rooms.setVisibility(f.catalogOpen?View.VISIBLE:View.GONE);
-                toggle.setText(f.catalogOpen?"بستن اتاق‌ها  ⌃":"مشاهدهٔ اتاق‌ها  ⌄");
-            };
-            View.OnClickListener click=v->{f.catalogOpen=!f.catalogOpen; show.run();
+            toggle=text("",12,0xffffc38c);toggle.setGravity(Gravity.CENTER);
+            toggle.setBackground(NetplayUiKit.ripple(c,bg(0xff523345,0xff3d293e,0)));
+            toggle.setPadding(dp(10),0,dp(10),0);
+            head.addView(toggle,new LinearLayout.LayoutParams(WRAP,dp(44)));
+            View.OnClickListener click=v->{f.catalogOpen=!f.catalogOpen;display();
                 if(f.catalogOpen)f.client().listRooms(f.mSearchText);};
-            head.setOnClickListener(click);
-            toggle.setOnClickListener(click);
-            show.run();
+            head.setOnClickListener(click);toggle.setOnClickListener(click);
         }
-        add(text("بازی‌های دیگر   ·   برای دانلود روی بازی بزنید",12,NetplayUiKit.T.txt2));
+        add(rooms);add(total);
         add(others);
-        apply(games);
+        apply(games);display();
         sc.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             public void onViewAttachedToWindow(View v){feed.start();}
             public void onViewDetachedFromWindow(View v){feed.stop();}
@@ -159,13 +164,13 @@ final class GameCatalog {
             row.setBackground(NetplayUiKit.ripple(c,bg(0xff242138,0xff171a2d,0xff393449)));
             row.setOnClickListener(v->market(g));
         }
-        ImageView image=cover(g,active?70:54);
+        ImageView image=cover(g,active?58:50);
         covers.put(g[0],image);
         row.addView(image);
         LinearLayout info=box(false);
         info.setPadding(dp(9),0,dp(4),0);
         row.addView(info,new LinearLayout.LayoutParams(0,WRAP,1));
-        if(active)info.addView(text("بازی فعلی",11,0xffffbc7d));
+
         TextView title=text(g[1],active?17:14,Color.WHITE);
         if(active)currentTitle=title;
         info.addView(title);
@@ -194,8 +199,12 @@ final class GameCatalog {
             int r=a.optInt("rooms"),p=a.optInt("online");
             rooms+=r;players+=p;
             e.getValue().setText(counts(r,p));
+            if(e.getKey().equals(id(c))){
+                Arcade450.lastStats=counts(r,p);
+                Arcade450.statsAt=android.os.SystemClock.elapsedRealtime();
+            }
         }
-        total.setText(complete?counts(rooms,players):"آمار کامل دریافت نشد");
+        total.setText(complete?"مجموع بازی‌ها   •   "+counts(rooms,players):"آمار کامل دریافت نشد");
     }
     private void market(String[] g){
         Dialog d=new Dialog(c);

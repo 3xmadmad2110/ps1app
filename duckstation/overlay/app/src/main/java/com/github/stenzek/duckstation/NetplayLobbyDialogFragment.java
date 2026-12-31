@@ -1124,20 +1124,23 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
         // because the texts here are styled for dark backgrounds)
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF0B1020, 0xFF141B2E});
+                new int[]{0xFF241E36, 0xFF121220});
         scroll.setBackground(bg);
         scroll.setFillViewport(true);
 
         final LinearLayout root = new LinearLayout(requireContext());
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24), dp(18), dp(24), dp(24));
+        root.setPadding(dp(16), dp(14), dp(16), dp(16));
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         scroll.addView(root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Title
         final TextView title = new TextView(requireContext());
-        title.setText("بازی مولتی‌پلیر (اتصال قبل از اجرای بازی)");
+        title.setText("شبکهٔ محلی");
+        title.setTypeface(NetplayUiKit.font(requireContext(),"Bold"));
+        title.setCompoundDrawables(null,ArcadeUi.icon(requireContext(),"lan",0xff78eed0,32),null,null);
+        title.setCompoundDrawablePadding(dp(6));
         title.setTextSize(19);
         title.setTextColor(Color.WHITE);
         title.setGravity(Gravity.CENTER);
@@ -1145,7 +1148,7 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
 
         // Status line
         mStatusText = new TextView(requireContext());
-        mStatusText.setText("مثل شیرایت: اول وصل شو، بعد بازی اجرا می‌شه.");
+        mStatusText.setText("هر دو دستگاه را به یک وای‌فای یا هات‌اسپات وصل کنید.");
         mStatusText.setTextSize(14);
         mStatusText.setTextColor(Color.argb(255, 130, 220, 160));
         mStatusText.setGravity(Gravity.CENTER);
@@ -1155,35 +1158,41 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
         // ---- Mode select panel ----
         mModePanel = new LinearLayout(requireContext());
         mModePanel.setOrientation(LinearLayout.VERTICAL);
-        mModePanel.setPadding(0, dp(10), 0, 0);
+        mModePanel.setPadding(dp(14),dp(16),dp(14),dp(16));
+        mModePanel.setBackground(ArcadeUi.surface(requireContext(),0xff302a42,0xff1d1b2f,20));
         root.addView(mModePanel, matchWrap());
 
         final TextView pickText = new TextView(requireContext());
-        pickText.setText("نقشت چیه؟ هر دو نفر همین بازی را نصب داشته باشند.");
+        pickText.setText("نقشت را انتخاب کن. هر دو دستگاه باید همین بازی را داشته باشند.");
         pickText.setTextSize(13);
         pickText.setTextColor(Color.argb(220, 200, 200, 210));
         mModePanel.addView(pickText, matchWrap());
 
-        final Button p1 = makeColoredButton("🎮 بازیکن ۱ (میزبان)", Color.rgb(58, 168, 92));
+        final Button p1 = makeColoredButton("ساخت اتاق   •   میزبان", Color.rgb(58, 168, 92));
+        p1.setTextColor(0xff21142a);
+        p1.setBackground(NetplayUiKit.ripple(requireContext(),ArcadeUi.surface(requireContext(),0xffffb558,0xffff846a,16)));
         p1.setOnClickListener(v -> setMode(MODE_HOST));
         final LinearLayout.LayoutParams p1p = matchWrap();
         p1p.height = dp(56);
         p1p.topMargin = dp(10);
         mModePanel.addView(p1, p1p);
 
-        final Button p2 = makeColoredButton("📱 بازیکن ۲ (مهمان)", Color.rgb(28, 138, 200));
+        final Button p2 = makeColoredButton("پیوستن به اتاق   •   مهمان", Color.rgb(28, 138, 200));
+        p2.setBackground(NetplayUiKit.ripple(requireContext(),ArcadeUi.surface(requireContext(),0xff325cd1,0xff376cea,16)));
         p2.setOnClickListener(v -> setMode(MODE_JOIN));
         final LinearLayout.LayoutParams p2p = matchWrap();
         p2p.height = dp(56);
         p2p.topMargin = dp(10);
         mModePanel.addView(p2, p2p);
 
-        final Button manual = makeAccentOutlineButton("⚙️ تنظیم دستی (پیشرفته)");
+        final Button manual = makeAccentOutlineButton("اتصال دستی با آدرس IP");
         manual.setOnClickListener(v -> setMode(MODE_MANUAL));
         final LinearLayout.LayoutParams mp = matchWrap();
         mp.height = dp(44);
         mp.topMargin = dp(14);
         mModePanel.addView(manual, mp);
+        TextView leave=NetplayUiKit.button(requireContext(),"بازگشت به خانه",NetplayUiKit.BTN_GHOST,v->dismiss());
+        leave.setTextColor(0xffe6e1f4);mModePanel.addView(leave,matchWrap());
 
         // ---- Host panel ----
         mHostPanel = new LinearLayout(requireContext());
@@ -1465,11 +1474,13 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
     private Button makeButton(String text) {
         final Button button = new Button(requireContext());
         button.setText(text);
+        button.setTypeface(NetplayUiKit.font(requireContext(),"Bold"));
+        button.setBackgroundTintList(null);button.setStateListAnimator(null);
         button.setTextColor(Color.BLACK);
         button.setTextSize(15);
         button.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(255, 255, 200, 60));
+        bg.setColor(0xffffb558);
         bg.setCornerRadius(dp(24));
         button.setBackground(bg);
         return button;
@@ -1478,6 +1489,8 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
     private Button makeColoredButton(String text, int color) {
         final Button button = new Button(requireContext());
         button.setText(text);
+        button.setTypeface(NetplayUiKit.font(requireContext(),"Bold"));
+        button.setBackgroundTintList(null);button.setStateListAnimator(null);
         button.setTextColor(Color.WHITE);
         button.setTextSize(16);
         button.setAllCaps(false);
@@ -1491,6 +1504,8 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
     private Button makeOutlineButton(String text) {
         final Button button = new Button(requireContext());
         button.setText(text);
+        button.setTypeface(NetplayUiKit.font(requireContext(),"Bold"));
+        button.setBackgroundTintList(null);button.setStateListAnimator(null);
         button.setTextColor(Color.argb(255, 210, 210, 220));
         button.setTextSize(13);
         button.setAllCaps(false);
@@ -1506,6 +1521,8 @@ public class NetplayLobbyDialogFragment extends DialogFragment {
     private Button makeAccentOutlineButton(String text) {
         final Button button = new Button(requireContext());
         button.setText(text);
+        button.setTypeface(NetplayUiKit.font(requireContext(),"Bold"));
+        button.setBackgroundTintList(null);button.setStateListAnimator(null);
         button.setTextColor(Color.argb(255, 255, 170, 70));
         button.setTextSize(14);
         button.setAllCaps(false);

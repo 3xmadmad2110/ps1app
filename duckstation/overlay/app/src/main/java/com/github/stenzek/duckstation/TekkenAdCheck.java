@@ -63,7 +63,10 @@ final class TekkenAdCheck {
         bg.setColor(0xff192640);bg.setCornerRadius(1.5f*pad);box.setBackground(bg);
         label=new android.widget.TextView(a);label.setTextColor(0xfff1f5ff);label.setTextSize(15);
         label.setGravity(17);label.setPadding(0,0,0,pad);label.setText("دریافت زمان آنلاین…");box.addView(label);
-        button=new Button(a);button.setTextColor(0xff171c29);button.setBackgroundColor(0xffffc74c);
+        button=new Button(a);button.setTextColor(0xff171c29);button.setBackgroundTintList(null);
+        button.setBackground(NetplayUiKit.ripple(a,ArcadeUi.surface(a,0xffffb558,0xffff846a,14)));
+        button.setTypeface(NetplayUiKit.font(a,"Bold"));button.setStateListAnimator(null);
+        label.setTypeface(NetplayUiKit.font(a,"Medium"));
         button.setText("تازه‌سازی زمان");box.addView(button,new LinearLayout.LayoutParams(-1,-2));
         Shop448.attach(a,box,this);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=pad;menu.addView(box,lp);
@@ -78,6 +81,7 @@ final class TekkenAdCheck {
     }
     static void receive(android.content.Context c,NetplayOnlineClient cl,org.json.JSONObject m){
         if(!m.has("ttLeft"))return;
+        Arcade450.lastUser=cl.savedUsername();Arcade450.left=m.optInt("ttLeft");Arcade450.lastAt=android.os.SystemClock.elapsedRealtime();
         String u=cl.savedUsername(),ack=m.optString("ttAck","");
         if(!ack.isEmpty()&&ack.equals(prefs(c).getString(u,""))){
             AdReport.log("reward","پاسخ لابی • "+m.optString("ttMsg"));

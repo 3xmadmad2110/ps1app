@@ -374,7 +374,8 @@ public final class NetplayUiKit {
         tv.setGravity(Gravity.CENTER);
         tv.setTag("npFont");
         styleButton(tv, c, style);
-        tv.setPadding(dpI(c, 16), dpI(c, 13), dpI(c, 16), dpI(c, 13));
+        tv.setPadding(dpI(c, 10), dpI(c, 8), dpI(c, 10), dpI(c, 8));
+        tv.setMinHeight(dpI(c,46));
         tv.setOnClickListener(onClick);
         tv.setStateListAnimator(null);
         return tv;
@@ -385,7 +386,7 @@ public final class NetplayUiKit {
         tv.setTextColor(style == BTN_ACCENT || style == BTN_GREEN ? 0xFF06231E
                 : style == BTN_DANGER ? 0xFFFCA5A5 : T.txt);
         tv.setBackground(buttonBg(c, style));
-        tv.setElevation(style == BTN_ACCENT || style == BTN_GREEN ? dp(c, 6) : dp(c, 2));
+        tv.setElevation(0);
     }
 
     public static TextView label(Context c, String text, float sp, int color, String weight) {
@@ -407,7 +408,8 @@ public final class NetplayUiKit {
         et.setTypeface(font(c, "Regular"));
         et.setTag("npFont");
         et.setBackground(inputBg(c, false));
-        et.setPadding(dpI(c, 14), dpI(c, 11), dpI(c, 14), dpI(c, 11));
+        et.setPadding(dpI(c, 12), dpI(c, 8), dpI(c, 12), dpI(c, 8));
+        et.setMinHeight(dpI(c,46));
         et.setMaxLines(1);
         if (password)
             et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);

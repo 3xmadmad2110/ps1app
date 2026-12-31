@@ -379,6 +379,7 @@ final class TekkenFriends {
     boolean render(NetplayOnlineFlowDialogFragment f,JSONObject data){
         plus.attach(f);Context c=f.requireContext();
         LinearLayout l=f.mFriendsList;
+        f.updateNav();
         JSONArray friends=data.optJSONArray("friends"),requests=data.optJSONArray("incoming");
         ArrayList<JSONObject> people=new ArrayList<>();
         int online=0;
@@ -407,7 +408,9 @@ final class TekkenFriends {
         for(String t:new String[]{"دوستان","پیام‌ها","درخواست‌ها","پیشنهادها","اخیر","مسدودها"}){
             int n=counts[index++];
             TextView b=NetplayUiKit.button(c,t+(n>0?" "+n+(index==1?" آنلاین":""):""),page.equals(t)?NetplayUiKit.BTN_ACCENT:NetplayUiKit.BTN_GHOST,v->{page=t;refresh(f);});
-            tabs.addView(b,index==1?0:tabs.getChildCount(),new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout.LayoutParams tabSize=new LinearLayout.LayoutParams(-2,-2);
+            tabSize.setMarginEnd(NetplayUiKit.dpI(c,6));
+            tabs.addView(b,index==1?0:tabs.getChildCount(),tabSize);
             if(page.equals(t))strip.post(()->strip.scrollTo(Math.max(0,b.getLeft()-strip.getWidth()/3),0));
         }
         tabs.addView(NetplayUiKit.button(c,"تازه‌سازی",NetplayUiKit.BTN_GHOST,v->{

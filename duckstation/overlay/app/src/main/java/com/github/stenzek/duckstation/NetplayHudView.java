@@ -256,8 +256,8 @@ public class NetplayHudView extends View {
 
         // Pill background
         mRect.set(0, 0, w, h);
-        mBgPaint.setColor(Color.argb(140, 0, 0, 0));
-        float radius = mExpanded ? dp(16) : h / 2f;
+        mBgPaint.setColor(mExpanded?0xf21d192f:0xe32a253b);
+        float radius = mExpanded ? dp(18) : dp(15);
         canvas.drawRoundRect(mRect, radius, radius, mBgPaint);
 
         if (!mExpanded) {

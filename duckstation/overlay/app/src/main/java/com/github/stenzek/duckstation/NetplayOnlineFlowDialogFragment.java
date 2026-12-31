@@ -65,7 +65,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     // friends / DM state
     Screen mFriendsFrom = Screen.GATEWAY;
-    boolean arcFriends450;
+    boolean arcFriends450,arcInbox,arcWallet;
     int mAfterAuth = 0;
     int mIncomingCount = 0;
     int mLastBadgeShown = -1;
@@ -78,7 +78,34 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     TextView mErrorLine;
     LinearLayout mRoomList;
     GameCatalog catalog;
-    boolean catalogOpen;
+    boolean catalogOpen=true;
+    LinearLayout arcadeNav;
+    int roomFilter,roomOrder;
+    boolean roomSearch;
+    JSONArray visibleRooms;
+    void updateNav(){
+        if(arcadeNav==null || !isAdded())return;
+        TekkenFriends h=client().social;
+        boolean visible=(mScreen==Screen.BROWSER||mScreen==Screen.FRIENDS)&&mRoomState==null&&h!=null;
+        arcadeNav.setVisibility(visible?View.VISIBLE:View.GONE);
+        if(!visible)return;
+        boolean inbox="پیام‌ها".equals(h.page);
+        if(mScreen==Screen.FRIENDS && mTitleView!=null)mTitleView.setText(inbox?"پیام‌ها":"دوستان");
+        ArcadeUi.active(arcadeNav,mScreen==Screen.BROWSER?(catalogOpen?1:4):inbox?3:2,mIncomingCount,h.total());
+    }
+    private void tab(int index){
+        if(!isAdded()||mRoomState!=null||client().social==null||!client().isAuthed())return;
+        if(index==0){dismiss();return;}
+        if(index==1||index==4){
+            catalogOpen=index==1;
+            if(mScreen==Screen.BROWSER&&catalog!=null)catalog.display();
+            else resetTo(Screen.BROWSER);
+        }else{
+            TekkenFriends h=client().social;
+            h.page=index==2?"دوستان":"پیام‌ها";h.query="";h.filter="همه";
+            goFriends(Screen.BROWSER);
+        }
+    }
     LinearLayout mChatList;
     ScrollView mChatScroll;
     LinearLayout mMembersStrip;    // horizontal "who is here" row
@@ -191,7 +218,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         @Override
         public void onRoomList(JSONArray rooms) {
-            if (mScreen == Screen.BROWSER && mRoomList != null)
+            if (isAdded()&&rooms!=null&&mScreen == Screen.BROWSER && mRoomList != null)
                 NetplayFlowPanels.renderRooms(NetplayOnlineFlowDialogFragment.this, rooms);
         }
 
@@ -256,6 +283,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             if (mScreen == Screen.ROOM && mChatList != null) {
                 NetplayFlowPanels.appendBubbleView(NetplayOnlineFlowDialogFragment.this, msg);
                 mSoundManager.playChatMessage();
+            } else if(mRoomState!=null&&client().social!=null){
+                if(mChatMsgs.size()>=200)mChatMsgs.remove(0);
+                mChatMsgs.add(msg);
             } else if (client().social==null && mScreen == Screen.DM && mDmList != null)
                 NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this, msg);
         }
@@ -350,6 +380,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             if (data.has("incoming")) {
                 JSONArray requests = data.optJSONArray("incoming");
                 mIncomingCount = requests != null ? requests.length() : data.optInt("incoming", 0);
+                updateNav();
                 updateGatewayBadge();
             }
         }
@@ -358,7 +389,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         public void onFriendReq(String from, String display) {
             if (!isAdded()) return;
             if(client().social==null)mSoundManager.playFriendRequest();
-            mIncomingCount++;
+            mIncomingCount++;updateNav();
             updateGatewayBadge();
             if (mScreen == Screen.FRIENDS && mFriendsList != null) {
                 client().friendsList();
@@ -394,7 +425,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 else{
                     if(!hub.pro.quiet()&&!hub.flag("silence-chat:"+u)&&!hub.flag("mute:"+u))toast("پیام جدید از "+msg.optString("from",u));
                     hub.refresh(NetplayOnlineFlowDialogFragment.this);
-                    if(mScreen==Screen.BROWSER && socialButton!=null)socialButton.setText(fIncomingLabel());
+                    updateNav();
                 }
                 return;
             }
@@ -485,6 +516,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         titleLp.gravity = Gravity.CENTER_VERTICAL;
         mTitleView.setGravity(Gravity.CENTER);
+        mTitleView.setSingleLine(true);mTitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mTitleView.setLayoutParams(titleLp);
 
         // RTL row: the first child renders at the RIGHT edge — the back button
@@ -498,12 +530,15 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
         // Hamburger menu (friends / theme / sign out) — top-left
         TextView menuBtn = NetplayUiKit.button(c, "☰", NetplayUiKit.BTN_GHOST, v -> openDrawer());
-        menuBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        menuBtn.setText("");
+        menuBtn.setContentDescription("منوی لابی");
+        menuBtn.setPadding(0,NetplayUiKit.dpI(c,13),0,0);
+        menuBtn.setCompoundDrawables(null,ArcadeUi.icon(c,"menu",NetplayUiKit.T.txt,22),null,null);
         LinearLayout.LayoutParams menuLp = new LinearLayout.LayoutParams(
                 NetplayUiKit.dpI(c, 48), NetplayUiKit.dpI(c, 48));
         menuLp.gravity = Gravity.CENTER_VERTICAL;
         menuBtn.setLayoutParams(menuLp);
-        menuBtn.setGravity(Gravity.CENTER);
+        menuBtn.setGravity(Gravity.CENTER_HORIZONTAL);
 
         mMenuBtn = menuBtn;
         mMenuBtn.setVisibility(View.GONE); // the gateway and login screens have no menu
@@ -525,9 +560,14 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         cardInner.addView(mContentArea, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        arcadeNav=ArcadeUi.nav(c,this::tab);
+        arcadeNav.setVisibility(View.GONE);
+        cardInner.addView(arcadeNav,new LinearLayout.LayoutParams(-1,NetplayUiKit.dpI(c,62)));
+
         // Loading overlay
         mLoadingOverlay = new FrameLayout(c);
-        mLoadingOverlay.setBackgroundColor(0xCC000000);
+        mLoadingOverlay.setBackgroundColor(0x98201830);
+        mLoadingOverlay.setClickable(true);
         mLoadingOverlay.setVisibility(View.GONE);
         LoadingDotsView dots = new LoadingDotsView(c);
         dots.setColor(NetplayUiKit.T.acc1);
@@ -582,10 +622,11 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mSoundManager = SoundManager.get(requireContext());
         client().setListener(mListener);
         loadRememberMe();
-        showScreen(Screen.GATEWAY);
+        boolean fromHome=args!=null&&args.getBoolean("arcRooms",false);
+        if(!fromHome||routeKind!=null)showScreen(Screen.GATEWAY);
         if(routeKind!=null)mUi.post(this::openRoute);
-        else if(args!=null && args.getBoolean("arcRooms",false)){
-            arcFriends450=args.getBoolean("arcFriends",false);
+        else if(fromHome){
+            arcInbox=args.getBoolean("arcInbox");arcWallet=args.getBoolean("arcWallet");arcFriends450=args.getBoolean("arcFriends",false);
             client().connect();
             if(client().isAuthed())enterPostAuth();
             else{
@@ -626,7 +667,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             if(client().currentRoomState()!=null && client().voice.volumeKey(getActivity(),event,false))return true;
             if (keyCode == android.view.KeyEvent.KEYCODE_BACK
                     && event.getAction() == android.view.KeyEvent.ACTION_UP) {
-                if (mNavStack.size() > 1) {
+                if (mNavStack.size() > 1 || (mScreen==Screen.BROWSER&&!catalogOpen)) {
                     goBack();
                     return true;
                 }
@@ -650,7 +691,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     @Override
     public void onCancel(@NonNull android.content.DialogInterface dialog) {
-        if (mScreen == Screen.ROOM && !mLaunching)
+        if (mRoomState!=null && !mLaunching)
             client().leaveRoom();
         super.onCancel(dialog);
     }
@@ -706,19 +747,25 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
     }
 
     void goBack() {
+        if(mScreen==Screen.BROWSER&&!catalogOpen&&catalog!=null){
+            catalogOpen=true;catalog.display();return;
+        }
         if (mNavStack.size() <= 1) {
             // From the rooms list, Back goes to the gateway instead of closing;
             // the gateway (and login) Back closes the whole flow.
-            if (mNavStack.peek() == Screen.BROWSER) {
+            if (mNavStack.peek() == Screen.BROWSER && (getArguments()==null||!getArguments().getBoolean("arcRooms"))) {
                 resetTo(Screen.GATEWAY);
                 return;
             }
+            if(mScreen==Screen.ROOM&&!mLaunching)client().leaveRoom();
             dismiss();
             return;
         }
         // Leaving the room screen via back also leaves the room on the server
-        if (mScreen == Screen.ROOM && !mLaunching)
+        if (mScreen == Screen.ROOM && !mLaunching){
             client().leaveRoom();
+            if(mScreen!=Screen.ROOM)return;
+        }
         mNavStack.pop();
         Screen prev = mNavStack.peek();
         if (prev == Screen.LOGIN) mLoginMode = 0;
@@ -772,7 +819,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             mMembersStrip = null; mMemberActions = null; mMemberActionTarget = "";
             mReEnterBtn = null; mReadyBtn = null; mChatList = null; mChatScroll = null;
             mRoomStartedChip = null; mRoomSummary = null; mStartBtn = null;
-            mChatMsgs.clear();
+            if(mRoomState==null)mChatMsgs.clear();
         }
         if (s != Screen.FRIENDS) mFriendsList = null;
         if (s != Screen.DM) { mDmList = null; mDmScroll = null; }
@@ -790,8 +837,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         // Live theme: re-apply card/scrim backgrounds on every render
         if (mRoot != null) mRoot.setBackground(NetplayUiKit.scrimBg(requireContext()));
         if (mCard != null && mCard.getParent() instanceof View)
-            ((View) mCard.getParent()).setBackground(NetplayUiKit.glassBg(requireContext(), 24));
+            ((View) mCard.getParent()).setBackground(NetplayUiKit.opaqueBg(requireContext(), 0));
 
+        visibleRooms=null;
         catalog=null;
         mRoomList=null;
         mContentArea.removeAllViews();
@@ -836,15 +884,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 break;
             case THEME: NetplayFlowPanels.buildTheme(this, requireContext()); break;
         }
-        // Brief loading feedback on EVERY screen render — the user always sees
-        // that the tap registered. An explicit async hold (login, join, …) bumps
-        // the generation, so this scheduled auto-hide becomes a no-op and the
-        // dots stay until the operation completes.
-        showLoading(true);
-        final int gen = mLoadingGen;
-        mUi.postDelayed(() -> {
-            if (gen == mLoadingGen) showLoading(false);
-        }, 450);
+        // Local transitions are synchronous. Network requests manage their own overlay.
+        showLoading(false);
+        updateNav();
     }
 
     // --- Drawer ---
@@ -1042,8 +1084,9 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mAfterAuth++;
         mLoginMode = 0;
         mFriendsFrom = Screen.GATEWAY;
+        if(arcWallet)catalogOpen=true;
         resetTo(Screen.BROWSER);
-        if(arcFriends450){arcFriends450=false;goFriends(Screen.BROWSER);}
+        if(arcFriends450){arcFriends450=false;if(client().social!=null){client().social.page=arcInbox?"پیام‌ها":"دوستان";client().social.query="";client().social.filter="همه";}goFriends(Screen.BROWSER);}
     }
 
     void setStatusChip(boolean connected, String text) {
@@ -1154,13 +1197,15 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     void scrollChatToBottom() {
         if (mChatScroll != null) {
-            mChatScroll.post(() -> mChatScroll.fullScroll(View.FOCUS_DOWN));
+            ScrollView view=mChatScroll;
+            view.post(()->{if(view.isAttachedToWindow()&&view.getChildCount()>0)view.scrollTo(0,view.getChildAt(0).getHeight());});
         }
     }
 
     void scrollDmToBottom() {
         if (mDmScroll != null) {
-            mDmScroll.post(() -> mDmScroll.fullScroll(View.FOCUS_DOWN));
+            ScrollView view=mDmScroll;
+            view.post(()->{if(view.isAttachedToWindow()&&view.getChildCount()>0)view.scrollTo(0,view.getChildAt(0).getHeight());});
         }
     }
 

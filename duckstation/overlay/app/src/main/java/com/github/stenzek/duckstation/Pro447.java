@@ -62,7 +62,7 @@ final class Pro447 {
     void self(NetplayOnlineFlowDialogFragment f,LinearLayout list,ArrayList<JSONObject> people){
         Context c=f.requireContext();JSONObject m=h.plus.me;
         LinearLayout row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(d(12),d(6),d(12),d(6));
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);row.setBackground(bg(0xff312659,0xff123752,20));
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);row.setBackground(bg(0xff46293e,0xff29243d,20));
         String name=m.has("username")?Social447.label(m):h.client.savedUsername();
         TextView t=label(c,name+"  ·  "+m.optInt("games")+" بازی",14,0xfff6f7ff);
         t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setMaxLines(2);
@@ -82,7 +82,7 @@ final class Pro447 {
             LinearLayout chip=new LinearLayout(c);chip.setGravity(Gravity.CENTER);chip.setOrientation(LinearLayout.VERTICAL);
             String icon=friend.optString("avatar");if(icon.isEmpty())icon=name1.isEmpty()?"؟":name1.substring(0,name1.offsetByCodePoints(0,1));
             TextView av=label(c,icon,17,Color.WHITE);
-            GradientDrawable g=bg(0xff392d64,0xff23354c,22);
+            GradientDrawable g=bg(0xff493049,0xff28253d,22);
             g.setStroke(d(2),color(friend));av.setBackground(g);chip.addView(av,d(38),d(38));
             TextView nick=label(c,name1,11,NetplayUiKit.T.txt);nick.setSingleLine();nick.setEllipsize(android.text.TextUtils.TruncateAt.END);chip.addView(nick);
             chip.setOnClickListener(v->h.profile(f,friend));avatars.addView(chip,d(76),-2);
@@ -112,8 +112,8 @@ final class Pro447 {
     void clearReply(){reply="";replyPeer="";if(quoted!=null)quoted.setVisibility(View.GONE);}
     void bubble(NetplayOnlineFlowDialogFragment f,JSONObject m,LinearLayout b,TextView text,boolean own){
         Context c=f.requireContext();String id=m.optString("id"),u=f.mDmWith;
-        b.setBackground(own?bg(0xff245588,0xff294578,18):bg(0xff24354b,0xff202d41,18));
-        text.setTextColor(0xfff1f5ff);text.setTextIsSelectable(false);
+        // The bubble and its contrast follow the shared chat theme.
+        text.setTextColor(NetplayUiKit.T.txt);text.setTextIsSelectable(false);
         if(m.optBoolean("deleted")){b.removeAllViews();b.addView(label(c,"پیام حذف شد",12,0xffb8c5d5));b.setOnLongClickListener(null);b.setTag("");return;}
         String q=m.optString("quote");
         if(!q.isEmpty()){TextView qv=label(c,"↩ "+q,12,0xff93ede1);qv.setMaxLines(2);b.addView(qv,0);}

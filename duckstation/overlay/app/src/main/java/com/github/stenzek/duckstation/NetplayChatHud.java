@@ -56,9 +56,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             boolean active=getContext() instanceof EmulationActivity && ((EmulationActivity)getContext()).isOnlineGame() && hi!=null && hi.netplayIsActive() && mClient.lastGameStartPort()>0;
             modeButton.setVisibility(active?VISIBLE:GONE);
             if(active){
-                int mode=hi.netplayMode();
+                int mode=hi.netplayMode();if(mode<0||mode>=MODES.length)mode=0;
                 boolean owner=amHost() && mClient.isAuthed() && !mClient.recoveringGame();
-                if(displayedMode!=mode){displayedMode=mode;modeButton.setText("⚡ "+MODES[mode]);}
+                if(displayedMode!=mode){displayedMode=mode;modeButton.setText(MODES[mode]);}
                 modeButton.setClickable(owner);
                 modeButton.setAlpha(owner?1f:0.8f);
                 if(owner){postDelayed(this,500);return;}
@@ -100,30 +100,37 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     public NetplayChatHud(Context c) {
         super(c);
+        NetplayUiKit.reload(c);
         mClient = NetplayOnlineClient.get(c);
         setClickable(false); // pass-through root
         mDens = c.getResources().getDisplayMetrics().density;
 
         // fixed column under the ping HUD: COD-style roster + chat button
         mButtonColumn = new LinearLayout(c);
-        mButtonColumn.setOrientation(LinearLayout.VERTICAL);
+        mButtonColumn.setOrientation(LinearLayout.HORIZONTAL);
+        mButtonColumn.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout.LayoutParams colLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
-        colLp.topMargin = Math.round(100 * mDens);
-        colLp.leftMargin = Math.round(12 * mDens);
+        colLp.topMargin = Math.round(63 * mDens);
+        colLp.setMarginStart(Math.round(10 * mDens));
         addView(mButtonColumn, colLp);
 
-        modeButton=NetplayUiKit.label(c,"⚡ اتوماتیک",13,0xFFFFCF52,"Bold");
+        modeButton=NetplayUiKit.label(c,"اتوماتیک",12,0xffffbf72,"Bold");
+        modeButton.setCompoundDrawables(null,null,ArcadeUi.icon(c,"flash",0xffffbf72,16),null);
+        modeButton.setSingleLine(true);modeButton.setContentDescription("حالت شبکه");
+        modeButton.setPadding(NetplayUiKit.dpI(c,5),0,NetplayUiKit.dpI(c,6),0);
         modeButton.setGravity(Gravity.CENTER);
-        modeButton.setBackground(NetplayUiKit.glassBg(c,20));
+        modeButton.setBackground(NetplayUiKit.ripple(c,ArcadeUi.surface(c,0xe6422c3d,0xe61d192f,18)));
         modeButton.setVisibility(GONE);
         modeButton.setOnClickListener(v->chooseMode());
-        FrameLayout.LayoutParams modeLp=new FrameLayout.LayoutParams(NetplayUiKit.dpI(c,106),NetplayUiKit.dpI(c,46),Gravity.TOP|Gravity.START);
-        modeLp.topMargin=NetplayUiKit.dpI(c,49);
-        modeLp.setMarginStart(NetplayUiKit.dpI(c,12));
+        FrameLayout.LayoutParams modeLp=new FrameLayout.LayoutParams(NetplayUiKit.dpI(c,96),NetplayUiKit.dpI(c,40),Gravity.TOP|Gravity.START);
+        modeLp.topMargin=NetplayUiKit.dpI(c,12);
+        modeLp.setMarginStart(NetplayUiKit.dpI(c,106));
         addView(modeButton,modeLp);
         mRoster = new RosterView(c);
+        mRoster.setContentDescription("بازیکنان و مدیریت اتاق");
+
         padButton = new View(c) {
             final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas canvas) {
@@ -143,6 +150,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 canvas.restore();
             }
         };
+        padButton.setContentDescription("کنترل دسته");
         padButton.setVisibility(View.GONE);
         padButton.setOnClickListener(v->padClick());
         JSONObject initial = mClient.currentRoomState();
@@ -150,12 +158,15 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mButtonColumn.addView(mRoster, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        int size=NetplayUiKit.dpI(c,48);
+        int size=NetplayUiKit.dpI(c,44);
         mButtonColumn.addView(padButton,new LinearLayout.LayoutParams(size,size));
-        View chatBtn = makeIcon(c, "💬", this::openChatPanel);
-        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cbp.topMargin = NetplayUiKit.dpI(c, 8);
+        android.widget.ImageButton chatBtn=new android.widget.ImageButton(c);
+        chatBtn.setContentDescription("گفت‌وگوی اتاق");
+        chatBtn.setImageDrawable(ArcadeUi.icon(c,"chat",0xfffaf8ff,21));
+        chatBtn.setBackground(NetplayUiKit.ripple(c,ArcadeUi.surface(c,0xec312d46,0xe91d192f,16)));
+        chatBtn.setOnClickListener(v->openChatPanel());
+        LinearLayout.LayoutParams cbp=new LinearLayout.LayoutParams(size,size);
+        cbp.setMarginStart(NetplayUiKit.dpI(c,5));cbp.setMarginEnd(NetplayUiKit.dpI(c,5));
         mButtonColumn.addView(chatBtn, cbp);
         mButtonColumn.addView(mClient.voice.button(c,true));
 
@@ -179,15 +190,15 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         FrameLayout.LayoutParams tbLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START);
-        tbLp.topMargin = Math.round(100 * mDens);
-        tbLp.leftMargin = Math.round(58 * mDens);
+        tbLp.topMargin = Math.round(118 * mDens);
+        tbLp.setMarginStart(Math.round(10 * mDens));
         addView(mToastBox, tbLp);
 
         // chat panel (glass - the game stays visible underneath)
         mChatPanel = makePanel(c);
         LinearLayout chatCard = makeCard(c);
         mChatPanel.addView(chatCard, cardParams(c));
-        chatCard.addView(makeHead(c, "چت اتاق",true, () -> mChatPanel.setVisibility(View.GONE)),
+        chatCard.addView(makeHead(c, "گفت‌وگوی اتاق",true, () -> closePanel()),
                 rowParams());
         // PS1App: quick messages + input live on TOP of the card so the
         // keyboard / screen bottom can never hide them
@@ -196,6 +207,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         mList = new LinearLayout(c);
         mList.setOrientation(LinearLayout.VERTICAL);
         mScroll = new ScrollView(c);
+        mScroll.setFillViewport(true);
+        mList.setGravity(Gravity.BOTTOM);
         mScroll.addView(mList);
         chatCard.addView(mScroll, fillParams());
 
@@ -218,7 +231,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     public void onChat(final JSONObject m) {
         post(() -> {
             addBubble(mList, mScroll, m);
-            addToast(m);
+            if(mChatPanel.getVisibility()!=VISIBLE)addToast(m);
         });
     }
 
@@ -243,7 +256,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 padDialog.dismiss();
             mRoomState = st;
             updatePad(st);
-            mRoster.setMembers(st.optJSONArray("members"));
+            JSONArray people=st.optJSONArray("members");
+            mRoster.setMembers(people);
+            if(people!=null)mRoster.setContentDescription(ArcadeUi.digits(people.length())+" نفر • مدیریت اتاق");
             if (mMembersPanel.getVisibility() == View.VISIBLE)
                 renderMembers();
         });
@@ -410,9 +425,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         int inset=NetplayUiKit.dpI(c,11);
         icon.setPadding(inset,inset,inset,inset);
         icon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        GradientDrawable bg=NetplayUiKit.glassBg(c,24);
-        icon.setBackground(bg);
-        icon.setForeground(NetplayUiKit.ripple(c,bg));
+        GradientDrawable bg=ArcadeUi.surface(c,0xe6332b42,0xe61a172b,16);
+        icon.setBackground(NetplayUiKit.ripple(c,bg));
         icon.setOnClickListener(v->onlineSlots(save));
         return icon;
     }
@@ -609,25 +623,18 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
         LinearLayout b = new LinearLayout(c);
         b.setOrientation(LinearLayout.VERTICAL);
-        int mp = NetplayUiKit.dpI(c, 10);
-        b.setPadding(mp, mp, mp, mp);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(NetplayUiKit.dp(c, 14));
-        g.setColor(NetplayUiKit.T.glass);
-        g.setStroke(NetplayUiKit.dpI(c, 1), system ? 0x00000000 : NetplayUiKit.T.strokeSoft);
-        b.setBackground(g);
-
-        TextView name = NetplayUiKit.label(c, disp, 10.5f, color, "Bold");
-        b.addView(name);
+        boolean mine=from.equals(mClient.savedUsername());
+        LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-2,-2);
+        ArcadeUi.bubble(b,bl,mine,system);
+        if(!mine&&!system)b.addView(NetplayUiKit.label(c,disp,11,color,"Bold"));
         TextView txt = NetplayUiKit.label(c, text, 13, system ? NetplayUiKit.T.txt2 : NetplayUiKit.T.txt, "Regular");
         txt.setPadding(0, NetplayUiKit.dpI(c, 2), 0, 0);
         b.addView(txt);
 
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = NetplayUiKit.dpI(c, 6);
-        list.addView(b, bl);
-        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        boolean follow=mine||!scroll.canScrollVertically(1);
+        if(list.getChildCount()>=200)list.removeViewAt(0);
+        list.addView(b,bl);
+        if(follow&&mChatPanel.getVisibility()==VISIBLE)scroll.post(()->scroll.scrollTo(0,list.getHeight()));
     }
 
     private void addToast(JSONObject m) {
@@ -651,7 +658,10 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         int hp = NetplayUiKit.dpI(c, 12);
         pill.setPadding(hp, NetplayUiKit.dpI(c, 6), hp, NetplayUiKit.dpI(c, 6));
         pill.setMaxLines(2);
-        pill.setClickable(true);
+        pill.setClickable(false);
+        pill.setMaxWidth(Math.min(NetplayUiKit.dpI(c,280),c.getResources().getDisplayMetrics().widthPixels/2));
+        pill.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        while(mToastBox.getChildCount()>=2)mToastBox.removeViewAt(0);
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pl.topMargin = NetplayUiKit.dpI(c, 6);
@@ -664,22 +674,24 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     // ------------------------------------------------------------ view builders
 
-    private View makeIcon(Context c, String glyph, Runnable onClick) {
-        TextView b = NetplayUiKit.button(c, glyph, NetplayUiKit.BTN_GHOST, v -> onClick.run());
-        b.setTextSize(17);
-        return b;
-    }
-
     boolean closePanel() {
         if (mChatPanel.getVisibility() != View.VISIBLE && mMembersPanel.getVisibility() != View.VISIBLE)
             return false;
+        if(mInput!=null&&mInput.hasFocus()){
+            mInput.clearFocus();
+            android.view.inputmethod.InputMethodManager keyboard=(android.view.inputmethod.InputMethodManager)
+                getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if(keyboard!=null)keyboard.hideSoftInputFromWindow(mInput.getWindowToken(),0);
+        }
         mChatPanel.setVisibility(View.GONE);
         mMembersPanel.setVisibility(View.GONE);
         return true;
     }
 
     private void openChatPanel() {
+        mToastBox.removeAllViews();
         mChatPanel.setVisibility(View.VISIBLE);
+        mScroll.post(()->mScroll.scrollTo(0,mList.getHeight()));
     }
 
     // PS1App: pad-model picking/editing moved to the main screen
@@ -711,22 +723,22 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         LinearLayout card = new LinearLayout(c);
         card.setClickable(true);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(NetplayUiKit.glassBg(c, 22));
+        card.setLayoutDirection(LAYOUT_DIRECTION_RTL);
+        card.setBackground(NetplayUiKit.opaqueBg(c, 20));
         card.setElevation(NetplayUiKit.dp(c, 14));
-        int pad = NetplayUiKit.dpI(c, 14);
+        int pad = NetplayUiKit.dpI(c, 10);
         card.setPadding(pad, pad, pad, pad);
         return card;
     }
 
     private static LayoutParams cardParams(Context c) {
-        // top-anchored card at 62% screen height: the keyboard overlay in the
-        // fullscreen game window covers only the bottom, so typing stays usable
-        LayoutParams lp = new LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.62f));
-        lp.gravity = Gravity.TOP;
-        int m = NetplayUiKit.dpI(c, 14);
-        lp.setMargins(m, m, m, m);
+        android.util.DisplayMetrics metrics=c.getResources().getDisplayMetrics();
+        int m=NetplayUiKit.dpI(c,10);
+        int width=Math.min(metrics.widthPixels-2*m,NetplayUiKit.dpI(c,410));
+        int height=Math.min(metrics.heightPixels-2*m,Math.max(NetplayUiKit.dpI(c,300),Math.round(metrics.heightPixels*.72f)));
+        LayoutParams lp=new LayoutParams(width,height);
+        lp.gravity=Gravity.TOP|Gravity.END;
+        lp.setMargins(m,m,m,m);
         return lp;
     }
 
@@ -744,6 +756,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             close.setPadding(0,0,0,0);
             close.setContentDescription("بستن چت");
         }
+        close.setMinHeight(0);close.setPadding(0,0,0,0);
+        if(!chat)close.setContentDescription("بستن فهرست بازیکنان");
         head.addView(close,
                 new LinearLayout.LayoutParams(NetplayUiKit.dpI(c, 44), NetplayUiKit.dpI(c, 40)));
         return head;
@@ -769,12 +783,14 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             bl.setMarginStart(NetplayUiKit.dpI(c, 6));
+            b.setMinHeight(NetplayUiKit.dpI(c,35));b.setTextSize(12);
+            b.setPadding(NetplayUiKit.dpI(c,10),0,NetplayUiKit.dpI(c,10),0);
             quickRow.addView(b, bl);
         }
         quick.addView(quickRow, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams qlp = rowParams();
-        qlp.topMargin = NetplayUiKit.dpI(c, 10);
+        qlp.topMargin = NetplayUiKit.dpI(c, 4);qlp.bottomMargin=qlp.topMargin;
         card.addView(quick, qlp);
     }
 
@@ -792,6 +808,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 mInput.setText("");
             }
         });
+        ArcadeUi.send(send,mInput);
         inputRow.addView(send, new LinearLayout.LayoutParams(
                 NetplayUiKit.dpI(c, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams ilp = rowParams();
@@ -831,14 +848,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
-            int rows = Math.min(4, Math.max(1, countPlayersFirst()));
-            float row = 34 * mDens;
-            setMeasuredDimension(Math.round(36 * mDens), Math.round(rows * row));
-        }
-
-        private int countPlayersFirst() {
-            int n = mMembers.length();
-            return n;
+            setMeasuredDimension(Math.round(44*mDens),Math.round(44*mDens));
         }
 
         @Override
@@ -856,7 +866,12 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                     shown.add(m);
             }
 
-            float cx = 18 * mDens;
+            mFill.setColor(0xe92c273d);
+            cv.drawRoundRect(0,0,getWidth(),getHeight(),14*mDens,14*mDens,mFill);
+            cv.save();
+            float factor=shown.size()>1?.57f:.92f;
+            cv.translate((shown.size()>1?1.5f:5.5f)*mDens,(shown.size()>2?1.5f:shown.size()>1?11.5f:5.5f)*mDens);
+            cv.scale(factor,factor);
             for (int i = 0; i < shown.size(); i++) {
                 JSONObject m = shown.get(i);
                 String un = m.optString("username", "");
@@ -864,7 +879,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 boolean offline = m.optBoolean("offline", false);
                 int color = "system".equals(un) ? SYSTEM_COLOR : NetplayUiKit.colorFor(un);
 
-                float cy = 18 * mDens + i * 34 * mDens;
+                float cx=(18+(i%2)*36)*mDens;
+                float cy=(18+(i/2)*36)*mDens;
                 mFill.setStyle(Paint.Style.FILL);
                 mFill.setColor(offline ? 0xFF3A4152 : NetplayUiKit.shade(color, 0.72f));
                 cv.drawCircle(cx, cy, 15 * mDens, mFill);
@@ -881,12 +897,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 cv.drawCircle(cx + 12 * mDens, cy + 12 * mDens, 4.5f * mDens, mDot);
             }
 
-            if (mMembers.length() > 4) {
-                mText.setTextSize(11 * mDens);
-                mText.setColor(0xFF9AA3B5);
-                cv.drawText("+" + (mMembers.length() - 4), 18 * mDens,
-                        18 * mDens + 4 * 34 * mDens, mText);
-            }
+            cv.restore();
+
         }
     }
 }
