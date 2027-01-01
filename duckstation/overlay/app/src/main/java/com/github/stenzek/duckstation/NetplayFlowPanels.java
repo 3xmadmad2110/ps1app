@@ -465,6 +465,8 @@ final class NetplayFlowPanels {
         TextView quick=NetplayUiKit.button(c,"ورود سریع",NetplayUiKit.BTN_ACCENT,v->quickJoin(f));
         TextView create=NetplayUiKit.button(c,"ساخت اتاق",NetplayUiKit.BTN_GHOST,
             v->f.showScreen(NetplayOnlineFlowDialogFragment.Screen.CREATE));
+        create.setTextColor(0xff29162a);
+        create.setBackground(NetplayUiKit.ripple(c,ArcadeUi.surface(c,0xffffda70,0xffff9363,16)));
         quick.setCompoundDrawables(null,null,ArcadeUi.icon(c,"flash",quick.getCurrentTextColor(),18),null);
         create.setCompoundDrawables(null,null,ArcadeUi.icon(c,"plus",create.getCurrentTextColor(),18),null);
         actions.addView(quick,lp(0,-2,1));
@@ -1227,7 +1229,11 @@ final class NetplayFlowPanels {
             long time=msg.optLong("ts");
             if(time<100000000000L)time*=1000;
             String stamp=time<=0?"":android.text.format.DateFormat.format(android.text.format.DateUtils.isToday(time)?"HH:mm":"MM/dd  HH:mm",time).toString();
-            bubble.addView(NetplayUiKit.label(c,stamp+(me?(msg.optBoolean("read")?" • خوانده شد":msg.optBoolean("delivered")?" • تحویل شد":msg.optBoolean("offline")?" • در صف تحویل":" • ارسال شد"):""),10,NetplayUiKit.T.txt2,"Regular"));
+            String status=msg.optBoolean("read")?"✓✓ خوانده شد":msg.optBoolean("delivered")?"✓✓ تحویل شد":msg.optBoolean("offline")?"◷ در صف تحویل":"✓ ارسال شد";
+            TextView receipt=NetplayUiKit.label(c,me?status+"   •   "+stamp:stamp,11,
+                me&&msg.optBoolean("read")?("light".equals(NetplayUiKit.mode)?0xff126653:0xff7af8cc):NetplayUiKit.T.txt2,"Medium");
+            receipt.setGravity(Gravity.RIGHT);bubble.addView(receipt);
+
         }
 
         if(dm&&f.client().social!=null){

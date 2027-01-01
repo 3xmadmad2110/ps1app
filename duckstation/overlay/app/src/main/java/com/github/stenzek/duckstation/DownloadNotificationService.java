@@ -53,7 +53,13 @@ public class DownloadNotificationService extends Service {
         lastTotal = -1L;
         lastSpeed = 0.0;
         activeDownloader = downloader;
-        dispatch(context, ACTION_START);
+        try{
+            dispatch(context, ACTION_START);
+        }catch(IllegalStateException|SecurityException denied){
+            // A second phase can start after Android has backgrounded the app.
+            // Keep the resumable download, without retrying an illegal service start.
+            if(instance==null){active=false;activeDownloader=null;}
+        }
     }
 
     public static void update(Context context, int percent, long downloaded, long total) {
@@ -162,10 +168,15 @@ public class DownloadNotificationService extends Service {
         }
 
         Notification notification = buildNotification();
-        if (Build.VERSION.SDK_INT >= 34)
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-        else
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= 34)
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else
+                startForeground(NOTIFICATION_ID, notification);
+        } catch(IllegalStateException|SecurityException denied) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         lastNotifyTime = System.currentTimeMillis();
         return START_STICKY;
     }
@@ -181,6 +192,12 @@ public class DownloadNotificationService extends Service {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (manager != null)
             manager.notify(NOTIFICATION_ID, buildNotification());
+    }
+
+    @Override
+    public void onTimeout(int startId, int foregroundServiceType) {
+        // Android 15+ dataSync budget expired. onDestroy preserves the offset.
+        stopSelf();
     }
 
     @Override

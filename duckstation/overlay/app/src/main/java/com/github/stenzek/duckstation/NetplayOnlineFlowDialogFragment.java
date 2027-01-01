@@ -408,13 +408,24 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         @Override
         public void socialAck(String op,JSONObject m){
             if(!isAdded())return;
-            if(op.equals("invite_sent")){toast(m.optBoolean("queued")?"دعوت در صف ارسال اعلان قرار گرفت":"دعوت برای "+m.optString("to")+" ارسال شد");return;}
+            String to=m.optString("to");
+            if(op.equals("invite_sent")){
+                JSONObject room=client().currentRoomState();
+                SocialNotice.banner(NetplayOnlineFlowDialogFragment.this,to,
+                    m.optBoolean("queued")?"دعوت در صف ارسال برای @"+to:"دعوت ارسال شد   •   @"+to,
+                    room==null?"تیکن ۳":SocialNotice.details(room),true);
+                return;
+            }
             if(!client().social.acknowledged)return;
             if(mScreen==Screen.DM && mDmWith.equals(m.optString("to"))){
                 JSONArray a=client().social.list("dm:"+mDmWith);
                 JSONObject last=a.optJSONObject(a.length()-1);
                 if(last!=null)NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this,last);
-            }else client().social.refresh(NetplayOnlineFlowDialogFragment.this);
+            }else {
+                client().social.refresh(NetplayOnlineFlowDialogFragment.this);
+                SocialNotice.banner(NetplayOnlineFlowDialogFragment.this,to,"پیام برای @"+to,
+                    m.optBoolean("offline")?"در صف تحویل":"ارسال شد",false);
+            }
         }
         @Override public void onDm(JSONObject msg) {
             if (!isAdded()) return;
@@ -423,7 +434,8 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
                 String u=msg.optString("from_user");
                 if(mScreen==Screen.DM && u.equals(mDmWith))NetplayFlowPanels.appendDmBubble(NetplayOnlineFlowDialogFragment.this,msg);
                 else{
-                    if(!hub.pro.quiet()&&!hub.flag("silence-chat:"+u)&&!hub.flag("mute:"+u))toast("پیام جدید از "+msg.optString("from",u));
+                    if(!SocialNotice.muted(hub,"chat",u))SocialNotice.banner(NetplayOnlineFlowDialogFragment.this,u,
+                        msg.optString("from",u)+"   •   "+ArcadeUi.digits(hub.number("new:"+u))+" پیام جدید",SocialNotice.preview(msg),false);
                     hub.refresh(NetplayOnlineFlowDialogFragment.this);
                     updateNav();
                 }
@@ -774,6 +786,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     /** (Re)builds the current screen's panel. Never touches the nav stack. */
     TextView socialButton;
+    long routeExpiry;
     String routeKind,routePeer,routeAccount;
     void openRoute(){
         if(routeKind==null||routePeer==null||client().social==null||!isAdded())return;
@@ -793,7 +806,13 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if("chat".equals(kind)&&user!=null)h.open(this,user);
         if("invite".equals(kind)&&user!=null){
             if(h.invitation!=null&&routePeer.equals(h.invitation.optString("from")))h.prompt(this,h.invitation);
-            else if(user.has("code"))client().joinFriend(routePeer);
+            else if(user.has("code")&&routeExpiry>System.currentTimeMillis()){
+                try{
+                    JSONObject inv=new JSONObject(user.toString()).put("from",routePeer).put("from_display",user.optString("display",routePeer));
+                    h.invitation=inv;h.expires=routeExpiry;
+                    h.prompt(this,inv);
+                }catch(org.json.JSONException invalid){toast("دعوت دیگر در دسترس نیست");}
+            }
             else toast("دعوت دیگر در دسترس نیست");
         }
     }

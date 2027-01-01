@@ -192,6 +192,7 @@ jobs:
           root = Path('build.gradle')
           script = root.read_text()
           assert 'com.android.tools.build:gradle:4.2.1' in script
+          script = script.replace("dependencies {", "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'\n        classpath 'com.google.firebase:firebase-crashlytics-gradle:3.0.3'", 1)
           root.write_text(script.replace('com.android.tools.build:gradle:4.2.1', 'com.android.tools.build:gradle:8.7.3'))
           wrapper = Path('gradle/wrapper/gradle-wrapper.properties')
           lines = [line for line in wrapper.read_text().splitlines() if not line.startswith(('distributionUrl=', 'distributionSha256Sum='))]
@@ -228,7 +229,7 @@ jobs:
           set -euo pipefail
           [[ "$GAME_SLUG" =~ ^[a-z0-9_]+$ ]]
           test "$PACKAGE_SUFFIX" = "$GAME_SLUG"
-          test "$APP_VERSION_NAME" = 4.53
+          test "$APP_VERSION_NAME" = 4.54
           test "$GAME_SLUG" = tekken_3
           test "$RELEASE_TAG" = "ps1-$GAME_SLUG-v1"
           test -s release.jks
@@ -248,7 +249,7 @@ jobs:
           DATA_URL="${DATA_URL_INPUT:-}"
           if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi
           BIOS_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/share-bios/bios-pack.zip"
-          ./gradlew :app:assembleRelease \
+          ./gradlew :app:assembleRelease :app:uploadCrashlyticsSymbolFileRelease \
             -PgameSlug="$GAME_SLUG" \
             -PgameName="$GAME_NAME" \
             -PgameNameFa="$GAME_NAME_FA" \

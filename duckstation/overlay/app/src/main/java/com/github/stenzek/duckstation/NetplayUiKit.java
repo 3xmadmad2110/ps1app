@@ -473,7 +473,9 @@ public final class NetplayUiKit {
         a.setGravity(Gravity.CENTER);
         a.setBackground(avatarBg(c1, c2));
         TextView t = label(c, letter, 16, 0xFF08131F, "Bold");
-        a.addView(t);
+        AvatarArt.bind(t,letter,32);
+        t.setGravity(Gravity.CENTER);
+        a.addView(t,-1,-1);
         return a;
     }
 

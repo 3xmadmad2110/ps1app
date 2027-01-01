@@ -891,7 +891,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 cv.drawCircle(cx, cy, 15 * mDens, mStroke);
 
                 mText.setTextSize(12 * mDens);
-                cv.drawText(faces[i], cx, cy + 4.2f * mDens, mText);
+                if(!AvatarArt.draw(cv,faces[i],cx,cy,14*mDens)) cv.drawText(faces[i], cx, cy + 4.2f * mDens, mText);
 
                 // the small ping dot: green when present, red when offline
                 mDot.setColor(offline ? 0xFFF87171 : 0xFF34D399);

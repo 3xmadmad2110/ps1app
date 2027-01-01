@@ -28,6 +28,7 @@
         android:supportsRtl="false"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false"/>
         <activity
             android:name=".MemoryCardEditorActivity"
             android:label="@string/title_activity_memory_card_editor"

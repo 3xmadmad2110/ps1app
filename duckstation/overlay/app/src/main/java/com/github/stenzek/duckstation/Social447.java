@@ -83,7 +83,7 @@ final class Social447 {
             me=updated;
             if(pendingAvatar!=null&&pendingAvatar.equals(me.optString("avatar"))){
                 TextView target=homeAvatar.get();
-                if(target!=null&&target.isAttachedToWindow())target.setText(ArcadeAvatar.face(me,h.client.savedUsername()));
+                if(target!=null&&target.isAttachedToWindow())AvatarArt.bind(target,ArcadeAvatar.face(me,h.client.savedUsername()),38);
                 resetAvatarRequest();
                 if(h.visible||target!=null)Toast.makeText(h.ctx,"آواتار ذخیره شد",Toast.LENGTH_SHORT).show();
             }
@@ -137,7 +137,7 @@ final class Social447 {
     int typingEpoch;
     static String label(JSONObject m){
         String icon=m.optString("avatar");
-        return (icon.isEmpty()?"":icon+" ")+nameOnly(m);
+        return nameOnly(m);
     }
     static String nameOnly(JSONObject m){
         String name=m.optString("display");if(name.isEmpty())name=m.optString("username");
@@ -213,7 +213,7 @@ final class Social447 {
         title.setPadding(0,pad/2,0,pad);box.addView(title);
         String[] selected={me.optString("avatar")};
         TextView pick=NetplayUiKit.button(c,"",NetplayUiKit.BTN_ACCENT,null);
-        Runnable paint=()->pick.setText((selected[0].isEmpty()?"حرف اول نام":selected[0])+"   •   تغییر آواتار");
+        Runnable paint=()->pick.setText((ArcadeAvatar.title(selected[0]))+"   •   تغییر آواتار");
         paint.run();
         pick.setOnClickListener(v->ArcadeAvatar.picker(c,me,selected[0],icon->{selected[0]=icon;paint.run();}));
         box.addView(pick);

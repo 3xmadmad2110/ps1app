@@ -13,8 +13,9 @@ import static com.github.stenzek.duckstation.NetplayUiKit.dpI;
 
 /** Wire values accepted by sx_profile. An empty value follows the display name. */
 final class ArcadeAvatar {
-    private static final String[] VALUES={"","🎮","⚡","🏆","🔥","🐯","🚀","🎯","⭐"};
-    private static final String[] TITLES={"حرف اول نام","دستهٔ بازی","صاعقه","جام","آتش","ببر","موشک","هدف","ستاره"};
+    static final String[] VALUES={"", "🎮", "⚡", "🏆", "🔥", "🐯", "🚀", "🎯", "⭐", "🐺", "🐼", "🦉", "🐉", "🦈", "💀", "🦊", "👽", "🐸", "🦇", "🐱", "👑"};
+    private static final String[] TITLES={"حرف اول نام", "سایبر", "رعد", "گلادیاتور", "آذر", "ببر یخی", "فضانورد", "تک‌تیرانداز", "شوالیه", "گرگ ماه", "پاندا", "جغد شب", "اژدها", "کوسه", "دزد دریایی", "روباه", "ستاره‌گرد", "قورباغه", "خفاش", "گربه نئونی", "سلطان"};
+    static String title(String value){int i=AvatarArt.index(value);return TITLES[i+1];}
     private ArcadeAvatar(){}
     static String initial(String name){
         String s=name==null?"":name.trim();
@@ -59,9 +60,11 @@ final class ArcadeAvatar {
             .setView(scroll).setNegativeButton("انصراف",null).setPositiveButton("تأیید",null).create();
         TextView[] cells=new TextView[VALUES.length];
         String[] selection={current};
+        TextView selectedTitle=NetplayUiKit.label(c,"",14,0xffffcc83,"Bold");selectedTitle.setGravity(Gravity.CENTER);grid.addView(selectedTitle);
         String display=profile.optString("display").trim();
         String letter=initial(display.isEmpty()?profile.optString("username"):display);
         Runnable paint=()->{
+            selectedTitle.setText(title(selection[0]));
             for(int i=0;i<cells.length;i++){
                 TextView cell=cells[i];
                 boolean selected=VALUES[i].equals(selection[0]);
@@ -74,13 +77,14 @@ final class ArcadeAvatar {
         };
         LinearLayout row=null;
         for(int i=0;i<VALUES.length;i++){
-            if(i%3==0){row=new LinearLayout(c);grid.addView(row,-1,-2);}
+            if(i==0||i%4==1){row=new LinearLayout(c);grid.addView(row,-1,-2);}
             final String value=VALUES[i];
             TextView cell=NetplayUiKit.label(c,i==0?letter:value,25,0xfffcf8ff,"Bold");
+            if(i>0)AvatarArt.bind(cell,value,54);else cell.setText("حرف اول نام   •   "+letter);
             cells[i]=cell;cell.setGravity(Gravity.CENTER);cell.setMinHeight(dpI(c,62));
             cell.setOnClickListener(v->{selection[0]=value;paint.run();});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-            lp.setMargins(unit,unit,unit,unit);row.addView(cell,lp);
+            lp.setMargins(unit/2,unit/2,unit/2,unit/2);row.addView(cell,lp);
         }
         TextView hint=NetplayUiKit.label(c,"برای حذف آواتار، حرف اول نامت را انتخاب کن.",12,0xffd0cbe4,"Medium");
         hint.setGravity(Gravity.CENTER);grid.addView(hint);

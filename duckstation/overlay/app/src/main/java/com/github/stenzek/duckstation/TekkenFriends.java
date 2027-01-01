@@ -161,7 +161,7 @@ final class TekkenFriends {
         db.edit().putLong(key("last:"+u),System.currentTimeMillis()).apply();
         if(incoming && !(visible && u.equals(reading))){
             db.edit().putInt(key("new:"+u),number("new:"+u)+1).apply();
-            alert("chat",u,"پیام جدید از "+m.optString("from",u),"برای خواندن پیام وارد دوستان شو");
+            alert("chat",u,"پیام جدید از "+m.optString("from",u),SocialNotice.preview(m));
         }
     }
     int total(){
@@ -183,25 +183,30 @@ final class TekkenFriends {
         try{ctx.getSystemService(NotificationManager.class).cancel(key(type+":"+u),439);}catch(RuntimeException ignored){}
     }
     void alert(String type,String u,String title,String body){
-        if(pro.quiet()||flag("silence-"+type+":"+u)||flag("mute:"+u)||flag("silent:"+type))return;
+        SocialNotice.post(this,type,u,title,body,null,0,false);
+    }
+    void showInvite(boolean update){
+        if(invitation==null)return;
+        String u=invitation.optString("from");
+        SocialNotice.post(this,"invite",u,"دعوت به تیکن ۳ از "+invitation.optString("from_display",u),
+            SocialNotice.details(invitation),invitation,expires,update);
+    }
+    void liveInvitation(){
+        JSONObject inv=invitation;
+        if(inv==null)return;
+        String from=inv.optString("from");
+        JSONObject friend=peer(from);
+        if(friend==null || expires<=System.currentTimeMillis() || !inv.optString("code").equals(friend.optString("code"))){
+            invitation=null;dismiss();cancel("invite",from);return;
+        }
+        String before=SocialNotice.details(inv);
         try{
-            NotificationManager nm=ctx.getSystemService(NotificationManager.class);
-            if(Build.VERSION.SDK_INT>=33 && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)return;
-            String channel="social_"+type;
-            Notification.Builder b;
-            if(Build.VERSION.SDK_INT>=26){
-                nm.createNotificationChannel(new NotificationChannel(channel,type.equals("chat")?"پیام خصوصی":type.equals("invite")?"دعوت بازی":"دوستی",NotificationManager.IMPORTANCE_DEFAULT));
-                b=new Notification.Builder(ctx,channel);
-                if(type.equals("invite"))b.setTimeoutAfter(30000);
-            }else b=new Notification.Builder(ctx);
-            Intent i=new Intent(ctx,GameLauncherActivity.class).setAction("ps1.social")
-                .putExtra("kind",type).putExtra("peer",u).putExtra("account",client.savedUsername())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-            b.setContentIntent(PendingIntent.getActivity(ctx,key(type+":"+u).hashCode(),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
-            nm.notify(key(type+":"+u),439,b.setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle(title).setContentText(body).setVisibility(Notification.VISIBILITY_SECRET)
-                .setOnlyAlertOnce(true).setAutoCancel(true).build());
-        }catch(RuntimeException ignored){}
+            for(String key:new String[]{"count","cap","priv","started"})if(friend.has(key))inv.put(key,friend.opt(key));
+        }catch(JSONException ignored){return;}
+        if(!SocialNotice.details(inv).equals(before)){
+            if(current!=null&&current.isShowing())current.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!SocialNotice.full(inv));
+            showInvite(true);
+        }
     }
     void reset(){
         dismiss();
@@ -242,13 +247,14 @@ final class TekkenFriends {
                 break;
             case "friend_req":alert("friend",from,"درخواست دوستی",m.optString("display",from)+" درخواست دوستی فرستاد");break;
             case "friend_added":cancel("friend",m.optString("username"));alert("friend",m.optString("username"),"دوست جدید",m.optString("display")+" به دوستانت اضافه شد");break;
+            case "invite_sent": SocialNotice.sentTone(this,to); break;
             case "room_invite":
                 if((invitation!=null && expires>System.currentTimeMillis())||db.getLong(key("until:"+from),0)>System.currentTimeMillis()||flag("mute:"+from))return;
                 invitation=m;expires=System.currentTimeMillis()+30000;
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
                     if(invitation==m){invitation=null;cancel("invite",from);}
                 },30050);
-                alert("invite",from,"دعوت به تیکن ۳",m.optString("from_display",from)+" تو را به بازی دعوت کرد");
+                showInvite(false);
                 break;
         }
     }
@@ -351,8 +357,8 @@ final class TekkenFriends {
         if(current!=null && current.isShowing())return;
         String u=inv.optString("from");
         final boolean[] decided={false};
-        AlertDialog a=new AlertDialog.Builder(f.requireContext()).setTitle("دعوت به تیکن ۳")
-            .setMessage(inv.optString("from_display",u)+" • "+(inv.optBoolean("priv")?"اتاق خصوصی":"اتاق عمومی")+" • "+inv.optInt("count")+" از "+inv.optInt("cap")+" نفر")
+        AlertDialog a=new AlertDialog.Builder(f.requireContext())
+            .setView(SocialNotice.invitation(f.requireContext(),inv,expires))
             .setPositiveButton("پذیرفتن",(d,i)->{
         
         if(inv!=invitation||expires<=System.currentTimeMillis()){f.toast("دعوت منقضی شد");return;}
@@ -361,7 +367,7 @@ final class TekkenFriends {
             }).setNegativeButton("رد",(d,i)->decided[0]=true).setNeutralButton("۵ دقیقه مسدود",(d,i)->{decided[0]=true;
                 db.edit().putLong(key("until:"+u),System.currentTimeMillis()+300000).apply();}).create();
         a.setOnDismissListener(d->{current=null;if(invitation==inv && (decided[0]||expires<=System.currentTimeMillis())){invitation=null;cancel("invite",u);if(f.isAdded())refresh(f);}});
-        current=a; a.show();a.getWindow().getDecorView().setAlpha(.2f);a.getWindow().getDecorView().animate().alpha(1f).setDuration(220).start();
+        current=a; a.show();a.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!SocialNotice.full(inv));a.getWindow().getDecorView().setAlpha(.2f);a.getWindow().getDecorView().animate().alpha(1f).setDuration(220).start();
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(a.isShowing())a.dismiss();},Math.max(1,expires-System.currentTimeMillis()));
     }
     JSONObject peer(String u){

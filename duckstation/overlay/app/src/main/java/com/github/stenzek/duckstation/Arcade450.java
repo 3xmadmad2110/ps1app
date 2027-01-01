@@ -86,8 +86,7 @@ final class Arcade450 {
         TextView clock=label("زمان آنلاین");clock.setTextSize(13);clock.setTextColor(white);clock.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         clock.setCompoundDrawables(null,null,glyph("clock",white,18),null);clock.setCompoundDrawablePadding(dp(6));
         LinearLayout time=row();time.setBackground(bg(0xff222136,0xff1a192a,14));time.setPadding(dp(10),dp(6),dp(10),dp(6));
-        pair(time,clock,false);TextView add=label("افزایش زمان");add.setTextColor(amber);add.setTextSize(12);add.setBackground(bg(0xff392935,0xff342733,10));
-        add.setPadding(dp(12),0,dp(12),0);time.addView(add,lp(WRAP_CONTENT,dp(42),0));time.setOnClickListener(v->route(3));panel.addView(time,lp(MATCH_PARENT,WRAP_CONTENT,10));
+        pair(time,clock,false);panel.addView(time,lp(MATCH_PARENT,WRAP_CONTENT,6));
         balance=clock;
         style(manual,amber,0xff342b38,0xff2a2332);manual.setText("افزودن دستی دیتا و بایوس");panel.addView(manual,lp(MATCH_PARENT,WRAP_CONTENT,9));
 
@@ -96,12 +95,6 @@ final class Arcade450 {
         data=label("دیتای بازی");data.setOnClickListener(v->a.arcData());item(rows,data,"download","دیتای بازی");
         item(rows,graphics,"monitor","گرافیک");item(rows,pad,"game","تاچ و دسته");
         TextView store=label("بازی‌ها");store.setOnClickListener(v->a.findViewById(R.id.ps1_menu_store).performClick());
-        item(rows,store,"grid","فهرست بازی‌ها");
-        LinearLayout lower=row();
-        TextView sub=label("اشتراک"),guide=label("راهنما");
-        style(sub,amber,0xff3a2a34,0xff322637);style(guide,white,0xff343247,0xff2b293e);
-        sub.setOnClickListener(v->route(3));guide.setOnClickListener(v->help());
-        icon(sub,"crown",amber);icon(guide,"book",white);pair(lower,sub,false);pair(lower,guide,true);panel.addView(lower,lp(MATCH_PARENT,WRAP_CONTENT,10));
         icon(net,"game",0xff21142a);icon(play,"play",white);icon(lan,"lan",mint);
         FrameLayout root=(FrameLayout)a.findViewById(R.id.ps1_sparks).getParent();
         ScrollView scroll=(ScrollView)a.findViewById(R.id.ps1_stack).getParent();
@@ -141,7 +134,7 @@ final class Arcade450 {
         NetplayOnlineClient cl=NetplayOnlineClient.peek();
         boolean ok=cl!=null&&cl.isAuthed();
         avatar.setVisibility(ok&&cl.social!=null&&cl.social.plus.enabled?View.VISIBLE:View.GONE);
-        if(ok&&cl.social!=null)avatar.setText(ArcadeAvatar.face(cl.social.plus.me,cl.savedUsername()));
+        if(ok&&cl.social!=null)AvatarArt.bind(avatar,ArcadeAvatar.face(cl.social.plus.me,cl.savedUsername()),38);
         else icon(account,"users",mint);
         if(ok&&cl.social!=null)account.setCompoundDrawables(null,null,null,null);
         int requests=0;

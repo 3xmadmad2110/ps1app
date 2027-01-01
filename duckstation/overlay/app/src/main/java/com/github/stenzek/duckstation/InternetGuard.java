@@ -20,11 +20,14 @@ public final class InternetGuard extends Application implements Application.Acti
 
     @Override public void onCreate(){
         super.onCreate();
+        CrashChoice.start(this);
         if(TekkenFriends.active(this))registerActivityLifecycleCallbacks(this);
     }
     private Network transport(){
         ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        if(cm==null)return null;
         Network n=cm.getActiveNetwork();
+        if(n==null)return null;
         NetworkCapabilities caps=cm.getNetworkCapabilities(n);
         return caps!=null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)?n:null;

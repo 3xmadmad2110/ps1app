@@ -177,13 +177,16 @@ if(finalPackage=='com.farsipsx.ps1app.tekken_3' && config447.isFile()){
     def cfg=new groovy.json.JsonSlurper().parse(config447)
     def app447=cfg.client.find{ it.client_info.android_client_info.package_name==finalPackage }
     if(!app447)throw new GradleException('Incorrect Firebase package')
-    android.defaultConfig {
-        resValue "string","google_app_id",app447.client_info.mobilesdk_app_id
-        resValue "string","google_api_key",app447.api_key[0].current_key
-        resValue "string","gcm_defaultSenderId",cfg.project_info.project_number
-        resValue "string","project_id",cfg.project_info.project_id
+    apply plugin: 'com.google.gms.google-services'
+    apply plugin: 'com.google.firebase.crashlytics'
+    dependencies {
+        implementation platform('com.google.firebase:firebase-bom:33.13.0')
+        implementation 'com.google.firebase:firebase-crashlytics-ndk'
+        implementation 'com.google.firebase:firebase-messaging'
+    }
+    android.buildTypes.release.firebaseCrashlytics {
+        nativeSymbolUploadEnabled true
     }
     android.sourceSets.main.java.srcDir 'src/socialPush/java'
     android.sourceSets.main.manifest.srcFile 'src/socialPush/AndroidManifest.xml'
-    dependencies.add("implementation","com.google.firebase:firebase-messaging:23.1.2")
 }

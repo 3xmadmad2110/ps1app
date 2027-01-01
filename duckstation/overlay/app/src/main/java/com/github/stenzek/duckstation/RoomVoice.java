@@ -23,7 +23,7 @@ final class RoomVoice {
     private final ExecutorService recorder = Executors.newSingleThreadExecutor();
     private final ExecutorService speaker = Executors.newSingleThreadExecutor();
     private final ArrayBlockingQueue<String> audio = new ArrayBlockingQueue<>(3);
-    private final java.util.Set<String> muted = ConcurrentHashMap.newKeySet();
+    private final java.util.Set<String> muted = java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private volatile String code="", peer="", remoteKey="";
     private volatile boolean listening=true, visible, mic;
     private volatile int captureId, playId;

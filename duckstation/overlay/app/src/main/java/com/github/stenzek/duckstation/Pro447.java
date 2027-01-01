@@ -68,6 +68,7 @@ final class Pro447 {
         row.setBackground(null);row.setPadding(d(10),d(10),d(10),d(6));card.addView(row);
         String name=m.has("username")?Social447.nameOnly(m):h.client.savedUsername();
         TextView face=label(c,ArcadeAvatar.face(m,name),23,0xfffaf7ff);
+        AvatarArt.bind(face,ArcadeAvatar.face(m,name),46);
         face.setBackground(NetplayUiKit.ripple(c,bg(0xff69445a,0xff3d3049,18)));
         face.setContentDescription("انتخاب آواتار");face.setOnClickListener(v->h.plus.chooseAvatar(c));
         row.addView(face,d(50),d(50));
@@ -100,7 +101,7 @@ final class Pro447 {
             String name1=friend.optString("display",friend.optString("username"));
             LinearLayout chip=new LinearLayout(c);chip.setGravity(Gravity.CENTER);chip.setOrientation(LinearLayout.VERTICAL);
             String icon=ArcadeAvatar.face(friend,name1);
-            TextView av=label(c,icon,17,Color.WHITE);
+            TextView av=label(c,icon,17,Color.WHITE);AvatarArt.bind(av,icon,32);
             GradientDrawable g=bg(0xff493049,0xff28253d,22);
             g.setStroke(d(2),color(friend));av.setBackground(g);chip.addView(av,d(38),d(38));
             TextView nick=label(c,name1,11,NetplayUiKit.T.txt);nick.setSingleLine();nick.setEllipsize(android.text.TextUtils.TruncateAt.END);chip.addView(nick);

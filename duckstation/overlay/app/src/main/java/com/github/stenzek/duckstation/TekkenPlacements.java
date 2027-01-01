@@ -51,14 +51,15 @@ final class TekkenPlacements {
             if(loading){AdReport.error(this.placement,"پایان مهلت دریافت");clear();}
         };
         String id,placement;
-        Slot(Activity a, View anchor) {
+        Slot(Activity a, View anchor) { this(a,anchor,false); }
+        Slot(Activity a, View anchor, boolean before) {
             super(a);
             host=a;
             setVisibility(GONE);
             LinearLayout parent=(LinearLayout)anchor.getParent();
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
             lp.setMargins(0,dp(14),0,dp(12));
-            parent.addView(this,parent.indexOfChild(anchor)+1,lp);
+            parent.addView(this,parent.indexOfChild(anchor)+(before?0:1),lp);
         }
         int dp(int d){return Math.round(d*getResources().getDisplayMetrics().density);}
         boolean valid(int t){return t==token && isAttachedToWindow() && getWindowVisibility()==VISIBLE &&

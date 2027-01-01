@@ -244,7 +244,7 @@ public class GameLauncherActivity extends AppCompatActivity {
         setupRating();
         if (TekkenFriends.active(this)) {
             AdReport.install(this,gameNameView);
-            homeAd=new TekkenPlacements.Slot(this,suggestView);
+            homeAd=new TekkenPlacements.Slot(this,suggestView,true);
             downloadAd=new TekkenPlacements.Slot(this,dlgPlay);
             videoAd=new TekkenPlacements.Slot(this,detailDesc);
             refreshPlacement();
@@ -574,6 +574,7 @@ public class GameLauncherActivity extends AppCompatActivity {
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         verLp.bottomMargin = (int) (10 * getResources().getDisplayMetrics().density + 0.5f);
         drawerView.addView(verItem, 0, verLp);
+        if(TekkenFriends.active(this)) CrashChoice.attach(this,drawerView);
         
         burgerButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1903,6 +1904,10 @@ public class GameLauncherActivity extends AppCompatActivity {
             boolean preparing=!playEnabled&&!busy&&!downloadEnabled;
             playButton.setText(preparing?"آماده‌سازی…":"بازی آفلاین");
             playButton.setAlpha(preparing?0.65f:1f);
+            int visibility=playEnabled&&!busy?View.GONE:View.VISIBLE;
+            arcade451.data.setVisibility(visibility);
+            android.view.ViewGroup group=(android.view.ViewGroup)arcade451.data.getParent();
+            if(group!=null && group.getChildCount()>1)group.getChildAt(1).setVisibility(visibility);
             arcade451.data.setText(busy?"دریافت دیتا   "+toFa(String.valueOf(currentPercent))+"٪":playEnabled?"دیتای بازی   •   آماده":"دیتای بازی");
         }
         playButton.setVisibility(playEnabled||(!busy&&!downloadEnabled)?View.VISIBLE:View.GONE);
@@ -2522,7 +2527,7 @@ public class GameLauncherActivity extends AppCompatActivity {
             flow=new NetplayOnlineFlowDialogFragment();
             Bundle b=new Bundle();b.putString("game",BuildConfig.GAME_NAME);flow.setArguments(b);
         }
-        flow.routeKind=i.getStringExtra("kind");flow.routePeer=i.getStringExtra("peer");flow.routeAccount=cl.savedUsername();
+        flow.routeExpiry=i.getLongExtra("expiry",0);flow.routeKind=i.getStringExtra("kind");flow.routePeer=i.getStringExtra("peer");flow.routeAccount=cl.savedUsername();
         if(fresh)flow.show(getSupportFragmentManager(),"NetplayFlow");else flow.openRoute();
     }
     private void setupNetplayButton() {

@@ -110,7 +110,7 @@ final class LobbyFeed {
         return BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
     }
     private final Map<String,Long> fresh=new HashMap<>();
-    private final Set<String> loading=ConcurrentHashMap.newKeySet();
+    private final Set<String> loading=java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     void picture(ImageView image,String id){
         if(!id.matches("[a-z0-9][a-z0-9_]{0,95}"))return;
         Long until=fresh.get(id);
