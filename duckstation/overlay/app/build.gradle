@@ -45,20 +45,17 @@ if (keystorePropsFile.exists()) {
 }
 
 android {
-    // Play Protect blocks APKs with an old targetSdk ("built for an older
-    // version of Android"). Target 35 clears that check. The build itself
-    // still compiles against API 31 because AGP 4.2.1's D8 cannot read the
-    // API 35 android.jar; targetSdk is taken from the merged manifest.
-    compileSdkVersion 33
-    buildToolsVersion "30.0.3"
+    namespace 'com.github.stenzek.duckstation'
+    compileSdkVersion 35
+    buildFeatures { buildConfig true }
 
     defaultConfig {
         applicationId finalPackage
-        def sdkKey = System.getenv('TEKKEN_TAPSELL_APP_KEY') ?: ''
-        if (finalPackage == 'com.farsipsx.ps1app.tekken_3' && !(sdkKey ==~ /[A-Za-z0-9_-]{40,180}/)) {
+        def isTekken = finalPackage == 'com.farsipsx.ps1app.tekken_3'
+        def sdkKey = isTekken ? (System.getenv('TEKKEN_TAPSELL_APP_KEY') ?: '').trim() : ''
+        if (isTekken && !(sdkKey ==~ /[A-Za-z0-9_-]{40,180}/)) {
             throw new GradleException('Missing or invalid Tapsell app configuration')
         }
-        resValue 'string','tekken_tapsell_key',sdkKey
         def zones = new groovy.json.JsonSlurper().parse(file('tekken-zones.json'))
         def placements = ['tekken_reward_online', 'tekken_interstitial', 'tekken_banner_home',
                           'tekken_banner_download', 'tekken_native_lobby', 'tekken_native_video', 'tekken_preroll']
@@ -99,7 +96,7 @@ android {
             }
         }
 
-        manifestPlaceholders = [appName: gameName]
+        manifestPlaceholders = [appName: gameName, TapsellMediationAppKey: sdkKey]
         // نام و توضیح بازی از پنل محلی می‌آیند تا هر بیلد متن مخصوص خودش را داشته باشد.
         buildConfigField("String", "GAME_NAME", "\"${escapeJavaString(gameName)}\"")
         buildConfigField("String", "GAME_NAME_FA", "\"${escapeJavaString(gameNameFa)}\"")
@@ -157,7 +154,8 @@ android {
 
 dependencies {
     implementation files('libs/poolakey.aar')
-    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.6.21'
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:2.1.21')
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib'
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation 'androidx.appcompat:appcompat:1.3.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.0.4'
@@ -167,7 +165,10 @@ dependencies {
     implementation "androidx.viewpager2:viewpager2:1.0.0"
     // ZXing core for QR code generation (netplay invite)
     implementation 'com.google.zxing:core:3.5.3'
-    implementation 'ir.tapsell.plus:tapsell-plus-sdk-android:2.3.3'
+    // The full-screen and native placements share the same Mediation SDK.
+    def tapsellVersion = '1.4.0'
+    implementation "ir.tapsell:tapsell:$tapsellVersion"
+    implementation "ir.tapsell.mediation.adapter:legacy:$tapsellVersion"
 
 }
 // Optional FCM. Only consume configuration supplied locally for Tekken.

@@ -7,13 +7,14 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import ir.tapsell.mediation.ad.show.AdShowCompletionState;
 
 final class AdReport {
     static final String[] KEYS={"splash","offline","home","download","lobby","video","reward","preroll"};
     static final String[] LABELS={"بعد از اسپلش","شروع آفلاین","بنر خانه","بنر دانلود","همسان لابی","ویدیوی معرفی","ویدیوی جایزه‌دار","پیش از تریلر"};
     static final Map<String,Row> rows=new HashMap<>();
     static class Row {
-        int requests,shown,errors;
+        int requests,shown,errors,completed,skipped,unknown;
         long start,latency;
         String state="هنوز درخواستی ثبت نشده";
     }
@@ -25,6 +26,15 @@ final class AdReport {
         if(status.startsWith("خطا"))r.errors++;
         if(status.equals("نمایش"))r.shown++;
         r.state=status;
+    }
+    static synchronized void closed(String key,AdShowCompletionState state){
+        boolean complete=state==AdShowCompletionState.COMPLETED;
+        boolean skipped=state==AdShowCompletionState.SKIPPED;
+        log(key,complete?"پخش کامل":skipped?"رد شد":"پایان نامشخص");
+        Row r=rows.get(key);
+        if(complete)r.completed++;
+        else if(skipped)r.skipped++;
+        else r.unknown++;
     }
     static void error(String key,String message){
         String clean=message==null?"نامشخص":message.replaceAll("https?://\\S+|[\\w-]{20,}","…").replaceAll("[\\r\\n]"," ");
@@ -40,7 +50,7 @@ final class AdReport {
     }
     static synchronized String summary(Context c){
         StringBuilder s=new StringBuilder(online(c)?"اینترنت متصل":"اینترنت تأیید نشده");
-        s.append("\nآمار همین اجرای برنامه • نمایش بر اساس رویداد SDK\n");
+        s.append("\nتپسل مدیشن ۱.۴.۰ • آمار همین اجرا\n");
         for(int i=0;i<KEYS.length;i++){
             String k=KEYS[i];
             Row r=rows.get(k);
@@ -50,6 +60,9 @@ final class AdReport {
             s.append("\n").append(LABELS[i]).append("  •  ").append(enabled?r.state:"غیرفعال");
             s.append("\nدرخواست ").append(r.requests).append("   نمایش ").append(r.shown)
                     .append("   خطا ").append(r.errors);
+            if(r.completed+r.skipped+r.unknown>0)
+                s.append("\nکامل ").append(r.completed).append("   ردشده ").append(r.skipped)
+                    .append("   نامشخص ").append(r.unknown);
             if(r.latency>0)s.append("   دریافت ").append(r.latency).append(" ms");
             s.append("\n");
         }

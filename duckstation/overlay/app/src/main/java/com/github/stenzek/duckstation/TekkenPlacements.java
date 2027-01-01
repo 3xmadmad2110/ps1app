@@ -5,17 +5,19 @@ import android.content.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
-import ir.tapsell.plus.*;
-import ir.tapsell.plus.model.*;
+import ir.tapsell.mediation.Tapsell;
+import ir.tapsell.mediation.ad.AdStateListener;
+import ir.tapsell.mediation.ad.request.BannerSize;
+import ir.tapsell.mediation.ad.request.RequestResultListener;
+import ir.tapsell.mediation.ad.show.AdShowCompletionState;
+import ir.tapsell.mediation.ad.views.banner.BannerContainer;
+import ir.tapsell.mediation.ad.views.ntv.NativeAdView;
+import ir.tapsell.mediation.ad.views.ntv.NativeAdViewContainer;
 import org.json.JSONObject;
-import java.util.ArrayList;
 import java.io.*;
 
 final class TekkenPlacements {
     private static final Handler main = new Handler(Looper.getMainLooper());
-    private static final ArrayList<Runnable[]> waiting = new ArrayList<>();
-    private static int attempt;
-    private static boolean ready;
     private static JSONObject policy;
 
     static JSONObject settings(Context c) {
@@ -29,28 +31,6 @@ final class TekkenPlacements {
             } catch (Exception e) { policy = new JSONObject(); }
         }
         return policy;
-    }
-
-    static void init(Activity a, Runnable ok, Runnable fail) {
-        if (ready) { ok.run(); return; }
-        waiting.add(new Runnable[]{ok,fail});
-        if (waiting.size() > 1) return;
-        int n = ++attempt;
-        main.postDelayed(() -> finish(n,false), 12000);
-        try {
-            TapsellPlus.initialize(a,a.getString(R.string.tekken_tapsell_key),new TapsellPlusInitListener(){
-                public void onInitializeSuccess(AdNetworks network){main.post(() -> finish(n,true));}
-                public void onInitializeFailed(AdNetworks network,AdNetworkError error){main.post(() -> finish(n,false));}
-            });
-        } catch (Exception|LinkageError e) { finish(n,false); }
-    }
-
-    private static void finish(int n,boolean success) {
-        if (n != attempt || waiting.isEmpty()) return;
-        ready = success;
-        ArrayList<Runnable[]> pending = new ArrayList<>(waiting);
-        waiting.clear();
-        for (Runnable[] callbacks:pending) callbacks[success ? 0 : 1].run();
     }
 
     static boolean inRoom() {
@@ -88,10 +68,7 @@ final class TekkenPlacements {
             token++;
             loading=false;
             removeCallbacks(timeout);
-            try {
-                if(id!=null && kind==0) TapsellPlus.destroyStandardBanner(host,id,this);
-                else if(id!=null) TapsellPlus.destroyNativeBanner(host,id);
-            } catch(Exception|LinkageError ignored){}
+            release(id,kind);
             id=null;
             removeAllViews();
             setVisibility(GONE);
@@ -116,68 +93,115 @@ final class TekkenPlacements {
                 if(kind==0 && parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight()<dp(320)){
                     AdReport.log(key,"عرض کمتر از ۳۲۰");clear();return;
                 }
-                init(host,()->request(t,host.getString(resource)),()->{
-                    if(t==token){AdReport.error(key,"راه‌اندازی");clear();}
-                });
+                request(t,host.getString(resource));
             },350);
+        }
+        private void release(String response,int type){
+            if(response==null||response.isEmpty())return;
+            try{
+                if(type==0)Tapsell.destroyBannerAd(response);
+                else Tapsell.destroyNativeAd(response);
+            }catch(RuntimeException|LinkageError ignored){}
         }
         void request(int t,String zone){
             if(t!=token)return;
             if(!valid(t)){clear();return;}
+            final int type=kind;
             AdReport.log(placement,"درخواست");
-            AdRequestCallback cb=new AdRequestCallback(){
-                public void error(String msg){main.post(()->{if(t==token&&loading){AdReport.error(placement,msg);clear();}});}
-                public void response(TapsellPlusAdModel m){main.post(()->{
-                    if(t!=token||!loading)return;
-                    if(!valid(t)){clear();return;}
-                    showAd(t,m==null?null:m.getResponseId());
+            RequestResultListener cb=new RequestResultListener(){
+                @Override public void onFailure(String msg){main.post(()->{
+                    if(t==token&&loading){AdReport.error(placement,msg);clear();}
+                });}
+                @Override public void onSuccess(String response){main.post(()->{
+                    if(t!=token||!loading){
+                        if(response!=null&&!response.equals(id))release(response,type);
+                        return;
+                    }
+                    if(!valid(t)){release(response,type);clear();return;}
+                    showAd(t,response);
                 });}
             };
             try{
-                if(kind==1)TapsellPlus.requestNativeAd(host,zone,cb);
-                else if(kind==2)TapsellPlus.requestNativeVideo(host,zone,cb);
-                else TapsellPlus.requestStandardBannerAd(host,zone,TapsellPlusBannerType.BANNER_320x50,cb);
-            }catch(Exception|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
+                if(type==0)Tapsell.requestBannerAd(zone,BannerSize.BANNER_320_50,host,cb);
+                else Tapsell.requestNativeAd(zone,host,cb);
+            }catch(RuntimeException|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
         }
         void showAd(int t,String response){
             loading=false;
             removeCallbacks(timeout);
-            if(response==null || response.isEmpty()){AdReport.error(placement,"پاسخ خالی");clear();return;}
+            if(response==null||response.isEmpty()){AdReport.error(placement,"پاسخ خالی");clear();return;}
             AdReport.log(placement,"آماده");
             id=response;
-            AdShowListener listener=new AdShowListener(){
-                @Override public void onOpened(TapsellPlusAdModel m){if(t==token)AdReport.log(placement,"نمایش");}
-                @Override public void onError(TapsellPlusErrorModel e){main.post(()->{if(t==token){AdReport.error(placement,"نمایش ناموفق");clear();}});}
-            };
             try{
                 setVisibility(VISIBLE);
-                if(kind==0)TapsellPlus.showStandardBannerAd(host,id,this,listener);
-                else{
-                    LinearLayout card=new LinearLayout(host);
-                    card.setOrientation(LinearLayout.VERTICAL);
-                    card.setBackground(ArcadeUi.surface(host,0xff302a42,0xff222036,14));
-                    TextView heading=new TextView(host);
-                    heading.setText("تبلیغات");
-                    heading.setTextColor(0xffffcc65);
-                    heading.setGravity(Gravity.CENTER);
-                    card.addView(heading,-1,dp(26));
-                    FrameLayout body=new FrameLayout(host);
-                    // The small native template has a transparent root and a dark title.
-                    if(kind==1)body.setBackgroundColor(0xfffafaff);
-                    card.addView(body,-1,-2);
-                    addView(card,-1,-2);
-                    if(kind==1){
-                        AdHolder holder=TapsellPlus.createAdHolder(host,body,R.layout.tapsell_small_content_banner_ad_template);
-                        if(holder==null){AdReport.error(placement,"قالب تبلیغ موجود نیست");clear();return;}
-                        TapsellPlus.showNativeAd(host,id,holder,listener);
-                    }else{
-                        TapsellPlusVideoAdHolder holder=new TapsellPlusVideoAdHolder.Builder()
-                            .setAdContainer(body).setAutoStartVideo(false).setMuteVideo(true)
-                            .setFullscreenBtnEnabled(false).build();
-                        TapsellPlus.showNativeVideo(host,id,holder,listener);
-                    }
+                SlotEvents events=new SlotEvents(t);
+                if(kind==0){
+                    BannerContainer banner=new BannerContainer(host);
+                    addView(banner,new FrameLayout.LayoutParams(dp(320),dp(50),Gravity.CENTER));
+                    Tapsell.showBannerAd(id,banner,host,events);
+                }else{
+                    Tapsell.showNativeAd(id,nativeCard(kind==2),host,events);
                 }
-            }catch(Exception|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
+            }catch(RuntimeException|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
+        }
+        final class SlotEvents implements AdStateListener.Banner,AdStateListener.Native {
+            final int generation;
+            SlotEvents(int generation){this.generation=generation;}
+            @Override public void onAdImpression(){main.post(()->{
+                if(generation==token)AdReport.log(placement,"نمایش");
+            });}
+            @Override public void onAdClicked(){}
+            @Override public void onAdFailed(String msg){main.post(()->{
+                if(generation==token){AdReport.error(placement,msg);clear();}
+            });}
+            @Override public void onAdClosed(AdShowCompletionState state){main.post(()->{
+                if(generation==token){AdReport.closed(placement,state);clear();}
+            });}
+        }
+        NativeAdView nativeCard(boolean video){
+            NativeAdViewContainer root=new NativeAdViewContainer(host);
+            LinearLayout card=new LinearLayout(host);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            card.setPadding(dp(12),dp(8),dp(12),dp(10));
+            card.setBackground(ArcadeUi.surface(host,0xff302a42,0xff222036,14));
+            root.addView(card,-1,-2);
+            addView(root,-1,-2);
+            TextView sponsor=NetplayUiKit.label(host,"تبلیغات",12,0xffffcb82,"Medium");
+            sponsor.setGravity(Gravity.RIGHT);card.addView(sponsor,-1,-2);
+            LinearLayout row=new LinearLayout(host);
+            row.setBaselineAligned(false);row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0,dp(6),0,dp(8));card.addView(row,-1,-2);
+            ImageView logo=new ImageView(host);logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            row.addView(logo,dp(50),dp(50));
+            LinearLayout text=new LinearLayout(host);
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.setPadding(dp(8),0,dp(8),0);
+            row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+            TextView title=NetplayUiKit.label(host,"",15,0xfffaf7ff,"Bold");
+            TextView description=NetplayUiKit.label(host,"",13,0xffe6ddf7,"Regular");
+            for(TextView line:new TextView[]{title,description}){
+                line.setGravity(Gravity.RIGHT);line.setMaxLines(2);
+                line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                text.addView(line,-1,-2);
+            }
+            NativeAdView.Builder builder=new NativeAdView.Builder(root)
+                .withLogo(logo).withTitle(title).withDescription(description).withSponsored(sponsor);
+            if(video){
+                FrameLayout media=new FrameLayout(host);
+                int content=Math.max(dp(160),((View)getParent()).getWidth()-dp(24));
+                card.addView(media,-1,Math.min(dp(280),content*9/16));
+                builder.withMedia(media);
+            }
+            Button cta=new Button(host);
+            cta.setAllCaps(false);cta.setTextSize(13);cta.setTextColor(0xff21142a);
+            cta.setBackgroundTintList(null);
+            cta.setBackground(NetplayUiKit.buttonBg(host,NetplayUiKit.BTN_ACCENT));
+            cta.setMinHeight(dp(44));cta.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+            if(video)lp.topMargin=dp(8);
+            card.addView(cta,lp);
+            return builder.withCtaButton(cta).build();
         }
     }
 

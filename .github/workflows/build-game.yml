@@ -176,45 +176,31 @@ jobs:
           fi
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" --install \
-            "platforms;android-33" \
-            "build-tools;30.0.3" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
             "ndk;21.4.7075529" \
             "cmake;3.10.2.4988404"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: Patch Android SDK metadata (workaround for 34x parse bug)
+      - name: Configure Gradle for Android API 35
+        working-directory: ${{ env.SOURCE_DIR }}/android
         run: |
           set -euo pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          # Google SDK metadata may contain extension levels like "34x" that break AGP 4.2.x JAXB parsing.
           python3 - <<'PY'
-          import os, re
-          root=os.environ.get('ANDROID_HOME','/usr/local/lib/android/sdk')
-          patched=0
-          for dp,_,fns in os.walk(root):
-              for fn in fns:
-                  if not fn.endswith(('.xml','.json','.properties')): continue
-                  p=os.path.join(dp,fn)
-                  try:
-                      t=open(p,'r',encoding='utf-8',errors='ignore').read()
-                  except:
-                      continue
-                  if '34x' not in t: continue
-                  # replace tokens like 34x / 34-ext etc conservatively
-                  nt=re.sub(r'(?<=\b)34x(?=\b)', '34', t)
-                  if nt!=t:
-                      open(p,'w',encoding='utf-8').write(nt)
-                      patched+=1
-                      print('patched', p)
-          print('patched files:', patched)
+          from pathlib import Path
+          root = Path('build.gradle')
+          script = root.read_text()
+          assert 'com.android.tools.build:gradle:4.2.1' in script
+          root.write_text(script.replace('com.android.tools.build:gradle:4.2.1', 'com.android.tools.build:gradle:8.7.3'))
+          wrapper = Path('gradle/wrapper/gradle-wrapper.properties')
+          lines = [line for line in wrapper.read_text().splitlines() if not line.startswith(('distributionUrl=', 'distributionSha256Sum='))]
+          lines += ['distributionUrl=https://services.gradle.org/distributions/gradle-8.9-bin.zip',
+                    'distributionSha256Sum=d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab']
+          wrapper.write_text('\n'.join(lines)+'\n')
+          with Path('gradle.properties').open('a') as props:
+              props.write('\nandroid.nonFinalResIds=false\nandroid.nonTransitiveRClass=false\norg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8\n')
           PY
-
-      - name: Set up JDK 11 (AGP 4.2.1)
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '11'
 
       - name: Prepare release signing key
         env:
@@ -234,6 +220,7 @@ jobs:
 
       - name: Build standalone DuckStation game APK
         env:
+          DATA_URL_INPUT: ${{ inputs.data_download_url }}
           FCM_CONFIG: ${{ inputs.slug == 'tekken_3' && secrets.TEKKEN_FIREBASE_447 || '' }}
           TEKKEN_TAPSELL_APP_KEY: ${{ inputs.slug == 'tekken_3' && secrets.TEKKEN_TAPSELL_APP_KEY || '' }}
         working-directory: ${{ env.SOURCE_DIR }}/android
@@ -241,7 +228,7 @@ jobs:
           set -euo pipefail
           [[ "$GAME_SLUG" =~ ^[a-z0-9_]+$ ]]
           test "$PACKAGE_SUFFIX" = "$GAME_SLUG"
-          test "$APP_VERSION_NAME" = 4.52
+          test "$APP_VERSION_NAME" = 4.53
           test "$GAME_SLUG" = tekken_3
           test "$RELEASE_TAG" = "ps1-$GAME_SLUG-v1"
           test -s release.jks
@@ -258,7 +245,7 @@ jobs:
           curl -fsSL --retry 3 'https://jitpack.io/com/github/cafebazaar/Poolakey/poolakey/2.3.0/poolakey-2.3.0.aar' -o app/libs/poolakey.aar
           echo 'c2b146c0387c3f3724818202275e9da9cb686e70f6966b5bffd8c7354fa52dd0  app/libs/poolakey.aar' | sha256sum -c -
           chmod +x ./gradlew
-          DATA_URL="${{ inputs.data_download_url }}"
+          DATA_URL="${DATA_URL_INPUT:-}"
           if [ -z "$DATA_URL" ]; then DATA_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/obb.manifest.json"; fi
           BIOS_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/share-bios/bios-pack.zip"
           ./gradlew :app:assembleRelease \
@@ -286,7 +273,7 @@ jobs:
                   assert "assets/tekken-ads.json" not in apk.namelist()
                   assert "Push447".encode("utf-16le") not in apk.read("AndroidManifest.xml")
               raise SystemExit(0)
-          key = os.environ["TEKKEN_TAPSELL_APP_KEY"]
+          key = os.environ["TEKKEN_TAPSELL_APP_KEY"].strip()
           with zipfile.ZipFile(glob.glob("app/build/outputs/apk/release/*.apk")[0]) as apk:
               assert "assets/tekken-ads.json" in apk.namelist()
               data = apk.read("resources.arsc")
@@ -295,10 +282,17 @@ jobs:
               assert any(fb['client'][0]['client_info']['mobilesdk_app_id'].encode(enc) in data for enc in ('utf8','utf-16le'))
               assert 'Push447'.encode('utf-16le') in apk.read('AndroidManifest.xml')
               assert any(b'Pro447' in apk.read(n) for n in apk.namelist() if n.endswith('.dex'))
-              for value in [key, *json.load(open('app/tekken-zones.json')).values()]:
+              manifest = apk.read("AndroidManifest.xml")
+              for expected in [key, 'ir.tapsell.mediation.APPLICATION_KEY']:
+                  if not any(expected.encode(enc) in manifest for enc in ("utf8","utf-16le")):
+                      raise SystemExit("Missing Tapsell Mediation metadata")
+              dex = b''.join(apk.read(n) for n in apk.namelist() if n.endswith('.dex'))
+              assert b'Lir/tapsell/mediation/Tapsell;' in dex
+              assert b'Lir/tapsell/plus/TapsellPlus;' not in dex
+              for value in json.load(open('app/tekken-zones.json')).values():
                   if not any(value.encode(enc) in data for enc in ("utf8","utf-16le")):
                       raise SystemExit("Missing Tapsell configuration in APK")
-          print("Tapsell resources verified")
+          print("Tapsell Mediation SDK, manifest and placements verified")
           PY
 
       - name: Publish APK to the release
@@ -313,13 +307,3 @@ jobs:
           gh release upload "$RELEASE_TAG" "$SAFE_NAME"
           gh release edit "$RELEASE_TAG" --draft=false
           echo "Published: $SAFE_NAME"
-
-      - name: Upload build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-failure-${{ inputs.slug }}
-          path: |
-            ${{ env.SOURCE_DIR }}/android/app/build/outputs
-            ${{ env.SOURCE_DIR }}/android/app/build/reports
-          if-no-files-found: ignore

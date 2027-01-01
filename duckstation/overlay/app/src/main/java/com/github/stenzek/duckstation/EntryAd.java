@@ -2,9 +2,12 @@ package com.github.stenzek.duckstation;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
-import android.os.*;
-import ir.tapsell.plus.*;
-import ir.tapsell.plus.model.*;
+import android.os.Handler;
+import android.os.Looper;
+import ir.tapsell.mediation.Tapsell;
+import ir.tapsell.mediation.ad.AdStateListener;
+import ir.tapsell.mediation.ad.request.RequestResultListener;
+import ir.tapsell.mediation.ad.show.AdShowCompletionState;
 
 final class EntryAd {
     final Activity a;
@@ -16,29 +19,26 @@ final class EntryAd {
     EntryAd(Activity a,String key){this.a=a;this.key=key;}
     boolean alive(){return !ended && !a.isFinishing() && !a.isDestroyed();}
     void prepare(){
+        if(!alive())return;
         if(!TekkenPlacements.eligible(a,key)){
             failed=true;AdReport.log(key,"محدودیت نمایش یا حضور در روم");return;
         }
-        AdReport.log(key,"راه‌اندازی");
-        TekkenPlacements.init(a,()->{
-            if(!alive())return;
-            AdReport.log(key,"درخواست");
-            try{
-                TapsellPlus.requestInterstitialAd(a,a.getString(R.string.tekken_interstitial),new AdRequestCallback(){
-                    public void error(String msg){ui.post(()->fail(msg));}
-                    public void response(TapsellPlusAdModel m){ui.post(()->{
-                        if(!alive() || showing)return;
-                        if(m==null || m.getResponseId()==null){fail("پاسخ خالی");return;}
-                        response=m.getResponseId();
-                        AdReport.log(key,"آماده");
-                        if(next!=null)display();
-                    });}
-                });
-            }catch(RuntimeException|LinkageError e){fail(e.getClass().getSimpleName());}
-        },()->fail("راه‌اندازی تپسل"));
+        AdReport.log(key,"درخواست");
+        try{
+            Tapsell.requestInterstitialAd(a.getString(R.string.tekken_interstitial),a,new RequestResultListener(){
+                @Override public void onFailure(String msg){ui.post(()->{if(!showing&&response==null)fail(msg);});}
+                @Override public void onSuccess(String adId){ui.post(()->{
+                    if(!alive()||showing||failed||response!=null)return;
+                    if(adId==null||adId.isEmpty()){fail("پاسخ خالی");return;}
+                    response=adId;
+                    AdReport.log(key,"آماده");
+                    if(next!=null)display();
+                });}
+            });
+        }catch(RuntimeException|LinkageError e){fail(e.getClass().getSimpleName());}
     }
     void proceed(int wait,Runnable action){
-        if(!alive() || next!=null)return;
+        if(!alive()||next!=null)return;
         next=action;
         if(failed){finish();return;}
         if(response!=null){display();return;}
@@ -47,13 +47,13 @@ final class EntryAd {
     }
     void display(){
         if(!alive()||showing)return;
-        if(!a.hasWindowFocus() || !TekkenPlacements.eligible(a,key)){finish();return;}
+        if(!a.hasWindowFocus()||!TekkenPlacements.eligible(a,key)){finish();return;}
         showing=true;
         ui.postDelayed(this::checkShow,4500);
         try{
-            TapsellPlus.showInterstitialAd(a,response,new AdShowListener(){
-                public void onOpened(TapsellPlusAdModel m){ui.post(()->{
-                    if(!alive() || opened)return;
+            Tapsell.showInterstitialAd(response,a,new AdStateListener.Interstitial(){
+                @Override public void onAdImpression(){ui.post(()->{
+                    if(!alive()||opened)return;
                     opened=true;
                     AdReport.log(key,"نمایش");
                     SharedPreferences p=TekkenPlacements.prefs(a);
@@ -61,8 +61,11 @@ final class EntryAd {
                     int count=p.getLong("day",0)==day?p.getInt("count",0):0;
                     p.edit().putLong(key+"Last",now).putLong("day",day).putInt("count",count+1).apply();
                 });}
-                public void onClosed(TapsellPlusAdModel m){ui.post(()->{if(alive()){AdReport.log(key,"بسته شد");finish();}});}
-                public void onError(TapsellPlusErrorModel e){ui.post(()->fail("نمایش ناموفق"));}
+                @Override public void onAdClicked(){}
+                @Override public void onAdClosed(AdShowCompletionState state){ui.post(()->{
+                    if(alive()){AdReport.closed(key,state);finish();}
+                });}
+                @Override public void onAdFailed(String msg){ui.post(()->fail(msg));}
             });
         }catch(RuntimeException|LinkageError e){fail(e.getClass().getSimpleName());}
     }

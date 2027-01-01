@@ -4,9 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import ir.tapsell.plus.*;
-import ir.tapsell.plus.model.*;
-import java.util.concurrent.atomic.AtomicBoolean;
+import ir.tapsell.mediation.Tapsell;
+import ir.tapsell.mediation.ad.AdStateListener;
+import ir.tapsell.mediation.ad.request.RequestResultListener;
+import ir.tapsell.mediation.ad.show.AdShowCompletionState;
 
 final class TekkenAdCheck {
     final Activity a;
@@ -136,26 +137,30 @@ final class TekkenAdCheck {
         final int id=++serial;
         button.setEnabled(false);button.setText("اتصال به تپسل…");
         button.postDelayed(()->{if(!button.isEnabled()&&alive(id))finish(id,"زمان اتصال تمام شد. اینترنت و دسترسی به تپسل را بررسی کن.");},45000);
-        TekkenPlacements.init(a,()->{if(alive(id))request(id);},
-                ()->finish(id,"راه‌اندازی تپسل ناموفق بود. اتصال را بررسی کن."));
+        request(id);
     }
     void request(int id){
         if(!alive(id))return;
         button.setText("دریافت ویدیو…");
         try{
             AdReport.log("reward","درخواست");
-            TapsellPlus.requestRewardedVideoAd(a,a.getString(R.string.tekken_tapsell_zone),new AdRequestCallback(){
-                public void error(String msg){AdReport.error("reward",msg);finish(id,"ویدیو دریافت نشد. ممکن است جایگاه هنوز فعال نباشد یا تبلیغی موجود نباشد.\n"+msg);}
-                public void response(TapsellPlusAdModel model){AdReport.log("reward","آماده");
+            Tapsell.requestRewardedAd(a.getString(R.string.tekken_tapsell_zone),a,new RequestResultListener(){
+                @Override public void onFailure(String msg){
+                    AdReport.error("reward",msg);
+                    finish(id,"ویدیو دریافت نشد. کمی بعد دوباره تلاش کن.");
+                }
+                @Override public void onSuccess(String adId){
                     a.runOnUiThread(()->{
                         if(!alive(id))return;
+                        if(adId==null||adId.isEmpty()){onFailure("پاسخ خالی");return;}
+                        AdReport.log("reward","آماده");
                         if(!button.isAttachedToWindow()||!button.hasWindowFocus()){finish(id,null);return;}int ready=++serial;
                         button.setText("ویدیو آماده است");
                         new AlertDialog.Builder(a).setTitle("ویدیوی جایزه‌دار آماده است")
                         .setMessage("ویدیو را کامل ببین تا "+bonus+" دقیقه به زمان آنلاین امروزت اضافه شود.")
                         .setOnCancelListener(d->finish(ready,null))
                         .setNegativeButton("لغو",(d,i)->finish(ready,null))
-                        .setPositiveButton("تماشا",(d,i)->bind(ready,model.getResponseId())).show();
+                        .setPositiveButton("تماشا",(d,i)->bind(ready,adId)).show();
                     });
                 }
             });
@@ -175,32 +180,45 @@ final class TekkenAdCheck {
         if(!alive(id)||!button.isAttachedToWindow()||!cl.isAuthed()||cl.currentRoomState()!=null){
             finish(id,null);return;
         }
-        final AtomicBoolean rewarded=new AtomicBoolean();
         final String claim=ticket;
-        button.setText("بررسی پاداش…");
+        button.setText("در انتظار نتیجهٔ تماشا…");
         button.postDelayed(()->finish(id,null),300000);
         try{
-            TapsellPlus.showRewardedVideoAd(a,response,new AdShowListener(){
+            Tapsell.showRewardedAd(response,a,new AdStateListener.Rewarded(){
                 long opened=-1;
-                @Override public synchronized void onOpened(TapsellPlusAdModel m){
-                    if(opened>=0||!user.equals(cl.savedUsername()))return;
+                boolean paid,closed,failed,skipped;
+                @Override public void onAdImpression(){a.runOnUiThread(()->{
+                    if(!alive(id)||opened>=0||closed||failed)return;
                     opened=android.os.SystemClock.elapsedRealtime();
                     AdReport.log("reward","نمایش");
                     TekkenPlacements.rewarded(a);
                     send(cl,"tt_open",claim,response,0);
-                }
-                @Override public synchronized void onRewarded(TapsellPlusAdModel m){
-                    if(opened<0||!rewarded.compareAndSet(false,true))return;
-                    AdReport.log("reward","تکمیل ویدیو • در انتظار لابی");
+                });}
+                @Override public void onAdClicked(){}
+                @Override public void onRewarded(){a.runOnUiThread(()->{
+                    if(!alive(id)||opened<0||paid||failed||skipped)return;
+                    paid=true;
                     long ms=android.os.SystemClock.elapsedRealtime()-opened;
+                    AdReport.log("reward","تأیید تپسل • در انتظار لابی");
                     prefs(a).edit().putString(user,claim).putString(user+".id",response)
                         .putLong(user+".ms",ms).apply();
-                    if(user.equals(cl.savedUsername()))send(cl,"tt_pay",claim,response,ms);
-                }
-                @Override public void onClosed(TapsellPlusAdModel m){
-                    button.postDelayed(()->finish(id,rewarded.get()?null:"ویدیو بسته شد و پیام پاداش دریافت نشد."),1200);
-                }
-                @Override public void onError(TapsellPlusErrorModel e){finish(id,"نمایش تبلیغ ناموفق بود.");}
+                    send(cl,"tt_pay",claim,response,ms);
+                });}
+                @Override public void onAdClosed(AdShowCompletionState state){a.runOnUiThread(()->{
+                    if(!alive(id)||closed||failed)return;
+                    closed=true;
+                    skipped=state==AdShowCompletionState.SKIPPED;
+                    AdReport.closed("reward",state);
+                    // Some adapters deliver the reward callback just after closing.
+                    button.postDelayed(()->finish(id,paid?null:skipped?
+                        "ویدیو کامل دیده نشد. زمانی اضافه نشد.":"تأیید پاداش از تپسل دریافت نشد."),1200);
+                });}
+                @Override public void onAdFailed(String msg){a.runOnUiThread(()->{
+                    if(!alive(id)||closed||failed)return;
+                    failed=true;
+                    AdReport.error("reward",msg);
+                    finish(id,paid?null:"نمایش تبلیغ ناموفق بود.");
+                });}
             });
         }catch(Exception|LinkageError e){finish(id,"خطای نمایش • "+e.getClass().getSimpleName());}
     }
