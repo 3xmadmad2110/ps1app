@@ -50,6 +50,7 @@ final class ArcadeUi {
     private static final String[] ICONS={"home","game","users","chat","grid"};
     static LinearLayout nav(Context c,Tab listener){
         LinearLayout row=new LinearLayout(c);
+        row.setBaselineAligned(false);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         row.setBackgroundColor(0xff1d1b2f);
         row.setPadding(dpI(c,5),dpI(c,4),dpI(c,5),dpI(c,4));
@@ -58,7 +59,19 @@ final class ArcadeUi {
             TextView t=NetplayUiKit.label(c,NAMES[i],11,0xffbdb8d3,"Bold");
             t.setGravity(Gravity.CENTER);t.setSingleLine(true);t.setCompoundDrawablePadding(dpI(c,3));
             t.setOnClickListener(v->listener.select(index));
-            row.addView(t,new LinearLayout.LayoutParams(0,-1,1));
+            android.widget.FrameLayout tab=new android.widget.FrameLayout(c);
+            t.setIncludeFontPadding(false);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if(android.os.Build.VERSION.SDK_INT>=26)t.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            tab.addView(t,new FrameLayout.LayoutParams(-1,-1));
+            TextView counter=NetplayUiKit.label(c,"",9,0xffffffff,"Bold");
+            counter.setGravity(Gravity.CENTER);counter.setMinWidth(dpI(c,16));
+            counter.setIncludeFontPadding(false);counter.setPadding(dpI(c,3),0,dpI(c,3),0);
+            counter.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            counter.setBackground(surface(c,0xffcb3559,0xffb52149,10));
+            FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(-2,dpI(c,16),Gravity.TOP|Gravity.RIGHT);
+            badge.rightMargin=dpI(c,1);tab.addView(counter,badge);
+            row.addView(tab,new LinearLayout.LayoutParams(0,-1,1));
         }
         return row;
     }
@@ -66,9 +79,12 @@ final class ArcadeUi {
         if(nav==null)return;
         Context c=nav.getContext();
         for(int i=0;i<5;i++){
-            TextView t=(TextView)nav.getChildAt(i);
+            FrameLayout tab=(FrameLayout)nav.getChildAt(i);
+            TextView t=(TextView)tab.getChildAt(0),counter=(TextView)tab.getChildAt(1);
             boolean on=i==active;int count=i==2?requests:i==3?unread:0;
-            t.setText(NAMES[i]+(count>0?" "+(count>99?"۹۹+":digits(count)):""));
+            counter.setVisibility(count>0?View.VISIBLE:View.GONE);
+            counter.setText(count>99?"۹۹+":digits(count));
+            t.setContentDescription(NAMES[i]+(count>0?"، "+digits(count):""));
             if(t.getTag()!=null&&t.isSelected()==on)continue;
             t.setTag(Boolean.TRUE);t.setSelected(on);
             int color=on?0xffffb558:0xffbdb8d3;
@@ -76,13 +92,15 @@ final class ArcadeUi {
             t.setBackground(NetplayUiKit.ripple(c,surface(c,on?0xff413040:0,on?0xff2e2437:0,14)));
         }
     }
-    static void send(TextView button,EditText input){
-        Context c=button.getContext();
-        button.setText("");button.setContentDescription("ارسال پیام");
-        button.setPadding(0,dpI(c,12),0,dpI(c,12));
-        button.setGravity(Gravity.CENTER_HORIZONTAL);
-        button.setCompoundDrawables(null,icon(c,"send",0xff21142a,21),null,null);
-        button.setHeight(dpI(c,46));
+    static ImageButton action(Context c,String key,String title,int style,View.OnClickListener tap){
+        ImageButton b=new ImageButton(c);
+        b.setBackgroundTintList(null);b.setStateListAnimator(null);
+        b.setBackground(NetplayUiKit.buttonBg(c,style));
+        b.setImageDrawable(icon(c,key,style==NetplayUiKit.BTN_ACCENT?0xff21142a:NetplayUiKit.T.txt,21));
+        b.setPadding(0,0,0,0);b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setContentDescription(title);b.setOnClickListener(tap);return b;
+    }
+    static void send(View button,EditText input){
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
         input.setOnEditorActionListener((v,id,event)->{
             if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_SEND)return false;

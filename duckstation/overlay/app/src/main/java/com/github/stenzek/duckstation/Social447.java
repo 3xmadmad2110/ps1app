@@ -27,6 +27,7 @@ final class Social447 {
     }
     void attach(NetplayOnlineFlowDialogFragment f){screen=new java.lang.ref.WeakReference<>(f);}
     void auth(JSONObject m){
+        resetAvatarRequest();
         enabled=m.optBoolean("social447");me=new JSONObject();
         if(enabled){
             String token=h.db.getString("push_device","");
@@ -76,7 +77,19 @@ final class Social447 {
             if(f!=null&&f.isAdded()&&f.mDmList==null)h.refresh(f);
             return;
         }
-        if("sx_me".equals(op)){me=m.optJSONObject("profile");if(me==null)me=new JSONObject();if(f!=null&&f.isAdded()&&f.mFriendsList!=null)h.refresh(f);return;}
+        if("sx_me".equals(op)){
+            JSONObject updated=m.optJSONObject("profile");
+            if(updated==null||!h.client.savedUsername().equals(updated.optString("username")))return;
+            me=updated;
+            if(pendingAvatar!=null&&pendingAvatar.equals(me.optString("avatar"))){
+                TextView target=homeAvatar.get();
+                if(target!=null&&target.isAttachedToWindow())target.setText(ArcadeAvatar.face(me,h.client.savedUsername()));
+                resetAvatarRequest();
+                if(h.visible||target!=null)Toast.makeText(h.ctx,"آواتار ذخیره شد",Toast.LENGTH_SHORT).show();
+            }
+            if(f!=null&&f.isAdded()&&f.mFriendsList!=null)h.refresh(f);
+            return;
+        }
         if("sx_reported".equals(op)){Toast.makeText(h.ctx,"گزارش برای بررسی ثبت شد",Toast.LENGTH_SHORT).show();return;}
         if("sx_typing".equals(op)&&f!=null&&f.isAdded()&&h.visible&&u.equals(h.reading)&&f.mTitleView!=null){
             TextView title=f.mTitleView;title.setText("در حال نوشتن…");
@@ -123,8 +136,12 @@ final class Social447 {
     }
     int typingEpoch;
     static String label(JSONObject m){
+        String icon=m.optString("avatar");
+        return (icon.isEmpty()?"":icon+" ")+nameOnly(m);
+    }
+    static String nameOnly(JSONObject m){
         String name=m.optString("display");if(name.isEmpty())name=m.optString("username");
-        return m.optString("avatar")+" "+name+(m.optBoolean("vip")?"  • VIP آزمایشی":"");
+        return name+(m.optBoolean("vip")?"  • VIP آزمایشی":"");
     }
     static boolean other(JSONObject m){String id=m.optString("catalog");return !id.isEmpty()&&!id.equals("tekken_3");}
     static String detail(JSONObject m){
@@ -151,24 +168,69 @@ final class Social447 {
                 catch(RuntimeException e){Toast.makeText(c,"امکان باز کردن بازی یا بازار نیست",Toast.LENGTH_SHORT).show();}
             }).setNegativeButton("بستن",null).show();
     }
+    private String pendingAvatar;
+    private int avatarSerial;
+    private boolean ready(Context c,String account){
+        if(!enabled||!h.client.isAuthed()||account.isEmpty()||!account.equals(h.client.savedUsername())
+                ||!account.equals(me.optString("username"))){
+            Toast.makeText(c,"ابتدا به لابی وصل شو و منتظر دریافت پروفایل بمان.",Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if(pendingAvatar!=null){
+            Toast.makeText(c,"در انتظار تأیید آواتار قبلی",Toast.LENGTH_SHORT).show();return false;
+        }
+        return true;
+    }
+    private java.lang.ref.WeakReference<TextView> homeAvatar=new java.lang.ref.WeakReference<>(null);
+    void chooseAvatar(Context c){chooseAvatar(c,null);}
+    void chooseAvatar(Context c,TextView target){
+        String account=h.client.savedUsername();
+        if(!ready(c,account))return;
+        ArcadeAvatar.picker(c,me,me.optString("avatar"),icon->{
+            if(!ready(c,account)||icon.equals(me.optString("avatar")))return;
+            int request=++avatarSerial;
+            pendingAvatar=icon;
+            homeAvatar=new java.lang.ref.WeakReference<>(target);
+            h.client.send(ArcadeAvatar.payload(me,icon));
+            ui.postDelayed(()->{
+                if(request!=avatarSerial||pendingAvatar==null)return;
+                boolean notify=h.visible||homeAvatar.get()!=null;
+                resetAvatarRequest();
+                if(account.equals(h.client.savedUsername())&&notify)
+                    Toast.makeText(h.ctx,"تأیید آواتار نرسید. اتصال را بررسی کن.",Toast.LENGTH_SHORT).show();
+            },10000);
+        });
+    }
+    void resetAvatarRequest(){++avatarSerial;pendingAvatar=null;homeAvatar.clear();}
     void edit(Context c){
-        if(!enabled||!me.has("username")){Toast.makeText(c,"سرور به‌روز یا متصل نیست",Toast.LENGTH_SHORT).show();return;}
-        LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(32,16,32,24);box.setBackgroundColor(0xff152036);
-        box.addView(NetplayUiKit.label(c,label(me)+"  @"+me.optString("username")+" • "+me.optInt("games")+" بازی آنلاین",16,0xffffd477,"Bold"));
+        String account=h.client.savedUsername();
+        if(!ready(c,account))return;
+        int pad=NetplayUiKit.dpI(c,16);
+        LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setPadding(pad,pad/2,pad,pad);box.setBackgroundColor(0xff1d192f);
+        TextView title=NetplayUiKit.label(c,nameOnly(me)+"  @"+account,16,0xffffd477,"Bold");
+        title.setPadding(0,pad/2,0,pad);box.addView(title);
+        String[] selected={me.optString("avatar")};
+        TextView pick=NetplayUiKit.button(c,"",NetplayUiKit.BTN_ACCENT,null);
+        Runnable paint=()->pick.setText((selected[0].isEmpty()?"حرف اول نام":selected[0])+"   •   تغییر آواتار");
+        paint.run();
+        pick.setOnClickListener(v->ArcadeAvatar.picker(c,me,selected[0],icon->{selected[0]=icon;paint.run();}));
+        box.addView(pick);
         EditText bio=NetplayUiKit.input(c,"دربارهٔ من",false);bio.setText(me.optString("bio"));
-        bio.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});box.addView(bio);
-        String[] icons={"🎮","⚡","🏆","🔥","🐯","🚀","🎯","⭐"};
-        int[] selected={Math.max(0,Arrays.asList(icons).indexOf(me.optString("avatar")))};
-        TextView pick=NetplayUiKit.button(c,"آواتار  "+icons[selected[0]],NetplayUiKit.BTN_ACCENT,null);
-        pick.setOnClickListener(v->new AlertDialog.Builder(c).setItems(icons,(d,i)->{selected[0]=i;pick.setText("آواتار  "+icons[i]);}).show());box.addView(pick);
+        bio.setTextColor(0xfff8f5ff);bio.setHintTextColor(0xffc7bed7);
+        bio.setBackground(ArcadeUi.surface(c,0xff322f49,0xff29243d,14));
+        bio.setOnFocusChangeListener(null);
+        bio.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});
+        LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=pad;box.addView(bio,bp);
         String[] names={"پیام خصوصی از دوستان","دعوت به بازی از دوستان","درخواست دوستی از دیگران","نمایش آخرین بازدید به دوستان"};
         String[] fields={"nochat","noinvite","norequests","private"};
         CheckBox[] opts=new CheckBox[4];
         for(int i=0;i<4;i++){CheckBox b=new CheckBox(c);b.setText(names[i]);b.setTextColor(0xffecf4ff);b.setChecked(!me.optBoolean(fields[i]));box.addView(b);opts[i]=b;}
         ScrollView scroll=new ScrollView(c);scroll.addView(box);
         new AlertDialog.Builder(c).setTitle("پروفایل و حریم خصوصی").setView(scroll).setNegativeButton("انصراف",null)
-            .setPositiveButton("ذخیره",(d,i)->emit("sx_profile","bio",bio.getText().toString(),"avatar",icons[selected[0]],
-                fields[0],!opts[0].isChecked(),fields[1],!opts[1].isChecked(),fields[2],!opts[2].isChecked(),fields[3],!opts[3].isChecked())).show();
+            .setPositiveButton("ذخیره",(d,i)->{if(ready(c,account))emit("sx_profile","bio",bio.getText().toString(),"avatar",selected[0],
+                fields[0],!opts[0].isChecked(),fields[1],!opts[1].isChecked(),fields[2],!opts[2].isChecked(),fields[3],!opts[3].isChecked());}).show();
     }
     void report(Context c,String u){
         EditText reason=new EditText(c);reason.setHint("دلیل گزارش، حداکثر ۱۸۰ حرف");

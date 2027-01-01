@@ -24,9 +24,12 @@ final class GameCatalog {
     private final LinearLayout browser;
     private final ScrollView sc;
     private final TextView toggle;
+    TekkenPlacements.Slot lobbyAd;
     void display(){
         boolean rooms=flow.catalogOpen;
         browser.setVisibility(rooms?View.VISIBLE:View.GONE);
+        if(rooms&&lobbyAd!=null&&lobbyAd.isAttachedToWindow())
+            lobbyAd.load("lobby",R.string.tekken_native_lobby,1);
         others.setVisibility(rooms?View.GONE:View.VISIBLE);
         total.setVisibility(rooms?View.GONE:View.VISIBLE);
         toggle.setText(rooms?"تغییر بازی":"اتاق‌های من");
@@ -168,10 +171,11 @@ final class GameCatalog {
         covers.put(g[0],image);
         row.addView(image);
         LinearLayout info=box(false);
-        info.setPadding(dp(9),0,dp(4),0);
+        info.setPadding(dp(10),0,dp(10),0);
         row.addView(info,new LinearLayout.LayoutParams(0,WRAP,1));
 
         TextView title=text(g[1],active?17:14,Color.WHITE);
+        title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if(active)currentTitle=title;
         info.addView(title);
         TextView count=text("…",12,0xff72e5bf);

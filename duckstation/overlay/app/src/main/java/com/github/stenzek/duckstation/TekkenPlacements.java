@@ -66,6 +66,10 @@ final class TekkenPlacements {
     static final class Slot extends FrameLayout {
         final Activity host;
         int token,kind;
+        boolean loading;
+        final Runnable timeout=()->{
+            if(loading){AdReport.error(this.placement,"پایان مهلت دریافت");clear();}
+        };
         String id,placement;
         Slot(Activity a, View anchor) {
             super(a);
@@ -82,6 +86,8 @@ final class TekkenPlacements {
         @Override protected void onDetachedFromWindow(){clear();super.onDetachedFromWindow();}
         void clear(){
             token++;
+            loading=false;
+            removeCallbacks(timeout);
             try {
                 if(id!=null && kind==0) TapsellPlus.destroyStandardBanner(host,id,this);
                 else if(id!=null) TapsellPlus.destroyNativeBanner(host,id);
@@ -91,6 +97,7 @@ final class TekkenPlacements {
             setVisibility(GONE);
         }
         void load(String key,int resource,int type){
+            if(key.equals(placement)&&type==kind&&(loading||id!=null)&&enabled(host,key))return;
             clear();
             placement=key;
             if(!enabled(host,key)){AdReport.log(key,"غیرفعال یا داخل روم");return;}
@@ -100,19 +107,30 @@ final class TekkenPlacements {
             }
             kind=type;
             int t=token;
+            loading=true;
+            postDelayed(timeout,25000);
             postDelayed(()->{
-                if(!valid(t))return;
-                if(kind==0 && ((View)getParent()).getWidth()<dp(320)){AdReport.log(key,"عرض کمتر از ۳۲۰");return;}
-                init(host,()->request(t,host.getString(resource)),()->AdReport.error(key,"راه‌اندازی"));
+                if(t!=token)return;
+                if(!valid(t)){clear();return;}
+                View parent=(View)getParent();
+                if(kind==0 && parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight()<dp(320)){
+                    AdReport.log(key,"عرض کمتر از ۳۲۰");clear();return;
+                }
+                init(host,()->request(t,host.getString(resource)),()->{
+                    if(t==token){AdReport.error(key,"راه‌اندازی");clear();}
+                });
             },350);
         }
         void request(int t,String zone){
-            if(!valid(t))return;
+            if(t!=token)return;
+            if(!valid(t)){clear();return;}
             AdReport.log(placement,"درخواست");
             AdRequestCallback cb=new AdRequestCallback(){
-                public void error(String msg){main.post(()->{if(t==token){AdReport.error(placement,msg);clear();}});}
+                public void error(String msg){main.post(()->{if(t==token&&loading){AdReport.error(placement,msg);clear();}});}
                 public void response(TapsellPlusAdModel m){main.post(()->{
-                    if(valid(t) && m!=null)showAd(t,m.getResponseId());
+                    if(t!=token||!loading)return;
+                    if(!valid(t)){clear();return;}
+                    showAd(t,m==null?null:m.getResponseId());
                 });}
             };
             try{
@@ -122,7 +140,9 @@ final class TekkenPlacements {
             }catch(Exception|LinkageError e){AdReport.error(placement,e.getClass().getSimpleName());clear();}
         }
         void showAd(int t,String response){
-            if(response==null || response.isEmpty())return;
+            loading=false;
+            removeCallbacks(timeout);
+            if(response==null || response.isEmpty()){AdReport.error(placement,"پاسخ خالی");clear();return;}
             AdReport.log(placement,"آماده");
             id=response;
             AdShowListener listener=new AdShowListener(){
@@ -135,13 +155,15 @@ final class TekkenPlacements {
                 else{
                     LinearLayout card=new LinearLayout(host);
                     card.setOrientation(LinearLayout.VERTICAL);
-                    card.setBackgroundColor(0xff202a40);
+                    card.setBackground(ArcadeUi.surface(host,0xff302a42,0xff222036,14));
                     TextView heading=new TextView(host);
                     heading.setText("تبلیغات");
                     heading.setTextColor(0xffffcc65);
                     heading.setGravity(Gravity.CENTER);
                     card.addView(heading,-1,dp(26));
                     FrameLayout body=new FrameLayout(host);
+                    // The small native template has a transparent root and a dark title.
+                    if(kind==1)body.setBackgroundColor(0xfffafaff);
                     card.addView(body,-1,-2);
                     addView(card,-1,-2);
                     if(kind==1){
@@ -159,14 +181,15 @@ final class TekkenPlacements {
         }
     }
 
-    static void lobby(Activity a,LinearLayout column){
-        if(!TekkenFriends.active(a))return;
+    static Slot lobby(Activity a,LinearLayout column){
+        if(!TekkenFriends.active(a))return null;
         Slot slot=new Slot(a,column.getChildAt(column.getChildCount()-1));
         slot.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             public void onViewAttachedToWindow(View v){slot.load("lobby",R.string.tekken_native_lobby,1);}
             public void onViewDetachedFromWindow(View v){}
         });
-        if(slot.isAttachedToWindow())slot.load("lobby",R.string.tekken_native_lobby,1);
+        if(slot.isAttachedToWindow()&&column.isShown())slot.load("lobby",R.string.tekken_native_lobby,1);
+        return slot;
     }
 
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("tekkenAdLimits",0);}

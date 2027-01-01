@@ -241,7 +241,7 @@ jobs:
           set -euo pipefail
           [[ "$GAME_SLUG" =~ ^[a-z0-9_]+$ ]]
           test "$PACKAGE_SUFFIX" = "$GAME_SLUG"
-          test "$APP_VERSION_NAME" = 4.51
+          test "$APP_VERSION_NAME" = 4.52
           test "$GAME_SLUG" = tekken_3
           test "$RELEASE_TAG" = "ps1-$GAME_SLUG-v1"
           test -s release.jks

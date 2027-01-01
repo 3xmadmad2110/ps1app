@@ -22,7 +22,7 @@ final class Arcade450 {
         g.setCornerRadius(dp(radius));return g;
     }
     LinearLayout row(){
-        LinearLayout x=new LinearLayout(a);x.setGravity(Gravity.CENTER);x.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);return x;
+        LinearLayout x=new LinearLayout(a);x.setBaselineAligned(false);x.setGravity(Gravity.CENTER);x.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);return x;
     }
     TextView label(String t){
         TextView v=new TextView(a);v.setText(t);v.setTypeface(NetplayUiKit.font(a,"Bold"));v.setGravity(Gravity.CENTER);
@@ -116,8 +116,16 @@ final class Arcade450 {
         ArcadeUi.active(bar,0,0,0);
         root.addView(bar,root.indexOfChild(scroll)+1,new FrameLayout.LayoutParams(MATCH_PARENT,dp(64),Gravity.BOTTOM));
         LinearLayout head=row();head.setPadding(dp(10),0,dp(10),0);
+        avatar=label("");avatar.setTextSize(20);avatar.setBackground(bg(0xff493049,0xff2e283f,16));
+        avatar.setContentDescription("آواتار من");avatar.setOnClickListener(v->{
+            NetplayOnlineClient cl=NetplayOnlineClient.peek();
+            if(cl!=null&&cl.isAuthed()&&cl.social!=null&&cl.social.plus.me.has("username"))
+                cl.social.plus.chooseAvatar(a,avatar);
+            else route(1);
+        });
+        LinearLayout.LayoutParams avp=lp(dp(44),dp(44),0);avp.setMarginEnd(dp(6));head.addView(avatar,avp);
         account=label("خانه");account.setTextSize(16);account.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        account.setSingleLine(true);account.setEllipsize(TextUtils.TruncateAt.END);icon(account,"users",mint);account.setOnClickListener(v->route(1));
+        account.setSingleLine(true);account.setEllipsize(TextUtils.TruncateAt.END);account.setOnClickListener(v->route(1));
         pair(head,account,false);TextView inbox=label("");inbox.setContentDescription("پیام‌ها");inbox.setCompoundDrawables(null,glyph("chat",white,21),null,null);inbox.setGravity(Gravity.CENTER_HORIZONTAL);inbox.setPadding(0,dp(12),0,0);inbox.setOnClickListener(v->route(2));head.addView(inbox,lp(dp(44),dp(46),0));
         head.setBackgroundColor(0xff211e33);FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(MATCH_PARENT,dp(58),Gravity.TOP);hp.setMarginStart(dp(62));
         ImageButton menu=a.findViewById(R.id.ps1_burger);
@@ -126,12 +134,16 @@ final class Arcade450 {
         root.addView(head,root.indexOfChild(scroll)+1,hp);refresh();
     }
     LinearLayout bar;
-    TextView account,balance,data,stats;
+    TextView account,balance,data,stats,avatar;
     static String lastStats="";
     static long statsAt;
     void refresh(){
         NetplayOnlineClient cl=NetplayOnlineClient.peek();
         boolean ok=cl!=null&&cl.isAuthed();
+        avatar.setVisibility(ok&&cl.social!=null&&cl.social.plus.enabled?View.VISIBLE:View.GONE);
+        if(ok&&cl.social!=null)avatar.setText(ArcadeAvatar.face(cl.social.plus.me,cl.savedUsername()));
+        else icon(account,"users",mint);
+        if(ok&&cl.social!=null)account.setCompoundDrawables(null,null,null,null);
         int requests=0;
         if(ok&&cl.lastFriends()!=null){
             org.json.JSONArray list=cl.lastFriends().optJSONArray("incoming");

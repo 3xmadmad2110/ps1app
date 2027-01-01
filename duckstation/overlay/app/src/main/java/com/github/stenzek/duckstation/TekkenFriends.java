@@ -63,9 +63,9 @@ final class TekkenFriends {
         });
         JSONObject friend=peer(u);
         LinearLayout bar=new LinearLayout(c);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBaselineAligned(false);bar.setGravity(Gravity.CENTER_VERTICAL);
         TextView info=NetplayUiKit.label(c,"@"+u+"  •  "+(friend==null?"":Social447.detail(friend)),12,NetplayUiKit.T.txt,"Medium");
-        info.setSingleLine(true);
+        info.setMaxLines(2);info.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         info.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.setOnClickListener(v->{JSONObject user=peer(u);if(user!=null)profile(f,user);});
         bar.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -115,6 +115,10 @@ final class TekkenFriends {
                 }).show();
             }).show();
         }));
+        for(int i=1;i<bar.getChildCount();i++){
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)bar.getChildAt(i).getLayoutParams();
+            lp.setMarginStart(NetplayUiKit.dpI(c,6));
+        }
         p.addView(bar,0);
     }
     TekkenFriends(Context c,NetplayOnlineClient n) {
@@ -201,7 +205,7 @@ final class TekkenFriends {
     }
     void reset(){
         dismiss();
-        plus.enabled=false;plus.me=new JSONObject();pro.leave();editor.clear();drafts.clear();filter="همه";recentRoom=""; pendingUser=null; pendingText=null; invitation=null; reading=""; query=""; page="دوستان";
+        plus.resetAvatarRequest();plus.enabled=false;plus.me=new JSONObject();pro.leave();editor.clear();drafts.clear();filter="همه";recentRoom=""; pendingUser=null; pendingText=null; invitation=null; reading=""; query=""; page="دوستان";
         try{
             NotificationManager nm=ctx.getSystemService(NotificationManager.class);
             for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())
@@ -280,10 +284,10 @@ final class TekkenFriends {
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         int pad=NetplayUiKit.dpI(c,16);
         box.setPadding(pad,pad,pad,pad);
-        box.setBackgroundColor(0xff171c2e);
+        box.setBackgroundColor(0xff211d32);
         int color=NetplayUiKit.colorFor(u);
-        box.addView(NetplayUiKit.avatar(c,!m.optString("avatar").isEmpty()?m.optString("avatar"):name.isEmpty()?"؟":name.substring(0,name.offsetByCodePoints(0,1)),color,NetplayUiKit.shade(color,0.72f)),new LinearLayout.LayoutParams(4*pad,4*pad));
-        box.addView(NetplayUiKit.label(c,Social447.label(m)+"  @"+u,18,0xfff5f6ff,"Bold"));
+        box.addView(NetplayUiKit.avatar(c,ArcadeAvatar.face(m,u),color,NetplayUiKit.shade(color,0.72f)),new LinearLayout.LayoutParams(4*pad,4*pad));
+        box.addView(NetplayUiKit.label(c,Social447.nameOnly(m)+"  @"+u,18,0xfff5f6ff,"Bold"));
         box.addView(NetplayUiKit.label(c,Social447.detail(m)+(m.has("code")?"  •  "+(m.optBoolean("priv")?"خصوصی":"عمومی"):""),14,0xff67dcff,"Medium"));
         ScrollView scroll=new ScrollView(c);
         scroll.addView(box);

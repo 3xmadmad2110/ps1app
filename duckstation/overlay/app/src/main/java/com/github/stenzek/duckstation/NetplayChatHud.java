@@ -127,6 +127,10 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         FrameLayout.LayoutParams modeLp=new FrameLayout.LayoutParams(NetplayUiKit.dpI(c,96),NetplayUiKit.dpI(c,40),Gravity.TOP|Gravity.START);
         modeLp.topMargin=NetplayUiKit.dpI(c,12);
         modeLp.setMarginStart(NetplayUiKit.dpI(c,106));
+        if(c.getResources().getConfiguration().screenWidthDp<320){
+            modeButton.setTextSize(10);
+            modeLp.width=NetplayUiKit.dpI(c,76);
+        }
         addView(modeButton,modeLp);
         mRoster = new RosterView(c);
         mRoster.setContentDescription("بازیکنان و مدیریت اتاق");
@@ -538,7 +542,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             row.setPadding(pad, NetplayUiKit.dpI(c, 6), pad, NetplayUiKit.dpI(c, 6));
             row.setBackground(NetplayUiKit.glassBg(c, 14));
 
-            LinearLayout av = NetplayUiKit.avatar(c, disp.isEmpty() ? "؟" : disp.substring(0, 1),
+            LinearLayout av = NetplayUiKit.avatar(c, ArcadeAvatar.member(mClient,m),
                     color, NetplayUiKit.shade(color, 0.72f));
             row.addView(av, new LinearLayout.LayoutParams(
                     NetplayUiKit.dpI(c, 28), NetplayUiKit.dpI(c, 28)));
@@ -797,11 +801,12 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
     private LinearLayout makeInputRow(Context c) {
         LinearLayout inputRow = new LinearLayout(c);
         inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setBaselineAligned(false);inputRow.setGravity(Gravity.CENTER_VERTICAL);
         mInput = NetplayUiKit.input(c, "پیام…", false);
         mInput.setMaxLines(2);
         inputRow.addView(mInput, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView send = NetplayUiKit.button(c, "➤", NetplayUiKit.BTN_ACCENT, v -> {
+        View send=ArcadeUi.action(c,"send","ارسال پیام",NetplayUiKit.BTN_ACCENT,v->{
             String t = mInput.getText().toString().trim();
             if (!t.isEmpty()) {
                 sendChat(t);
@@ -809,10 +814,9 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
             }
         });
         ArcadeUi.send(send,mInput);
-        inputRow.addView(send, new LinearLayout.LayoutParams(
-                NetplayUiKit.dpI(c, 56), ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams ilp = rowParams();
-        ilp.topMargin = NetplayUiKit.dpI(c, 8);
+        int size=NetplayUiKit.dpI(c,46);
+        LinearLayout.LayoutParams sendParams=new LinearLayout.LayoutParams(size,size);
+        sendParams.setMarginStart(NetplayUiKit.dpI(c,6));inputRow.addView(send,sendParams);
         return inputRow;
     }
 
@@ -825,7 +829,8 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
     /** COD-Mobile-like presence widget: up to four stacked avatars with pings. */
     private class RosterView extends View {
-        private JSONArray mMembers = new JSONArray();
+        private final ArrayList<JSONObject> shown=new ArrayList<>(4);
+        private final String[] faces=new String[4];
         private final Paint mFill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mDot = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -841,8 +846,17 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
         }
 
         void setMembers(JSONArray arr) {
-            mMembers = arr == null ? new JSONArray() : arr;
-            requestLayout();
+            shown.clear();
+            if(arr!=null){
+                for(int pass=0;pass<2;pass++){
+                    for(int i=0;i<arr.length()&&shown.size()<4;i++){
+                        JSONObject member=arr.optJSONObject(i);
+                        if(member==null||"spectator".equals(member.optString("role"))!=(pass==1))continue;
+                        faces[shown.size()]=ArcadeAvatar.member(mClient,member);
+                        shown.add(member);
+                    }
+                }
+            }
             invalidate();
         }
 
@@ -853,19 +867,6 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
 
         @Override
         protected void onDraw(Canvas cv) {
-            ArrayList<JSONObject> shown = new ArrayList<>();
-            int cap = Math.min(4, mMembers.length());
-            for (int i = 0; i < mMembers.length() && shown.size() < cap; i++) {
-                JSONObject m = mMembers.optJSONObject(i);
-                if (m != null && !"spectator".equals(m.optString("role", "player")))
-                    shown.add(m);
-            }
-            for (int i = 0; i < mMembers.length() && shown.size() < cap; i++) {
-                JSONObject m = mMembers.optJSONObject(i);
-                if (m != null && "spectator".equals(m.optString("role", "player")))
-                    shown.add(m);
-            }
-
             mFill.setColor(0xe92c273d);
             cv.drawRoundRect(0,0,getWidth(),getHeight(),14*mDens,14*mDens,mFill);
             cv.save();
@@ -890,7 +891,7 @@ public class NetplayChatHud extends FrameLayout implements NetplayOnlineClient.C
                 cv.drawCircle(cx, cy, 15 * mDens, mStroke);
 
                 mText.setTextSize(12 * mDens);
-                cv.drawText(disp.isEmpty() ? "؟" : disp.substring(0, 1), cx, cy + 4.2f * mDens, mText);
+                cv.drawText(faces[i], cx, cy + 4.2f * mDens, mText);
 
                 // the small ping dot: green when present, red when offline
                 mDot.setColor(offline ? 0xFFF87171 : 0xFF34D399);
