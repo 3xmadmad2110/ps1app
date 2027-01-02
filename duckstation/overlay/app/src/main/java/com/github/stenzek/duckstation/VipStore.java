@@ -116,8 +116,14 @@ final class VipStore extends PlayerSheet {
             LinearLayout line=row();
             line.setBackground(ArcadeUi.surface(a,0xff302c46,0xff26243b,13));
             line.setPadding(dp(12),dp(11),dp(12),dp(11));
-            line.addView(text(duration,14,PAPER),new LinearLayout.LayoutParams(0,-2,1));
-            line.addView(text("فعلاً غیرفعال",12,DIM));add(body,line,6);
+            line.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            TextView badge=text("غیرفعال",12,DIM);
+            badge.setBackground(ArcadeUi.surface(a,0xff48415e,0xff3e3951,12));
+            badge.setPadding(dp(9),dp(2),dp(9),dp(2));
+            line.addView(badge);
+            TextView plan=text(duration,14,PAPER);plan.setPadding(dp(8),0,0,0);
+            line.addView(plan,new LinearLayout.LayoutParams(0,-2,1));
+            add(body,line,6);
         }
         add(body,text("اشتراک به حساب بازی متصل می‌شود. مبلغ نهایی را قبل از تأیید در بازار بررسی کن. اگر قبلاً پرداخت کردی، بازیابی خرید را بزن.",12,DIM),12);
     }
@@ -125,7 +131,7 @@ final class VipStore extends PlayerSheet {
         if(paying||loading||!dialog.isShowing())return;
         if(!cl.isAuthed()||!user.equals(cl.savedUsername())){dialog.dismiss();return;}
         received=false;loading=true;order="";
-        status.setText("در حال دریافت وضعیت اشتراک…");balance.setText("@"+user);
+        status.setText("در حال دریافت وضعیت اشتراک…");balance.setText("\u2066@"+user+"\u2069");
         tip.setText("در انتظار تأیید سرور");controls();
         body.removeCallbacks(timeout);body.postDelayed(timeout,10000);
         TekkenAdCheck.sync(a,cl);
@@ -137,7 +143,7 @@ final class VipStore extends PlayerSheet {
         s.body.removeCallbacks(s.timeout);s.loading=false;s.received=true;
         s.vip=m.optBoolean("ttVip");s.order=m.optString("test449","");
         s.status.setText(s.vip?"اشتراک ویژه فعال است":"حساب رایگان");
-        s.balance.setText("زمان آنلاین   •   "+time(m.optInt("ttLeft"))+"   •   @"+s.user);
+        s.balance.setText("زمان آنلاین   •   "+time(m.optInt("ttLeft"))+"   •   \u2066@"+s.user+"\u2069");
         s.tip.setText(m.has("result449")?m.optString("result449"):s.vip?"تا پایان اشتراک نیازی به خرید دوباره نداری.":
             s.order.isEmpty()?"خرید آزمایشی در حال حاضر در دسترس نیست.":"فعال‌سازی پس از تأیید رسید توسط سرور انجام می‌شود.");
         s.controls();

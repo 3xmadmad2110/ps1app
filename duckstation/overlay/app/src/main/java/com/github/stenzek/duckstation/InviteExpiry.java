@@ -60,7 +60,7 @@ public final class InviteExpiry extends BroadcastReceiver {
             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,"social_invite"):new Notification.Builder(c);
             b.setShowWhen(true).setWhen(Math.min(deadline,System.currentTimeMillis()))
                 .setSmallIcon(android.R.drawable.stat_notify_chat).setLargeIcon(SocialNotice.cover(c))
-                .setContentTitle("دعوت منقضی شد").setContentText("تیکن ۳   •   دعوت از طرف @"+user)
+                .setContentTitle("دعوت منقضی شد").setContentText("تیکن ۳   •   دعوت از طرف \u2066@"+user+"\u2069")
                 .setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_SECRET)
                 .setContentIntent(PendingIntent.getActivity(c,439,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT))
                 .setAutoCancel(false).setColor(0xff796cb7);

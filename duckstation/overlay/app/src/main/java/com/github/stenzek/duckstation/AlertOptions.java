@@ -65,13 +65,13 @@ final class AlertOptions extends PlayerSheet {
             CheckBox check=new CheckBox(a);
             check.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
             check.setText(titles[i]);check.setTextSize(14);check.setTextColor(PAPER);
-            check.setTypeface(NetplayUiKit.font(a,"Bold"));check.setMinHeight(dp(44));check.setChecked(!h.flag("silent:"+type));
+            check.setTypeface(NetplayUiKit.font(a,"Bold"));check.setMinHeight(dp(48));check.setChecked(!h.flag("silent:"+type));
             check.setOnCheckedChangeListener((v,enable)->{
                 if(!account.equals(h.client.savedUsername()))return;
                 h.db.edit().putBoolean(h.key("silent:"+type),!enable).apply();refresh();
             });
             line.addView(check,new LinearLayout.LayoutParams(0,-2,1));
-            TextView edit=text("تنظیم صدا",13,GOLD);edit.setMinHeight(dp(46));edit.setOnClickListener(v->system(type));
+            TextView edit=text("تنظیم صدا",13,GOLD);edit.setMinHeight(dp(48));edit.setPadding(dp(5),0,dp(5),0);edit.setOnClickListener(v->system(type));
             line.addView(edit);panel.addView(line);
             notes[i]=text("",12,DIM);panel.addView(notes[i]);add(body,panel,8);
         }

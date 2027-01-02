@@ -28,11 +28,14 @@ class PlayerSheet {
         LinearLayout top=row();
         TextView heading=text(title,18,PAPER);
         if(android.os.Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
-        top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        heading.setGravity(Gravity.CENTER);
         TextView close=text("×",24,PINK);
         close.setGravity(Gravity.CENTER);close.setContentDescription("بستن");
         close.setOnClickListener(v->dialog.dismiss());
         top.addView(close,dp(48),dp(48));
+        top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(new Space(a),dp(48),dp(1));
         shell.addView(top,-1,-2);
         scroll=new ScrollView(a);scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         scroll.setVerticalScrollBarEnabled(false);
@@ -75,8 +78,9 @@ class PlayerSheet {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(gap);l.addView(child,lp);
     }
     void split(LinearLayout l,View right,View left){
-        l.addView(right,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMarginStart(dp(7));l.addView(left,lp);
+        l.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        l.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(7);l.addView(right,lp);
     }
     TextView button(String title,String icon,boolean primary,View.OnClickListener action){
         int color=primary?INK:PAPER;
