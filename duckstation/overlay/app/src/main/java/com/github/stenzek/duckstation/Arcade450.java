@@ -43,7 +43,7 @@ final class Arcade450 {
     void route(int kind){
         if(a.isFinishing()||a.getSupportFragmentManager().isStateSaved()||a.getSupportFragmentManager().findFragmentByTag("NetplayFlow")!=null)return;
         NetplayOnlineFlowDialogFragment f=new NetplayOnlineFlowDialogFragment();
-        Bundle args=new Bundle();args.putString("game",BuildConfig.GAME_NAME);args.putBoolean("arcFriends",kind==1||kind==2);args.putBoolean("arcInbox",kind==2);args.putBoolean("arcWallet",kind==3);args.putBoolean("arcRooms",true);
+        Bundle args=new Bundle();args.putString("game",BuildConfig.GAME_NAME);args.putBoolean("arcFriends",kind==1||kind==2);args.putBoolean("arcInbox",kind==2);args.putBoolean("arcWallet",kind==3);args.putBoolean("arcRooms",true);args.putBoolean("openVip",kind==4);args.putBoolean("openSelf",kind==5);
         f.setArguments(args);f.show(a.getSupportFragmentManager(),"NetplayFlow");
     }
     Arcade450(GameLauncherActivity activity){
@@ -94,6 +94,11 @@ final class Arcade450 {
         panel.addView(rows,lp(MATCH_PARENT,WRAP_CONTENT,10));
         data=label("دیتای بازی");data.setOnClickListener(v->a.arcData());item(rows,data,"download","دیتای بازی");
         item(rows,graphics,"monitor","گرافیک");item(rows,pad,"game","تاچ و دسته");
+        if(TekkenFriends.active(a)){
+            TextView premium=VipStore.launchButton(a);
+            premium.setOnClickListener(v->VipStore.open(a,NetplayOnlineClient.get(a),()->route(4)));
+            panel.addView(premium,lp(MATCH_PARENT,WRAP_CONTENT,10));
+        }
         TextView store=label("بازی‌ها");store.setOnClickListener(v->a.findViewById(R.id.ps1_menu_store).performClick());
         icon(net,"game",0xff21142a);icon(play,"play",white);icon(lan,"lan",mint);
         FrameLayout root=(FrameLayout)a.findViewById(R.id.ps1_sparks).getParent();
@@ -110,11 +115,10 @@ final class Arcade450 {
         root.addView(bar,root.indexOfChild(scroll)+1,new FrameLayout.LayoutParams(MATCH_PARENT,dp(64),Gravity.BOTTOM));
         LinearLayout head=row();head.setPadding(dp(10),0,dp(10),0);
         avatar=label("");avatar.setTextSize(20);avatar.setBackground(bg(0xff493049,0xff2e283f,16));
-        avatar.setContentDescription("آواتار من");avatar.setOnClickListener(v->{
+        avatar.setContentDescription("پروفایل من");avatar.setOnClickListener(v->{
             NetplayOnlineClient cl=NetplayOnlineClient.peek();
-            if(cl!=null&&cl.isAuthed()&&cl.social!=null&&cl.social.plus.me.has("username"))
-                cl.social.plus.chooseAvatar(a,avatar);
-            else route(1);
+            if(cl!=null&&cl.isAuthed()&&cl.social!=null)PlayerProfile.open(a,cl.social);
+            else route(5);
         });
         LinearLayout.LayoutParams avp=lp(dp(44),dp(44),0);avp.setMarginEnd(dp(6));head.addView(avatar,avp);
         account=label("خانه");account.setTextSize(16);account.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
@@ -133,9 +137,10 @@ final class Arcade450 {
     void refresh(){
         NetplayOnlineClient cl=NetplayOnlineClient.peek();
         boolean ok=cl!=null&&cl.isAuthed();
-        avatar.setVisibility(ok&&cl.social!=null&&cl.social.plus.enabled?View.VISIBLE:View.GONE);
+        avatar.setVisibility(TekkenFriends.active(a)?View.VISIBLE:View.GONE);
         if(ok&&cl.social!=null)AvatarArt.bind(avatar,ArcadeAvatar.face(cl.social.plus.me,cl.savedUsername()),38);
-        else icon(account,"users",mint);
+        else {icon(account,"users",mint);avatar.setText("");avatar.setCompoundDrawables(null,glyph("users",mint,22),null,null);avatar.setPadding(0,dp(11),0,0);}
+        if(ok&&cl.social!=null){avatar.setCompoundDrawables(null,null,null,null);avatar.setPadding(0,0,0,0);}
         if(ok&&cl.social!=null)account.setCompoundDrawables(null,null,null,null);
         int requests=0;
         if(ok&&cl.lastFriends()!=null){
@@ -150,7 +155,7 @@ final class Arcade450 {
         balance.setText(ok&&cl.savedUsername().equals(lastUser)&&android.os.SystemClock.elapsedRealtime()-lastAt<90000?
             (left<0?"زمان نامحدود":"آخرین زمان • "+ArcadeUi.digits(left/60)+" دقیقه و "+ArcadeUi.digits(left%60)+" ثانیه"):"زمان آنلاین");
     }
-    static String lastUser="";static int left;static long lastAt;
+    static boolean lastVip;static String lastUser="";static int left;static long lastAt;
     void item(LinearLayout box,TextView v,String key,String text){
         detach(v);
         if(box.getChildCount()>0){View div=new View(a);div.setBackgroundColor(0x10ffffff);box.addView(div,lp(MATCH_PARENT,1,0));}

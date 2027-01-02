@@ -34,7 +34,7 @@ final class TekkenAdCheck {
             }
         }
     };
-    boolean busy,boxVip,paying; String order="";
+    boolean busy;
     int bonus;
     static void attach(android.content.Context c,LinearLayout menu,NetplayOnlineClient client){
         while(c instanceof android.content.ContextWrapper&&!(c instanceof Activity))c=((android.content.ContextWrapper)c).getBaseContext();
@@ -82,18 +82,18 @@ final class TekkenAdCheck {
     }
     static void receive(android.content.Context c,NetplayOnlineClient cl,org.json.JSONObject m){
         if(!m.has("ttLeft"))return;
-        Arcade450.lastUser=cl.savedUsername();Arcade450.left=m.optInt("ttLeft");Arcade450.lastAt=android.os.SystemClock.elapsedRealtime();
+        Arcade450.lastVip=m.optBoolean("ttVip");Arcade450.lastUser=cl.savedUsername();Arcade450.left=m.optInt("ttLeft");Arcade450.lastAt=android.os.SystemClock.elapsedRealtime();
         String u=cl.savedUsername(),ack=m.optString("ttAck","");
         if(!ack.isEmpty()&&ack.equals(prefs(c).getString(u,""))){
             AdReport.log("reward","پاسخ لابی • "+m.optString("ttMsg"));
             prefs(c).edit().remove(u).remove(u+".id").remove(u+".ms").apply();
             android.widget.Toast.makeText(c,m.optString("ttMsg"),android.widget.Toast.LENGTH_LONG).show();
         }
+        VipStore.update(cl,m);
+        if(cl.social!=null)PlayerProfile.changed(cl.social);
+        if(m.has("result449"))android.widget.Toast.makeText(c,m.optString("result449"),android.widget.Toast.LENGTH_LONG).show();
         TekkenAdCheck v=current.get();
         if(v==null||!v.user.equals(u)||v.a.isDestroyed()||v.a.isFinishing())return;
-        v.boxVip=m.optBoolean("ttVip");
-        v.order=m.optString("test449","");
-        if(m.has("result449"))android.widget.Toast.makeText(c,m.optString("result449"),android.widget.Toast.LENGTH_LONG).show();
         int left=m.optInt("ttLeft");
         v.label.setText(left<0?"زمان آنلاین نامحدود":"زمان آنلاین امروز  •  "+(left/60)+" دقیقه و "+(left%60)+" ثانیه"+"\nبازنشانی ساعت ۰۰:۰۰ به وقت ایران");
         boolean enabled=m.optBoolean("ttSDK");

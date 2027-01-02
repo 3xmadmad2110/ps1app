@@ -2653,6 +2653,7 @@ public class GameLauncherActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if(TekkenFriends.active(this))InviteExpiry.refresh(this);
         // forced updates re-show on every return to the launcher until installed
         if (pendingUpdateForced()) maybeShowAppUpdate();
 

@@ -197,7 +197,7 @@ final class TekkenFriends {
         String from=inv.optString("from");
         JSONObject friend=peer(from);
         if(friend==null || expires<=System.currentTimeMillis() || !inv.optString("code").equals(friend.optString("code"))){
-            invitation=null;dismiss();cancel("invite",from);return;
+            invitation=null;dismiss();InviteExpiry.expire(ctx,key("invite:"+from),expires);return;
         }
         String before=SocialNotice.details(inv);
         try{
@@ -252,7 +252,7 @@ final class TekkenFriends {
                 if((invitation!=null && expires>System.currentTimeMillis())||db.getLong(key("until:"+from),0)>System.currentTimeMillis()||flag("mute:"+from))return;
                 invitation=m;expires=System.currentTimeMillis()+30000;
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{
-                    if(invitation==m){invitation=null;cancel("invite",from);}
+                    if(invitation==m){invitation=null;InviteExpiry.expire(ctx,key("invite:"+from),expires);}
                 },30050);
                 showInvite(false);
                 break;
@@ -361,12 +361,12 @@ final class TekkenFriends {
             .setView(SocialNotice.invitation(f.requireContext(),inv,expires))
             .setPositiveButton("پذیرفتن",(d,i)->{
         
-        if(inv!=invitation||expires<=System.currentTimeMillis()){f.toast("دعوت منقضی شد");return;}
+        if(inv!=invitation||expires<=System.currentTimeMillis()||SocialNotice.full(inv)){f.toast("دعوت یا ظرفیت اتاق دیگر در دسترس نیست");return;}
                 if(f.mRoomState!=null){f.toast("ابتدا از اتاق فعلی خارج شو");return;}
                 decided[0]=true;NetplayFlowPanels.joinPrompt(f,inv);
             }).setNegativeButton("رد",(d,i)->decided[0]=true).setNeutralButton("۵ دقیقه مسدود",(d,i)->{decided[0]=true;
                 db.edit().putLong(key("until:"+u),System.currentTimeMillis()+300000).apply();}).create();
-        a.setOnDismissListener(d->{current=null;if(invitation==inv && (decided[0]||expires<=System.currentTimeMillis())){invitation=null;cancel("invite",u);if(f.isAdded())refresh(f);}});
+        a.setOnDismissListener(d->{current=null;if(invitation==inv && (decided[0]||expires<=System.currentTimeMillis())){invitation=null;if(decided[0])cancel("invite",u);else InviteExpiry.expire(ctx,key("invite:"+u),expires);if(f.isAdded())refresh(f);}});
         current=a; a.show();a.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!SocialNotice.full(inv));a.getWindow().getDecorView().setAlpha(.2f);a.getWindow().getDecorView().animate().alpha(1f).setDuration(220).start();
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(()->{if(a.isShowing())a.dismiss();},Math.max(1,expires-System.currentTimeMillis()));
     }
@@ -428,15 +428,7 @@ final class TekkenFriends {
             client.friendsList();
         }),new LinearLayout.LayoutParams(-2,-2));
         tabs.addView(NetplayUiKit.button(c,"اعلان‌ها",NetplayUiKit.BTN_GHOST,v->{
-            String[] keys={"chat","friend","invite"};
-            boolean[] enabled={!flag("silent:chat"),!flag("silent:friend"),!flag("silent:invite")};
-            new AlertDialog.Builder(c).setTitle("اعلان‌های اندروید")
-                .setMultiChoiceItems(new String[]{"پیام خصوصی","درخواست و پذیرش دوستی","دعوت به بازی"},enabled,
-                    (dialog,i,on)->db.edit().putBoolean(key("silent:"+keys[i]),!on).apply())
-                .setPositiveButton("بستن",null)
-                .setNeutralButton("تنظیمات گوشی",(dialog,i)->{
-                    try{c.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+ctx.getPackageName())));}catch(RuntimeException ignored){}
-                }).show();
+            AlertOptions.open(c,this);
         }),new LinearLayout.LayoutParams(-2,-2));
         if(page.equals("دوستان")&&query.isEmpty())pro.self(f,l,people);
         add(l,strip);

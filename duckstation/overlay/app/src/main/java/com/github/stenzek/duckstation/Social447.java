@@ -32,6 +32,9 @@ final class Social447 {
         if(enabled){
             String token=h.db.getString("push_device","");
             if(!token.isEmpty())emit("sx_device","device",token);
+            try{
+                Class.forName("com.github.stenzek.duckstation.Push447").getMethod("refresh",Context.class).invoke(null,h.ctx);
+            }catch(Exception|LinkageError unavailable){}
         }
     }
     void typing(String u){
@@ -81,11 +84,12 @@ final class Social447 {
             JSONObject updated=m.optJSONObject("profile");
             if(updated==null||!h.client.savedUsername().equals(updated.optString("username")))return;
             me=updated;
+            PlayerProfile.changed(h);
             if(pendingAvatar!=null&&pendingAvatar.equals(me.optString("avatar"))){
                 TextView target=homeAvatar.get();
                 if(target!=null&&target.isAttachedToWindow())AvatarArt.bind(target,ArcadeAvatar.face(me,h.client.savedUsername()),38);
                 resetAvatarRequest();
-                if(h.visible||target!=null)Toast.makeText(h.ctx,"آواتار ذخیره شد",Toast.LENGTH_SHORT).show();
+                if(h.visible||target!=null||PlayerProfile.showing(h))Toast.makeText(h.ctx,"آواتار ذخیره شد",Toast.LENGTH_SHORT).show();
             }
             if(f!=null&&f.isAdded()&&f.mFriendsList!=null)h.refresh(f);
             return;

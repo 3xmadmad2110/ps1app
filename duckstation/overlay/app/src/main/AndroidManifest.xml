@@ -111,6 +111,7 @@
             android:name=".DownloadNotificationService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+    <receiver android:name=".InviteExpiry" android:exported="false"/>
     </application>
 
 </manifest>

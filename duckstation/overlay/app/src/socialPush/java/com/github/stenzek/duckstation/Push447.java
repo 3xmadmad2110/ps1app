@@ -2,9 +2,16 @@ package com.github.stenzek.duckstation;
 import com.google.firebase.messaging.*;
 import java.util.Map;
 public final class Push447 extends FirebaseMessagingService {
-    @Override public void onNewToken(String token){
-        getSharedPreferences("tekken_friends_v1",0).edit().putString("push_device",token).apply();
-        new android.os.Handler(getMainLooper()).post(()->{
+    public static void refresh(android.content.Context ctx){
+        android.content.Context c=ctx.getApplicationContext();
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token->{
+            if(token!=null&&!token.isEmpty()&&!token.equals(c.getSharedPreferences("tekken_friends_v1",0).getString("push_device","")))bind(c,token);
+        });
+    }
+    @Override public void onNewToken(String token){bind(this,token);}
+    static void bind(android.content.Context context,String token){
+        context.getSharedPreferences("tekken_friends_v1",0).edit().putString("push_device",token).apply();
+        new android.os.Handler(context.getMainLooper()).post(()->{
             NetplayOnlineClient c=NetplayOnlineClient.peek();
             if(c!=null&&c.social!=null)c.social.plus.emit("sx_device","device",token);
         });
@@ -15,7 +22,7 @@ public final class Push447 extends FirebaseMessagingService {
         if(peer==null||to==null||!("invite".equals(type)||"chat".equals(type)||"friend".equals(type)))return;
         long at;
         try{at=Long.parseLong(m.get("At"));}catch(Exception e){return;}
-        if("invite".equals(type)&&System.currentTimeMillis()/1000-at>=30)return;
+        if("invite".equals(type)&&(System.currentTimeMillis()/1000-at>=30||at<=0))return;
         NetplayOnlineClient c=NetplayOnlineClient.get(getApplicationContext());
         if(c.social==null||!to.equals(c.savedUsername()))return;
         TekkenFriends h=c.social;

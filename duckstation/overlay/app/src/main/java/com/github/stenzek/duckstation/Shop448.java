@@ -21,40 +21,32 @@ final class Shop448 {
   Button b=new Button(a);b.setText("اشتراک ویژه  •  VIP");b.setTextColor(0xffffcd62);b.setBackgroundTintList(null);
   b.setBackground(NetplayUiKit.ripple(a,ArcadeUi.surface(a,0xff442d3f,0xff31273c,14)));
   b.setTypeface(NetplayUiKit.font(a,"Bold"));b.setStateListAnimator(null);
-  b.setOnClickListener(v->{
-   if(a.isFinishing()||a.isDestroyed())return;
-   AlertDialog.Builder d=new AlertDialog.Builder(a).setTitle("اشتراک ویژه تیکن ۳")
-    .setMessage((s.boxVip?"اشتراک فعال • زمان آنلاین نامحدود\n":"")+"یک‌ماهه، سه‌ماهه و یک‌ساله • فروش هنوز شروع نشده\n\n"+(s.order.isEmpty()?"برای بررسی وضعیت، زمان آنلاین را تازه کن.":"تست توسعه‌دهنده • ۵ دقیقه بازی آنلاین نامحدود، رایگان"))
-    .setNegativeButton("بستن",null);
-   if(!s.order.isEmpty()){
-    if(!s.boxVip)d.setPositiveButton("تست رایگان",(x,y)->start(s,false));
-    d.setNeutralButton("بازیابی",(x,y)->start(s,true));
-   }else TekkenAdCheck.sync(a,s.cl);
-   d.show();
-  });
+  b.setOnClickListener(v->VipStore.open(a,s.cl,null));
   box.addView(b,new LinearLayout.LayoutParams(-1,-2));
  }
- static void start(TekkenAdCheck s,boolean restore){
-  if(!(s.a instanceof ComponentActivity)||s.paying||!s.cl.isAuthed()||s.order.isEmpty()||!s.user.equals(s.cl.savedUsername()))return;
+ private static boolean paying;
+ static void start(VipStore s,boolean restore){
+  if(!(s.a instanceof ComponentActivity)||paying||!s.ready(restore))return;
   new Shop448(s).run(restore);
  }
- final TekkenAdCheck s;
+ final VipStore s;
  final ComponentActivity a;
  final String challenge;
+ final android.os.Handler ui=new android.os.Handler(android.os.Looper.getMainLooper());
  Payment payment;Connection connection;
  boolean done;
- Shop448(TekkenAdCheck state){s=state;a=(ComponentActivity)s.a;challenge=s.order;}
+ Shop448(VipStore state){s=state;a=(ComponentActivity)s.a;challenge=s.order;}
  void finish(String msg){
   a.runOnUiThread(()->{
-   if(done)return;done=true;s.paying=false;
-   s.button.removeCallbacks(timeout);
+   if(done)return;done=true;paying=false;s.progress(false);
+   ui.removeCallbacks(timeout);
    if(connection!=null)try{connection.disconnect();}catch(Exception ignored){}
    if(!a.isDestroyed()&&!a.isFinishing())Toast.makeText(a,msg,Toast.LENGTH_LONG).show();
   });
  }
  final Runnable timeout=()->finish("پاسخی از بازار نرسید. دوباره بازیابی کن.");
  void run(boolean restore){
-  s.paying=true;s.button.postDelayed(timeout,120000);
+  paying=true;s.progress(true);ui.postDelayed(timeout,120000);
   try{
    payment=new Payment(a.getApplicationContext(),new PaymentConfiguration(new SecurityCheck.Enable(STORE)));
    connection=payment.connect(c->{

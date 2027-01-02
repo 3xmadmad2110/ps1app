@@ -1138,6 +1138,7 @@ public final class NetplayOnlineClient {
                     break;
                 case "friends":
                     mFriends = m;
+                    if(social!=null)PlayerProfile.changed(social);
                     if(social!=null)social.liveInvitation();
                     if (l != null)
                         l.onFriends(m);
@@ -1170,6 +1171,7 @@ public final class NetplayOnlineClient {
                         } catch (org.json.JSONException invalidPresence) {
                             break;
                         }
+                        if(social!=null)PlayerProfile.changed(social);
                         if(social!=null&&social.invitation!=null&&un.equals(social.invitation.optString("from")))social.liveInvitation();
                         if (l != null) l.onFriends(snap);
                         break;

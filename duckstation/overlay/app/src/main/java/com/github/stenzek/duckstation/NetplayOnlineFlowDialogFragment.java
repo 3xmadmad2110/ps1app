@@ -65,7 +65,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
 
     // friends / DM state
     Screen mFriendsFrom = Screen.GATEWAY;
-    boolean arcFriends450,arcInbox,arcWallet;
+    boolean arcFriends450,arcInbox,arcWallet,openVip,openSelf;
     int mAfterAuth = 0;
     int mIncomingCount = 0;
     int mLastBadgeShown = -1;
@@ -638,7 +638,7 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         if(!fromHome||routeKind!=null)showScreen(Screen.GATEWAY);
         if(routeKind!=null)mUi.post(this::openRoute);
         else if(fromHome){
-            arcInbox=args.getBoolean("arcInbox");arcWallet=args.getBoolean("arcWallet");arcFriends450=args.getBoolean("arcFriends",false);
+            openVip=args.getBoolean("openVip");openSelf=args.getBoolean("openSelf");arcInbox=args.getBoolean("arcInbox");arcWallet=args.getBoolean("arcWallet");arcFriends450=args.getBoolean("arcFriends",false);
             client().connect();
             if(client().isAuthed())enterPostAuth();
             else{
@@ -804,12 +804,16 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
             return;
         }
         if("chat".equals(kind)&&user!=null)h.open(this,user);
+        if("invite_history".equals(kind)||("invite".equals(kind)&&!InviteExpiry.active(routeExpiry,System.currentTimeMillis()))){
+            toast("دعوت منقضی شد");return;
+        }
         if("invite".equals(kind)&&user!=null){
-            if(h.invitation!=null&&routePeer.equals(h.invitation.optString("from")))h.prompt(this,h.invitation);
+            if(h.invitation!=null&&routePeer.equals(h.invitation.optString("from"))&&h.expires==routeExpiry)h.prompt(this,h.invitation);
             else if(user.has("code")&&routeExpiry>System.currentTimeMillis()){
                 try{
                     JSONObject inv=new JSONObject(user.toString()).put("from",routePeer).put("from_display",user.optString("display",routePeer));
                     h.invitation=inv;h.expires=routeExpiry;
+                    mUi.postDelayed(()->{if(h.invitation==inv){h.invitation=null;h.dismiss();if(isAdded())h.refresh(this);}},Math.max(1,routeExpiry-System.currentTimeMillis()));
                     h.prompt(this,inv);
                 }catch(org.json.JSONException invalid){toast("دعوت دیگر در دسترس نیست");}
             }
@@ -1104,7 +1108,20 @@ public class NetplayOnlineFlowDialogFragment extends DialogFragment {
         mLoginMode = 0;
         mFriendsFrom = Screen.GATEWAY;
         if(arcWallet)catalogOpen=true;
+        if(!openVip&&!openSelf&&routeKind==null)mUi.post(()->{
+            if(isResumed()&&mRoomState==null&&client().social!=null&&client().social.invitation==null)
+                AlertOptions.firstLogin(getActivity(),client().social);
+        });
         resetTo(Screen.BROWSER);
+        if((openVip||openSelf)&&client().social!=null){
+            boolean shop=openVip;openVip=openSelf=false;
+            if(getArguments()!=null){getArguments().remove("openVip");getArguments().remove("openSelf");}
+            mUi.post(()->{
+                if(!isAdded()||!client().isAuthed()||getDialog()==null)return;
+                if(shop)VipStore.open(requireActivity(),client(),null);
+                else PlayerProfile.open(requireContext(),client().social);
+            });
+        }
         if(arcFriends450){arcFriends450=false;if(client().social!=null){client().social.page=arcInbox?"پیام‌ها":"دوستان";client().social.query="";client().social.filter="همه";}goFriends(Screen.BROWSER);}
     }
 

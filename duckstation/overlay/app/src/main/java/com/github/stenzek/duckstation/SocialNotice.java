@@ -59,36 +59,26 @@ final class SocialNotice {
         try{
             NotificationManager nm=c.getSystemService(NotificationManager.class);
             if(nm==null||Build.VERSION.SDK_INT>=33&&c.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)return;
-            if(update){
-                boolean shown=false;
-                for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())
-                    if(n.getId()==439&&tag.equals(n.getTag())){shown=true;break;}
-                if(!shown)return;
-            }
+            if(update&&!InviteExpiry.shown(nm,tag,until))return;
             String channel="social_"+type;
+            AlertOptions.ensure(c,type);
             Notification.Builder b;
-            if(Build.VERSION.SDK_INT>=26){
-                if(nm.getNotificationChannel(channel)==null){
-                    NotificationChannel ch=new NotificationChannel(channel,chat?"پیام خصوصی":invite?"دعوت بازی":"دوستی",
-                        invite?NotificationManager.IMPORTANCE_HIGH:NotificationManager.IMPORTANCE_DEFAULT);
-                    ch.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
-                        new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
-                    nm.createNotificationChannel(ch);
-                }
-                b=new Notification.Builder(c,channel);
-                if(invite)b.setTimeoutAfter(left);
-            }else{
+            if(Build.VERSION.SDK_INT>=26)b=new Notification.Builder(c,channel);
+            else{
                 b=new Notification.Builder(c);
-                if(!update)b.setDefaults(Notification.DEFAULT_SOUND);
-                if(invite)b.setPriority(Notification.PRIORITY_HIGH);
+                if(!update)b.setDefaults(Notification.DEFAULT_SOUND|Notification.DEFAULT_VIBRATE);
+                b.setPriority(Notification.PRIORITY_HIGH);
             }
+            Notification.Builder publicView=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,channel):new Notification.Builder(c);
+            b.setPublicVersion(publicView.setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("تیکن ۳").setContentText(AlertOptions.title(type)+" جدید").build());
             Intent i=new Intent(c,GameLauncherActivity.class).setAction("ps1.social")
                 .setData(new android.net.Uri.Builder().scheme("ps1-alert").authority("local").appendPath(tag).build())
                 .putExtra("kind",type).putExtra("peer",user).putExtra("account",h.client.savedUsername())
                 .putExtra("expiry",until).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             b.setContentIntent(PendingIntent.getActivity(c,439,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
             b.setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(title).setContentText(body)
-                .setShowWhen(true).setVisibility(Notification.VISIBILITY_SECRET).setColor(invite?0xffe88422:0xff784de9)
+                .setShowWhen(true).setVisibility(Notification.VISIBILITY_PRIVATE).setColor(invite?0xffe88422:0xff784de9)
                 .setOnlyAlertOnce(update).setAutoCancel(true);
             if(invite){
                 b.getExtras().putLong("invite_expiry",until);
@@ -107,14 +97,7 @@ final class SocialNotice {
                 }
             }
             nm.notify(tag,439,b.build());
-            if(invite&&!update&&Build.VERSION.SDK_INT<26){
-                new Handler(Looper.getMainLooper()).postDelayed(()->{
-                    try{
-                        for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())
-                            if(tag.equals(n.getTag())&&n.getId()==439&&n.getNotification().extras.getLong("invite_expiry")==until)nm.cancel(tag,439);
-                    }catch(RuntimeException ignored){}
-                },left+100);
-            }
+            if(invite&&!update)InviteExpiry.schedule(c,tag,until);
         }catch(RuntimeException ignored){}
     }
     static void sentTone(TekkenFriends h,String u){

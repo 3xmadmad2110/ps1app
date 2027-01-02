@@ -70,14 +70,14 @@ final class Pro447 {
         TextView face=label(c,ArcadeAvatar.face(m,name),23,0xfffaf7ff);
         AvatarArt.bind(face,ArcadeAvatar.face(m,name),46);
         face.setBackground(NetplayUiKit.ripple(c,bg(0xff69445a,0xff3d3049,18)));
-        face.setContentDescription("انتخاب آواتار");face.setOnClickListener(v->h.plus.chooseAvatar(c));
+        face.setContentDescription("پروفایل من");face.setOnClickListener(v->PlayerProfile.open(c,h));
         row.addView(face,d(50),d(50));
         LinearLayout details=new LinearLayout(c);details.setOrientation(LinearLayout.VERTICAL);
-        details.setPadding(d(8),0,d(8),0);details.setOnClickListener(v->h.plus.edit(c));
+        details.setPadding(d(8),0,d(8),0);details.setOnClickListener(v->PlayerProfile.open(c,h));
         TextView t=label(c,name,14,0xfff6f7ff);
         t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setSingleLine();
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);details.addView(t);
-        TextView edit=label(c,"ویرایش پروفایل",12,0xffddcbe3);edit.setGravity(Gravity.START);details.addView(edit);
+        TextView edit=label(c,"پروفایل من",12,0xffddcbe3);edit.setGravity(Gravity.START);details.addView(edit);
         row.addView(details,new LinearLayout.LayoutParams(0,-2,1));
         TextView choose=label(c,"تغییر آواتار",12,0xffffc17d);
         choose.setPadding(d(10),0,d(10),0);choose.setMinHeight(d(46));
@@ -92,7 +92,7 @@ final class Pro447 {
             new String[]{"عادی","آمادهٔ بازی","مشغول","نامرئی"},(a,i)->h.plus.emit("sx_mode","mode",new String[]{"normal","ready","busy","hidden"}[i])).show());
         actions.addView(state);
         TextView qr=label(c,"QR",14,0xffffd383);qr.setPadding(d(10),d(10),d(10),d(10));qr.setOnClickListener(v->share(c));actions.addView(qr,d(46),d(46));
-        TextView bell=label(c,quiet()?"ساکت":"صدا",12,0xfff0ccff);bell.setPadding(d(6),d(10),d(6),d(10));bell.setOnClickListener(v->settings(c,""));actions.addView(bell,d(56),d(46));
+        TextView bell=label(c,quiet()?"ساکت":"صدا",12,0xfff0ccff);bell.setPadding(d(6),d(10),d(6),d(10));bell.setOnClickListener(v->AlertOptions.open(c,h));actions.addView(bell,d(56),d(46));
         h.add(list,card);
         HorizontalScrollView strip=new HorizontalScrollView(c);LinearLayout avatars=new LinearLayout(c);
         strip.addView(avatars);strip.setHorizontalScrollBarEnabled(false);
